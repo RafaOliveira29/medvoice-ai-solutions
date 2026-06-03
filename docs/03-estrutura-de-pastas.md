@@ -1,0 +1,72 @@
+# 03 — Estrutura de Pastas
+
+**Última atualização:** 2026-06-03
+
+---
+
+## Raiz do projeto
+
+```
+<raiz-do-projeto>/
+├── backend/                 ← API FastAPI (Python)
+├── frontend/                ← Aplicação Angular
+├── docs/                    ← esta documentação (viva)
+└── documentacao_projeto.md  ← documento original (ATENÇÃO: desatualizado — ver doc 07)
+```
+
+---
+
+## Backend (`backend/app/`) — Arquitetura em Camadas
+
+Analogia: uma **fábrica com setores especializados**. Cada pasta tem uma única responsabilidade e o trabalho passa de um setor para o outro de forma ordenada.
+
+| Pasta / Arquivo | Camada | Papel (analogia) |
+|-----------------|--------|------------------|
+| `main.py` | Bootstrap | O "interruptor geral": liga o app, configura CORS, registra rotas |
+| `config.py` | Configuração | O "painel de controle": lê variáveis de ambiente do `.env` (Pydantic Settings) |
+| `database.py` | Infraestrutura | A "tubulação" até o banco: cria engine, sessão e a `Base` do ORM |
+| `routers/` | Apresentação (API) | A "recepção": recebe os pedidos HTTP e os encaminha |
+| `services/` | Regras de Negócio | O "gerente": decide o que fazer, valida, orquestra |
+| `repositories/` | Acesso a Dados | O "almoxarife": só busca e guarda coisas no banco |
+| `models/` | Domínio / ORM | A "planta da tabela": define Paciente e Consulta no banco (SQLAlchemy) |
+| `schemas/` | DTO / Validação | O "formulário padrão": define o que entra e sai da API (Pydantic) |
+| `services/transcription/` | Serviço de IA | Converte áudio em texto (Whisper) |
+| `services/report/` | Serviço de IA | Converte texto em laudo (Google Gemini) |
+| `utils/` | Utilitários | Ferramentas transversais (ex.: salvar arquivo de upload) |
+| `uploads/audios/` | Armazenamento | Onde os áudios enviados são gravados em disco |
+
+**Por que separar em camadas?** Para que cada pedaço seja **simples, testável e substituível**. Trocar SQLite por PostgreSQL, por exemplo, exige mexer só na camada de dados.
+
+---
+
+## Frontend (`frontend/src/app/`) — Angular Standalone
+
+| Pasta / Arquivo | Papel |
+|-----------------|-------|
+| `main.ts` | Ponto de entrada: "liga" a aplicação Angular |
+| `app.config.ts` | Configuração global (rotas, HttpClient, máscaras de input) |
+| `app.routes.ts` | Tabela de rotas: mapeia URLs para telas |
+| `app.ts` / `app.html` | Componente raiz: hospeda o `<router-outlet>` (onde as telas aparecem) |
+| `models/` | Interfaces TypeScript (`Patient`, `Consultation`) — os contratos de dados |
+| `services/` | Camada de serviço: toda a comunicação HTTP com o backend + gravação de áudio |
+| `pages/` | Telas "inteligentes" (Smart Components) que buscam dados |
+| `components/` | Componentes "burros" reutilizáveis (ex.: `consultation-card`) |
+| `environments/` | Configuração de ambiente (URL da API) |
+
+### Smart vs Dumb Components
+
+- As **pages** (ex.: `patient-profile`) são "inteligentes": sabem buscar dados nos serviços.
+- O **`consultation-card`** é "burro" (apresentacional): só recebe dados prontos via `@Input` e os exibe.
+- Analogia: a *page* é o **cozinheiro** (prepara o prato); o *card* é o **prato no balcão** (só apresenta).
+
+### As 8 telas (pages)
+
+| Página | Rota | Função |
+|--------|------|--------|
+| `patient-list` | `/patients` | Lista e busca de pacientes |
+| `patient-form` | `/patients/new` e `/patients/edit/:id` | Cadastro e edição (Reactive Forms) |
+| `patient-profile` | `/patients/:id` | Perfil do paciente + histórico de consultas |
+| `consultation-start` | `.../consultations/new` | Tela de início da consulta |
+| `consultation-recording` | `.../consultations/record` | Gravação de áudio + ondas em tempo real |
+| `consultation-processing` | `.../:consultationId/process` | Tela de "processando" com polling |
+| `consultation-report` | `.../:consultationId/report` | Visualização e edição do laudo |

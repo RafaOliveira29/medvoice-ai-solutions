@@ -1,0 +1,50 @@
+# 07 — Pontos de Atenção (Backlog Técnico)
+
+**Última atualização:** 2026-06-03
+
+Itens identificados na análise do código. Marque como ✅ conforme forem resolvidos.
+
+---
+
+## 🔴 Prioridade alta — Segurança
+
+- [ ] **Banco SQLite e áudios de pacientes no versionamento.** `backend/sql_app.db` (dados de pacientes) está no histórico do git desde o 1º commit, e os áudios em `backend/uploads/audios/*.webm` (dado sensível) seriam adicionados por um `git add -A`. **Ação:** acrescentar `*.db` e `uploads/` ao `.gitignore` e `git rm --cached backend/sql_app.db` antes de commitar.
+- [x] **`.env` (chave do Gemini):** verificado — está no `.gitignore` e **nunca foi commitado** (ausente em todo o histórico). Risco residual baixo. Mantenha fora do versionamento (já está) e rotacione a chave apenas se o arquivo já tiver sido compartilhado fora da sua máquina.
+- [ ] **Sem autenticação/autorização** em nenhum endpoint. Qualquer cliente pode criar/ler/editar/excluir pacientes e consultas. Crítico para dados médicos (LGPD).
+- [ ] **CORS excessivamente permissivo** — `allow_origins=["*"]` + `allow_credentials=True` em `main.py`. Restringir (ex.: a `http://localhost:4200`).
+- [ ] **Validação de upload só por extensão de nome.** Não verifica o tipo real do arquivo (magic bytes) nem limite de tamanho.
+
+## 🔴 Prioridade alta — Reprodutibilidade
+
+- [ ] **Dependências de IA faltando no `requirements.txt`.** Adicionar `openai-whisper` e `google-generativeai` — sem elas, `pip install -r requirements.txt` não sobe o servidor numa máquina limpa.
+- [ ] **`documentacao_projeto.md` desatualizada.** Afirma que a IA está "mockada" e usa OpenAI/GPT-4. **O código real usa Whisper local + Google Gemini, ativos.** Reescrever (ou apontar para esta pasta `docs/`).
+
+## 🟡 Prioridade média — Consistência
+
+- [ ] **Vocabulário de status fragmentado.** O comentário no model diz `"concluido"`, o backend grava `"finalizada"`, o frontend testa `"concluída"` (com acento). Só funciona porque `"finalizada"` casa em todas as pontas. Criar um **Enum compartilhado**. Também: `"processando"` e `"erro_processamento"` não têm estilo no CSS do card.
+- [ ] **Dados clínicos MOCK no laudo.** A tela `consultation-report` inicializa com texto clínico falso. Normalmente é sobrescrito pelo laudo real, mas num caminho de erro o médico veria dados falsos. Trocar por estado vazio explícito ("Laudo não disponível").
+- [ ] **Progresso "falso" na tela de processamento.** A animação avança via `Math.random()` (comentado como "mock visual"). Não reflete o estado real da IA.
+- [ ] **Polling sem timeout.** Se o status nunca sair de `"processando"`, o frontend pergunta indefinidamente. Adicionar limite de tentativas/tempo.
+- [ ] **Idioma misto nos models.** `Patient` usa campos em inglês (`name`, `age`); `Consultation` em PT-BR (`paciente_id`, `transcricao`, `laudo`). Padronizar.
+
+## 🟡 Prioridade média — Arquitetura / Qualidade
+
+- [ ] **Service acoplado ao FastAPI.** As regras de negócio lançam `HTTPException` (do framework web), o que dificulta testes unitários puros.
+- [ ] **Tratamento de erro pobre no pipeline de IA.** Um `except Exception` genérico com `print`/`traceback` não distingue falha de transcrição, LLM ou banco; sem logging estruturado, retry nem timeout.
+- [ ] **Whisper recarregado a cada áudio.** A fábrica cria uma nova instância (e recarrega o modelo) a cada chamada — sem singleton/cache.
+- [ ] **Criação de schema via `Base.metadata.create_all`.** Para produção, migrar para Alembic (migrações versionadas) + PostgreSQL.
+
+## ⚪ Prioridade baixa — Dívidas menores
+
+- [ ] Teste `app.spec.ts` quebrado (espera um `<h1>` que não existe).
+- [ ] Sem `environment.prod.ts` (a URL `localhost` vaza para builds de produção).
+- [ ] Import não usado de `Consultation` em `patient.service.ts`.
+- [ ] `return report` inalcançável no `report/mock_service.py`.
+- [ ] Método morto `get_by_paciente_id` no repositório de consulta.
+- [ ] `backend/sql_app.db` e `backend/uploads/` não deveriam ser versionados (adicionar ao `.gitignore`).
+
+---
+
+## ✅ Resolvidos
+
+- [x] **2026-06-03** — Removido o projeto legado `P.I/` (esqueleto/scaffold descontinuado, independente do projeto atual). Mantido apenas o sistema avançado.

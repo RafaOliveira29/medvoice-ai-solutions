@@ -1,0 +1,43 @@
+# 06 — Stack Tecnológica
+
+**Última atualização:** 2026-06-03
+
+---
+
+## Backend
+
+| Tecnologia | Papel |
+|------------|-------|
+| **Python 3** | Linguagem |
+| **FastAPI** (`>=0.100`) | Framework web ASGI (API REST) |
+| **Uvicorn** (`>=0.23`) | Servidor ASGI que roda a aplicação |
+| **SQLAlchemy 2.0** | ORM (mapeia objetos Python ↔ tabelas) |
+| **SQLite** | Banco de dados em arquivo (`backend/sql_app.db`) |
+| **Pydantic 2** + **pydantic-settings** | Validação de dados (schemas) e configuração (`.env`) |
+| **python-multipart** | Upload de arquivos (áudio via form-data) |
+| **OpenAI Whisper** (modelo `base`) | Transcrição de áudio — roda **localmente** |
+| **Google Generative AI / Gemini** (`gemini-2.5-flash`) | Geração do laudo clínico |
+
+> ⚠️ **Atenção (ver doc 07):** `openai-whisper` e `google-generativeai` são usados no código mas **não estão no `requirements.txt`**. Precisam ser adicionados para o ambiente ser reproduzível.
+
+## Frontend
+
+| Tecnologia | Papel |
+|------------|-------|
+| **Angular 21** | Framework SPA (Standalone Components, Signals) |
+| **TypeScript** (modo estrito) | Linguagem |
+| **RxJS** | Programação reativa (Observables, `switchMap`, `forkJoin`) |
+| **Angular Router** | Roteamento entre telas |
+| **HttpClient** | Comunicação HTTP com o backend |
+| **Reactive Forms** | Formulários com validação |
+| **ngx-mask** | Máscaras de input (ex.: telefone) |
+| **Web APIs nativas** | `MediaRecorder`, `getUserMedia`, `AudioContext`/`AnalyserNode`, `Canvas` |
+| **SCSS** | Estilos |
+| **Vitest** + **jsdom** | Testes |
+| **@angular/build** (esbuild/Vite) | Build e serve |
+
+## Integração
+
+- Comunicação **Frontend ↔ Backend** via **HTTP/REST** (JSON + upload multipart).
+- URL base configurada em `frontend/src/environments/environment.ts` (`apiUrl: http://localhost:8000`).
+- O backend serve os áudios gravados como estáticos na rota `/audios`.

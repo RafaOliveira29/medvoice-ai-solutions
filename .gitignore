@@ -1,0 +1,25 @@
+# Dependências
+node_modules/
+venv/
+.venv/
+
+# Python
+__pycache__/
+*.pyc
+
+# Build / cache
+dist/
+build/
+.angular/
+
+# Configuração / segredos
+.env
+*.env
+
+# Dados de runtime / sensíveis (NÃO versionar)
+*.db
+uploads/
+
+# Sistema operacional / editor
+.DS_Store
+Thumbs.db
