@@ -16,7 +16,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 export class ConsultationStartComponent implements OnInit {
   patientId!: number;
   patient = signal<Patient | null>(null);
-  
+
   isLoading = signal<boolean>(true);
   hasError = signal<boolean>(false);
   isStarting = signal<boolean>(false);
@@ -61,7 +61,6 @@ export class ConsultationStartComponent implements OnInit {
 
   startConsultation() {
     this.isStarting.set(true);
-    // Transita instantaneamente para a tela de gravação onde a MediaRecorder API será iniciada
     this.router.navigate(['/patients', this.patientId, 'consultations', 'record']);
   }
 }

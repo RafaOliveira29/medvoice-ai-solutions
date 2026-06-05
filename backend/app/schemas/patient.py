@@ -29,5 +29,9 @@ class PatientResponse(PatientBase):
     class Config:
         from_attributes = True
 
+class PatientListResponse(PatientResponse):
+    consultation_count: int = 0
+    last_consultation_date: Optional[datetime] = None
+
 class PatientProfileResponse(PatientResponse):
     consultas: List[ConsultationResponse] = []

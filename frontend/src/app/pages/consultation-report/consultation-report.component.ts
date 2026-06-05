@@ -22,15 +22,15 @@ export class ConsultationReportComponent implements OnInit {
   isSaving = signal<boolean>(false);
   showSuccess = signal<boolean>(false);
 
-  // Simulando dados estruturados vindos do back-end (campo `laudo`)
   report = signal({
-    identificacao: 'Paciente do sexo masculino, 45 anos.',
-    queixa_principal: 'Dor de cabeça tensional há 3 dias e cansaço excessivo.',
-    historia: 'Relata início dos sintomas na última segunda-feira. Nega febre, náuseas ou vômitos. Faz uso contínuo de losartana para hipertensão. Trabalha em frente ao computador por 10h diárias.',
-    conduta: '1. Dipirona 1g de 8/8h em caso de dor.\n2. Descanso visual e pausas a cada hora.\n3. Retorno se os sintomas persistirem após 5 dias.'
+    identificacao: '',
+    queixa_principal: '',
+    historia: '',
+    conduta: ''
   });
 
-  // Buffer para edição
+  hasLaudo = signal<boolean>(false);
+
   editBuffer = {
     identificacao: '',
     queixa_principal: '',
@@ -55,9 +55,15 @@ export class ConsultationReportComponent implements OnInit {
           next: (consultation) => {
           if (consultation.laudo) {
             this.parseReportString(consultation.laudo);
+            this.hasLaudo.set(true);
+          } else {
+            this.hasLaudo.set(false);
           }
         },
-        error: (err) => console.error(err)
+        error: (err) => {
+          console.error(err);
+          this.hasLaudo.set(false);
+        }
       });
     }
   }
@@ -93,19 +99,16 @@ export class ConsultationReportComponent implements OnInit {
 
   toggleEdit() {
     if (!this.isEditing()) {
-      // Entra em modo de edição, copiando os valores
       this.editBuffer = { ...this.report() };
       this.isEditing.set(true);
     } else {
-      // Cancela edição
       this.isEditing.set(false);
     }
   }
 
   saveReport() {
     this.isSaving.set(true);
-    
-    // Convert back to string format
+
     const reportStr = `### Identificação\n${this.editBuffer.identificacao}\n\n### Queixa principal\n${this.editBuffer.queixa_principal}\n\n### História\n${this.editBuffer.historia}\n\n### Conduta\n${this.editBuffer.conduta}\n`;
 
     this.consultationService.updateConsultation(this.consultationId, { laudo: reportStr })
@@ -113,9 +116,10 @@ export class ConsultationReportComponent implements OnInit {
       .subscribe({
         next: () => {
         this.report.set({ ...this.editBuffer });
+        this.hasLaudo.set(true);
         this.isSaving.set(false);
         this.isEditing.set(false);
-        
+
         this.showSuccess.set(true);
         setTimeout(() => this.showSuccess.set(false), 3000);
       },

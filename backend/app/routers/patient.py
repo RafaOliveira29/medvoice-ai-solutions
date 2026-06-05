@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from typing import List
 
 from app.database import get_db
-from app.schemas.patient import PatientResponse, PatientCreate, PatientUpdate, PatientProfileResponse
+from app.schemas.patient import PatientResponse, PatientCreate, PatientUpdate, PatientProfileResponse, PatientListResponse
 from app.schemas.consultation import ConsultationResponse
 from app.services.patient import PatientService
 
@@ -14,7 +14,7 @@ def create_patient(patient: PatientCreate, db: Session = Depends(get_db)):
     service = PatientService(db)
     return service.create_patient(patient)
 
-@router.get("/", response_model=List[PatientResponse])
+@router.get("/", response_model=List[PatientListResponse])
 def read_patients(db: Session = Depends(get_db)):
     service = PatientService(db)
     return service.get_all_patients()

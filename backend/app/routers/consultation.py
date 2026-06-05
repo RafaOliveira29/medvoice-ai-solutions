@@ -5,7 +5,7 @@ from typing import List
 
 from app.database import get_db
 from app.schemas.consultation import ConsultationResponse, ConsultationCreate, ConsultationUpdate
-from app.services.consultation import ConsultationService
+from app.services.consultation import ConsultationService, process_consultation_in_background
 from app.utils.file_handler import save_upload_file
 
 router = APIRouter(prefix="/consultations", tags=["consultations"])
@@ -35,28 +35,24 @@ def update_consultation(consultation_id: int, consultation: ConsultationUpdate, 
 
 @router.post("/{consultation_id}/audio", response_model=ConsultationResponse)
 def upload_audio(
-    consultation_id: int, 
+    consultation_id: int,
     background_tasks: BackgroundTasks,
-    file: UploadFile = File(...), 
+    file: UploadFile = File(...),
     db: Session = Depends(get_db)
 ):
     service = ConsultationService(db)
-    
-    # Verifica se a consulta existe
+
     service.get_consultation_by_id(consultation_id)
-    
-    # Salva o arquivo fisicamente
+
     file_path = save_upload_file(file, prefix=f"consultation_{consultation_id}")
-        
-    # Atualiza a consulta com o caminho do áudio e muda o status
+
     update_data = ConsultationUpdate(
         audio_path=file_path,
         status="processando"
     )
     updated_consultation = service.update_consultation(consultation_id, update_data)
 
-    # Inicia a orquestração de Inteligência (Transcrição + Laudo) em background
-    background_tasks.add_task(service.process_consultation_data, consultation_id)
+    background_tasks.add_task(process_consultation_in_background, consultation_id)
 
     return updated_consultation
 

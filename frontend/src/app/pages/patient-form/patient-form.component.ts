@@ -54,7 +54,7 @@ export class PatientFormComponent implements OnInit {
   loadPatientData(): void {
     if (!this.patientId) return;
     this.isLoading.set(true);
-    
+
     this.patientService.getPatient(this.patientId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
@@ -109,7 +109,7 @@ export class PatientFormComponent implements OnInit {
           console.error('Erro ao salvar paciente', err);
           this.isSaving.set(false);
           this.hasError.set(true);
-          
+
           if (err.status === 422) {
             this.errorMessage.set('Dados inválidos. Verifique o formato do e-mail ou outros campos.');
           } else if (err.status === 409) {

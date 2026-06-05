@@ -2,7 +2,6 @@ import { Injectable } from '@angular/core';
 
 export type RecordingState = 'IDLE' | 'RECORDING' | 'PAUSED' | 'FINISHED' | 'ERROR';
 
-// Declare standard Window interface to avoid 'any'
 declare global {
   interface Window {
     webkitAudioContext: typeof AudioContext;

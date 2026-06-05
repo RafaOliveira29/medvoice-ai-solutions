@@ -1,13 +1,12 @@
-// Variables
-$primary: #0284c7; // Sky 600
-$primary-hover: #0369a1; // Sky 700
-$ai-color: #8b5cf6; // Violet 500
-$success: #10b981; // Emerald 500
+$primary: #0284c7;
+$primary-hover: #0369a1;
+$ai-color: #8b5cf6;
+$success: #10b981;
 $surface: #ffffff;
-$border: #e2e8f0; // Slate 200
-$text-main: #0f172a; // Slate 900
-$text-muted: #64748b; // Slate 500
-$danger: #ef4444; // Red 500
+$border: #e2e8f0;
+$text-main: #0f172a;
+$text-muted: #64748b;
+$danger: #ef4444;
 
 .processing-dashboard {
   background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
@@ -85,14 +84,14 @@ $danger: #ef4444; // Red 500
         inset: 0;
         border-radius: 50%;
         border: 2px solid transparent;
-        
+
         &.outer {
           border-top-color: rgba($ai-color, 0.2);
           border-right-color: rgba($ai-color, 0.5);
           border-bottom-color: rgba($ai-color, 0.2);
           animation: spin 3s linear infinite;
         }
-        
+
         &.inner {
           inset: 15px;
           border-top-color: rgba($primary, 0.4);
@@ -198,7 +197,7 @@ $danger: #ef4444; // Red 500
           border-color: rgba($ai-color, 0.3);
           box-shadow: 0 4px 12px rgba($ai-color, 0.08);
           transform: translateX(4px);
-          
+
           .label {
             color: $text-main;
             font-weight: 600;

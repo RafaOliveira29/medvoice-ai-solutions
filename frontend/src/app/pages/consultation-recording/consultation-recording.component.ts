@@ -16,23 +16,23 @@ import { switchMap } from 'rxjs/operators';
 })
 export class ConsultationRecordingComponent implements OnInit, OnDestroy {
   @ViewChild('audioCanvas', { static: false }) canvasRef!: ElementRef<HTMLCanvasElement>;
-  
+
   patientId!: number;
-  
+
   state = signal<RecordingState>('IDLE');
   errorMessage = signal<string>('');
-  
+
   timeElapsed = signal<number>(0);
   formattedTime = computed(() => this.formatTime(this.timeElapsed()));
-  
+
   private analyser: AnalyserNode | null = null;
   private timerInterval: ReturnType<typeof setInterval> | null = null;
   private animationFrameId: number | null = null;
   private destroyRef = inject(DestroyRef);
 
   constructor(
-    private route: ActivatedRoute, 
-    private router: Router, 
+    private route: ActivatedRoute,
+    private router: Router,
     private consultationService: ConsultationService,
     private audioRecordingService: AudioRecordingService
   ) {}
@@ -55,9 +55,8 @@ export class ConsultationRecordingComponent implements OnInit, OnDestroy {
   async startRecording(): Promise<void> {
     try {
       await this.audioRecordingService.startRecording(() => {
-        // Callback if needed for chunks
       });
-      
+
       const audioSetup = this.audioRecordingService.setupAudioContextForVisualizer();
       if (audioSetup) {
         this.analyser = audioSetup.analyser;
@@ -65,7 +64,7 @@ export class ConsultationRecordingComponent implements OnInit, OnDestroy {
 
       this.state.set('RECORDING');
       this.startTimer();
-      
+
       setTimeout(() => {
         this.drawAudioWave();
       }, 100);
@@ -110,10 +109,10 @@ export class ConsultationRecordingComponent implements OnInit, OnDestroy {
 
     try {
       const audioBlob = await this.audioRecordingService.stopRecording();
-      
+
       this.consultationService.createConsultation({ paciente_id: this.patientId })
         .pipe(
-          switchMap(consultation => 
+          switchMap(consultation =>
             this.consultationService.uploadConsultationAudio(consultation.id!, audioBlob)
           ),
           takeUntilDestroyed(this.destroyRef)
@@ -174,13 +173,13 @@ export class ConsultationRecordingComponent implements OnInit, OnDestroy {
       let x = 0;
 
       const gradient = canvasCtx.createLinearGradient(0, HEIGHT, 0, 0);
-      gradient.addColorStop(0, '#0284c7'); 
-      gradient.addColorStop(1, '#38bdf8'); 
+      gradient.addColorStop(0, '#0284c7');
+      gradient.addColorStop(1, '#38bdf8');
 
       for (let i = 0; i < bufferLength; i++) {
         barHeight = (dataArray[i] / 255) * HEIGHT;
         canvasCtx.fillStyle = gradient;
-        
+
         const r = barWidth / 2;
         canvasCtx.beginPath();
         if (canvasCtx.roundRect) {

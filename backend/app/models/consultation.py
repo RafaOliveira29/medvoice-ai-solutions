@@ -12,7 +12,6 @@ class Consultation(Base):
     audio_path = Column(String, nullable=True)
     transcricao = Column(Text, nullable=True)
     laudo = Column(Text, nullable=True)
-    status = Column(String, default="pendente") # pendente, processando, concluido
+    status = Column(String, default="pendente")
 
-    # Relacionamento de volta para o paciente
     paciente = relationship("Patient", back_populates="consultas")

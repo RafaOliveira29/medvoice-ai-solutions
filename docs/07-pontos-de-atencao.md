@@ -1,6 +1,6 @@
 # 07 — Pontos de Atenção (Backlog Técnico)
 
-**Última atualização:** 2026-06-03
+**Última atualização:** 2026-06-05
 
 Itens identificados na análise do código. Marque como ✅ conforme forem resolvidos.
 
@@ -16,13 +16,13 @@ Itens identificados na análise do código. Marque como ✅ conforme forem resol
 
 ## 🔴 Prioridade alta — Reprodutibilidade
 
-- [ ] **Dependências de IA faltando no `requirements.txt`.** Adicionar `openai-whisper` e `google-generativeai` — sem elas, `pip install -r requirements.txt` não sobe o servidor numa máquina limpa.
+- [x] **2026-06-03 — Dependências de IA adicionadas ao `requirements.txt`** (`openai-whisper`, `google-generativeai`). Documentado também o pré-requisito de **sistema** `ffmpeg` (não vem pelo `pip`) em `backend/README.md` e no doc 06, com aviso no boot (`main.py`) e validação amigável na transcrição (`whisper_service.py`).
 - [ ] **`documentacao_projeto.md` desatualizada.** Afirma que a IA está "mockada" e usa OpenAI/GPT-4. **O código real usa Whisper local + Google Gemini, ativos.** Reescrever (ou apontar para esta pasta `docs/`).
 
 ## 🟡 Prioridade média — Consistência
 
 - [ ] **Vocabulário de status fragmentado.** O comentário no model diz `"concluido"`, o backend grava `"finalizada"`, o frontend testa `"concluída"` (com acento). Só funciona porque `"finalizada"` casa em todas as pontas. Criar um **Enum compartilhado**. Também: `"processando"` e `"erro_processamento"` não têm estilo no CSS do card.
-- [ ] **Dados clínicos MOCK no laudo.** A tela `consultation-report` inicializa com texto clínico falso. Normalmente é sobrescrito pelo laudo real, mas num caminho de erro o médico veria dados falsos. Trocar por estado vazio explícito ("Laudo não disponível").
+- [x] **2026-06-05 — Dados clínicos MOCK removidos do laudo.** A tela `consultation-report` agora inicia **vazia** e exibe "Laudo não disponível" quando não há laudo real (antes inicializava com texto clínico fictício, que apareceria no caminho de erro / sem laudo).
 - [ ] **Progresso "falso" na tela de processamento.** A animação avança via `Math.random()` (comentado como "mock visual"). Não reflete o estado real da IA.
 - [ ] **Polling sem timeout.** Se o status nunca sair de `"processando"`, o frontend pergunta indefinidamente. Adicionar limite de tentativas/tempo.
 - [ ] **Idioma misto nos models.** `Patient` usa campos em inglês (`name`, `age`); `Consultation` em PT-BR (`paciente_id`, `transcricao`, `laudo`). Padronizar.
@@ -47,4 +47,7 @@ Itens identificados na análise do código. Marque como ✅ conforme forem resol
 
 ## ✅ Resolvidos
 
+- [x] **2026-06-05** — Background task com sessão de banco própria. A orquestração de IA agora roda via `process_consultation_in_background`, que abre a própria `SessionLocal` (`try/finally`) em vez de reusar a sessão do request (fechada por `get_db`). Remove o compartilhamento de sessão entre a requisição e a thread da task — padrão frágil e não thread-safe que só funcionava por sorte no SQLite e quebraria em PostgreSQL/concorrência. *(Achado na análise de código, fora do backlog original.)*
+- [x] **2026-06-05** — Lista de pacientes: colunas "Consultas" e "Última Consulta" passaram a exibir dados reais. O backend agora calcula `consultation_count` e `last_consultation_date` (propriedades no model `Patient` + schema `PatientListResponse` no endpoint `GET /patients`); antes esses campos não eram retornados e a tabela mostrava sempre `0`/`--`. *(Achado na análise de código, fora do backlog original.)*
+- [x] **2026-06-05** — Build de produção (`npm run build`) voltou a passar: o CSS da `patient-profile` (13.7 kB) estourava o orçamento `anyComponentStyle` (erro em 8 kB), quebrando o build de produção (o `ng serve` não aplica esse limite). Limites ajustados em `angular.json` para `maximumWarning: 8kB` / `maximumError: 16kB`.
 - [x] **2026-06-03** — Removido o projeto legado `P.I/` (esqueleto/scaffold descontinuado, independente do projeto atual). Mantido apenas o sistema avançado.

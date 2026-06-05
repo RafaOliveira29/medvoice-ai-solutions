@@ -1,11 +1,10 @@
-// Variables
-$primary: #0284c7; // Sky 600
-$primary-hover: #0369a1; // Sky 700
+$primary: #0284c7;
+$primary-hover: #0369a1;
 $surface: #ffffff;
-$border: #e2e8f0; // Slate 200
-$text-main: #0f172a; // Slate 900
-$text-muted: #64748b; // Slate 500
-$bg-hover: #f8fafc; // Slate 50
+$border: #e2e8f0;
+$text-main: #0f172a;
+$text-muted: #64748b;
+$bg-hover: #f8fafc;
 $danger: #ef4444;
 
 .patient-dashboard {
@@ -223,7 +222,7 @@ $danger: #ef4444;
         .clickable-row {
           cursor: pointer;
           transition: background-color 0.2s ease;
-          
+
           &:hover {
             background-color: $bg-hover;
 
@@ -232,7 +231,7 @@ $danger: #ef4444;
               color: $primary;
             }
           }
-          
+
           &:last-child td {
             border-bottom: none;
           }
@@ -310,7 +309,7 @@ $danger: #ef4444;
         .actions {
           text-align: right;
           color: #cbd5e1;
-          
+
           .icon-chevron {
             width: 1.25rem;
             height: 1.25rem;
@@ -326,7 +325,6 @@ $danger: #ef4444;
   to { transform: rotate(360deg); }
 }
 
-// Responsive adjustments
 @media (max-width: 768px) {
   .patient-dashboard {
     padding: 1.5rem 1rem;
@@ -338,7 +336,7 @@ $danger: #ef4444;
 
       .header-actions {
         flex-direction: column;
-        
+
         .search-box, input {
           width: 100%;
         }
