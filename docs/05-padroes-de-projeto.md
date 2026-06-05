@@ -1,6 +1,6 @@
 # 05 — Padrões de Projeto e Arquitetura
 
-**Última atualização:** 2026-06-03
+**Última atualização:** 2026-06-05
 
 Os padrões abaixo foram **verificados no código-fonte** (não apenas na documentação).
 
@@ -40,7 +40,7 @@ Em vez de uma classe criar suas dependências, ela as **recebe de fora**.
 
 ### Background Task ("atire e esqueça")
 Disparar trabalho pesado sem bloquear a resposta.
-- **No código:** `background_tasks.add_task(service.process_consultation_data, consultation_id)`.
+- **No código:** `background_tasks.add_task(process_consultation_in_background, consultation_id)`. A task abre a **própria** sessão de banco (`SessionLocal()` com `try/finally`), em vez de reusar a sessão do request — evitando compartilhar uma sessão entre o ciclo da requisição e a thread da task (frágil e não thread-safe).
 
 ---
 

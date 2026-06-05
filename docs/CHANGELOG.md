@@ -7,6 +7,7 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ## 2026-06-05
 
+- 🧵 **Robustez (background task):** a orquestração de IA passou a abrir a própria sessão de banco (`process_consultation_in_background` com `SessionLocal` + `try/finally`) em vez de reusar a sessão do request — fim do acoplamento frágil e não thread-safe que só funcionava por sorte no SQLite.
 - 📊 **Lista de pacientes:** as colunas "Consultas" e "Última Consulta" agora exibem valores reais — o backend passou a retornar `consultation_count` e `last_consultation_date` (schema `PatientListResponse` + propriedades calculadas no model `Patient`). Antes mostravam sempre `0`/`--`.
 - 🛠️ **Build de produção:** ajustados os limites de CSS por componente no `angular.json` (`anyComponentStyle`: aviso 8 kB, erro 16 kB). O `npm run build` falhava porque o estilo da `patient-profile` (13.7 kB) estourava o limite de erro (8 kB) — problema pré-existente, só visível no build de produção (não no `ng serve`).
 - 🩺 **Segurança clínica:** a tela de laudo (`consultation-report`) não inicia mais com dados clínicos fictícios; quando não há laudo real, exibe "Laudo não disponível". Resolve o item de dados MOCK do doc 07.
