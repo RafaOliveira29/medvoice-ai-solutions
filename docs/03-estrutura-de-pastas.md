@@ -1,6 +1,6 @@
 # 03 — Estrutura de Pastas
 
-**Última atualização:** 2026-06-03
+**Última atualização:** 2026-06-05
 
 ---
 
@@ -11,6 +11,7 @@
 ├── backend/                 ← API FastAPI (Python)
 ├── frontend/                ← Aplicação Angular
 ├── docs/                    ← esta documentação (viva)
+├── docker-compose.yml       ← sobe o PostgreSQL em container (banco de dados)
 └── documentacao_projeto.md  ← documento original (ATENÇÃO: desatualizado — ver doc 07)
 ```
 
@@ -35,7 +36,7 @@ Analogia: uma **fábrica com setores especializados**. Cada pasta tem uma única
 | `utils/` | Utilitários | Ferramentas transversais (ex.: salvar arquivo de upload) |
 | `uploads/audios/` | Armazenamento | Onde os áudios enviados são gravados em disco |
 
-**Por que separar em camadas?** Para que cada pedaço seja **simples, testável e substituível**. Trocar SQLite por PostgreSQL, por exemplo, exige mexer só na camada de dados.
+**Por que separar em camadas?** Para que cada pedaço seja **simples, testável e substituível**. Foi exatamente assim que a troca de **SQLite por PostgreSQL** foi feita: mexendo só na configuração da camada de dados (`DATABASE_URL` + driver), sem tocar em models, repositories ou services.
 
 ---
 
