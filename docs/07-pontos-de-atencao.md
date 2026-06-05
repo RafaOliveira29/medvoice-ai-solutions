@@ -32,7 +32,7 @@ Itens identificados na análise do código. Marque como ✅ conforme forem resol
 - [ ] **Service acoplado ao FastAPI.** As regras de negócio lançam `HTTPException` (do framework web), o que dificulta testes unitários puros.
 - [ ] **Tratamento de erro pobre no pipeline de IA.** Um `except Exception` genérico com `print`/`traceback` não distingue falha de transcrição, LLM ou banco; sem logging estruturado, retry nem timeout.
 - [ ] **Whisper recarregado a cada áudio.** A fábrica cria uma nova instância (e recarrega o modelo) a cada chamada — sem singleton/cache.
-- [ ] **Criação de schema via `Base.metadata.create_all`.** Para produção, migrar para Alembic (migrações versionadas) + PostgreSQL.
+- [ ] **Migrações com Alembic.** O schema ainda é criado por `Base.metadata.create_all` no startup; falta adotar Alembic (migrações versionadas). *(O banco já é PostgreSQL — ver Resolvidos.)*
 
 ## ⚪ Prioridade baixa — Dívidas menores
 
@@ -47,6 +47,7 @@ Itens identificados na análise do código. Marque como ✅ conforme forem resol
 
 ## ✅ Resolvidos
 
+- [x] **2026-06-05** — Banco migrado de **SQLite para PostgreSQL 16** (em Docker, via `docker-compose.yml`). Graças à camada Repository + SQLAlchemy, só mudou a configuração (`DATABASE_URL` + driver `psycopg2-binary`); models, repositories e services intactos. Validado end-to-end (CRUD gravando no Postgres, confirmado via `psql`). Modelo físico documentado em [08-modelo-fisico-bd.md](08-modelo-fisico-bd.md).
 - [x] **2026-06-05** — Background task com sessão de banco própria. A orquestração de IA agora roda via `process_consultation_in_background`, que abre a própria `SessionLocal` (`try/finally`) em vez de reusar a sessão do request (fechada por `get_db`). Remove o compartilhamento de sessão entre a requisição e a thread da task — padrão frágil e não thread-safe que só funcionava por sorte no SQLite e quebraria em PostgreSQL/concorrência. *(Achado na análise de código, fora do backlog original.)*
 - [x] **2026-06-05** — Lista de pacientes: colunas "Consultas" e "Última Consulta" passaram a exibir dados reais. O backend agora calcula `consultation_count` e `last_consultation_date` (propriedades no model `Patient` + schema `PatientListResponse` no endpoint `GET /patients`); antes esses campos não eram retornados e a tabela mostrava sempre `0`/`--`. *(Achado na análise de código, fora do backlog original.)*
 - [x] **2026-06-05** — Build de produção (`npm run build`) voltou a passar: o CSS da `patient-profile` (13.7 kB) estourava o orçamento `anyComponentStyle` (erro em 8 kB), quebrando o build de produção (o `ng serve` não aplica esse limite). Limites ajustados em `angular.json` para `maximumWarning: 8kB` / `maximumError: 16kB`.

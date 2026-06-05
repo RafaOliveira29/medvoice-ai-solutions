@@ -1,6 +1,6 @@
 # 06 — Stack Tecnológica
 
-**Última atualização:** 2026-06-03
+**Última atualização:** 2026-06-05
 
 ---
 
@@ -12,7 +12,8 @@
 | **FastAPI** (`>=0.100`) | Framework web ASGI (API REST) |
 | **Uvicorn** (`>=0.23`) | Servidor ASGI que roda a aplicação |
 | **SQLAlchemy 2.0** | ORM (mapeia objetos Python ↔ tabelas) |
-| **SQLite** | Banco de dados em arquivo (`backend/sql_app.db`) |
+| **PostgreSQL 16** | Banco de dados relacional (roda em container Docker — ver `docker-compose.yml`) |
+| **psycopg2** | Driver de conexão Python ↔ PostgreSQL |
 | **Pydantic 2** + **pydantic-settings** | Validação de dados (schemas) e configuração (`.env`) |
 | **python-multipart** | Upload de arquivos (áudio via form-data) |
 | **OpenAI Whisper** (modelo `base`) | Transcrição de áudio — roda **localmente** |

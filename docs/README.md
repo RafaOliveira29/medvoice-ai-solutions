@@ -3,8 +3,8 @@
 > **MedVoice AI Solutions** — Sistema de Gerenciamento de Pacientes e Consultas com IA
 > Documentação viva — **deve ser atualizada conforme o projeto evolui**.
 
-**Última atualização:** 2026-06-03
-**Versão do documento:** 1.0
+**Última atualização:** 2026-06-05
+**Versão do documento:** 1.1
 
 ---
 
@@ -19,6 +19,7 @@
 | 05 | [Padrões de Projeto](05-padroes-de-projeto.md) | Todos os design patterns aplicados, com analogias e onde aparecem no código |
 | 06 | [Stack Tecnológica](06-stack-tecnologica.md) | Bibliotecas e frameworks usados no backend e no frontend |
 | 07 | [Pontos de Atenção](07-pontos-de-atencao.md) | Backlog técnico: segurança, reprodutibilidade, consistência e dívidas |
+| 08 | [Modelo Físico do BD](08-modelo-fisico-bd.md) | Diagrama ER e DDL do banco PostgreSQL (tabelas, chaves, relacionamento) |
 | — | [CHANGELOG](CHANGELOG.md) | Histórico de evolução do projeto e da documentação |
 
 ---
