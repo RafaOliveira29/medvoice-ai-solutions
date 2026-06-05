@@ -31,7 +31,36 @@ class ConsultationService:
     def update_consultation(self, consultation_id: int, consultation_update: ConsultationUpdate):
         db_consultation = self.get_consultation_by_id(consultation_id)
         update_data = consultation_update.model_dump(exclude_unset=True)
-        return self.repository.update(db_consultation, update_data)
+        prescription_ids = update_data.pop("prescription_ids", None)
+
+        if update_data:
+            self.repository.update(db_consultation, update_data)
+
+        if prescription_ids is not None:
+            prescriptions = self._resolve_prescriptions(db_consultation.paciente_id, prescription_ids)
+            self.repository.set_prescriptions(db_consultation, prescriptions)
+
+        return db_consultation
+
+    def _resolve_prescriptions(self, paciente_id: int, prescription_ids: list):
+        from app.repositories.prescription import PrescriptionRepository
+
+        prescription_repository = PrescriptionRepository(self.repository.db)
+        prescriptions = []
+        for prescription_id in prescription_ids:
+            prescription = prescription_repository.get_by_id(prescription_id)
+            if not prescription:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Receita {prescription_id} não encontrada"
+                )
+            if prescription.paciente_id != paciente_id:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"A receita {prescription_id} pertence a outro paciente"
+                )
+            prescriptions.append(prescription)
+        return prescriptions
 
     def delete_consultation(self, consultation_id: int):
         db_consultation = self.get_consultation_by_id(consultation_id)

@@ -5,7 +5,9 @@ from typing import List
 from app.database import get_db
 from app.schemas.patient import PatientResponse, PatientCreate, PatientUpdate, PatientProfileResponse, PatientListResponse
 from app.schemas.consultation import ConsultationResponse
+from app.schemas.prescription import PrescriptionResponse
 from app.services.patient import PatientService
+from app.services.prescription import PrescriptionService
 
 router = APIRouter(prefix="/patients", tags=["patients"])
 
@@ -29,6 +31,11 @@ def read_patient_consultations(patient_id: int, db: Session = Depends(get_db)):
     service = PatientService(db)
     patient = service.get_patient_by_id(patient_id)
     return patient.consultas
+
+@router.get("/{patient_id}/prescriptions", response_model=List[PrescriptionResponse])
+def read_patient_prescriptions(patient_id: int, db: Session = Depends(get_db)):
+    service = PrescriptionService(db)
+    return service.get_prescriptions_by_patient(patient_id)
 
 @router.put("/{patient_id}", response_model=PatientResponse)
 def update_patient(patient_id: int, patient: PatientUpdate, db: Session = Depends(get_db)):

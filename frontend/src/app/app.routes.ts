@@ -6,6 +6,7 @@ import { ConsultationStartComponent } from './pages/consultation-start/consultat
 import { ConsultationRecordingComponent } from './pages/consultation-recording/consultation-recording.component';
 import { ConsultationProcessingComponent } from './pages/consultation-processing/consultation-processing.component';
 import { ConsultationReportComponent } from './pages/consultation-report/consultation-report.component';
+import { PrescriptionFormComponent } from './pages/prescription-form/prescription-form.component';
 
 export const routes: Routes = [
   { path: 'patients', component: PatientListComponent },
@@ -16,5 +17,7 @@ export const routes: Routes = [
   { path: 'patients/:id/consultations/record', component: ConsultationRecordingComponent },
   { path: 'patients/:id/consultations/:consultationId/process', component: ConsultationProcessingComponent },
   { path: 'patients/:id/consultations/:consultationId/report', component: ConsultationReportComponent },
+  { path: 'patients/:id/prescriptions/new', component: PrescriptionFormComponent },
+  { path: 'patients/:id/prescriptions/:prescriptionId/edit', component: PrescriptionFormComponent },
   { path: '', redirectTo: '/patients', pathMatch: 'full' }
 ];

@@ -218,6 +218,82 @@ $success: #10b981;
             }
           }
         }
+
+        .rx-section {
+          border-top: 1px dashed $border;
+          padding-top: 2rem;
+
+          .rx-hint {
+            font-size: 0.875rem;
+            color: $text-muted;
+            margin-bottom: 1rem;
+          }
+
+          .rx-empty {
+            font-size: 0.95rem;
+            color: #94a3b8;
+            font-style: italic;
+          }
+
+          .rx-linked {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+
+            .rx-chip {
+              display: inline-flex;
+              align-items: center;
+              gap: 0.4rem;
+              padding: 0.4rem 0.75rem;
+              background: #f0f9ff;
+              border: 1px solid #bae6fd;
+              border-radius: 9999px;
+              font-size: 0.85rem;
+              font-weight: 500;
+              color: $primary;
+              text-decoration: none;
+              transition: background 0.2s;
+
+              svg { width: 1rem; height: 1rem; }
+              &:hover { background: #e0f2fe; }
+            }
+          }
+
+          .rx-checklist {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+
+            .rx-check {
+              display: flex;
+              align-items: center;
+              gap: 0.75rem;
+              padding: 0.625rem 0.875rem;
+              border: 1px solid $border;
+              border-radius: 0.5rem;
+              cursor: pointer;
+              transition: background 0.2s, border-color 0.2s;
+
+              &:hover { background: #f8fafc; border-color: #cbd5e1; }
+
+              input[type="checkbox"] {
+                width: 1.1rem;
+                height: 1.1rem;
+                accent-color: $primary;
+                cursor: pointer;
+              }
+
+              .rx-check-info {
+                display: flex;
+                align-items: baseline;
+                gap: 0.75rem;
+
+                .rx-check-title { font-size: 1rem; color: $text-main; font-weight: 500; }
+                .rx-check-date { font-size: 0.8rem; color: $text-muted; }
+              }
+            }
+          }
+        }
       }
 
       .doc-footer {

@@ -1,6 +1,6 @@
 # 01 — Visão Geral
 
-**Última atualização:** 2026-06-03
+**Última atualização:** 2026-06-05
 
 ---
 
@@ -34,7 +34,8 @@ O médico só precisa **revisar e editar** o resultado. É como ter um **"escriv
 ## Estado atual (resumo)
 
 - ✅ CRUD completo de pacientes e consultas.
+- ✅ CRUD de receitas (prescrições) com vínculo N:N a laudos (uma receita em vários laudos e vice-versa, sempre do mesmo paciente).
 - ✅ Gravação de áudio no navegador com upload.
 - ✅ Transcrição real (Whisper local) e geração de laudo real (Google Gemini) — **ativos no código**.
-- ✅ Frontend completo com 8 telas e fluxo guiado.
+- ✅ Frontend completo com 9 telas e fluxo guiado.
 - ⚠️ Pendências de **prontidão** (segurança, reprodutibilidade, documentação) detalhadas em [07 — Pontos de Atenção](07-pontos-de-atencao.md).

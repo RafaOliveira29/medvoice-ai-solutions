@@ -2,6 +2,7 @@ from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Text
 from sqlalchemy.orm import relationship
 from datetime import datetime
 from app.database import Base
+from app.models.prescription import consultation_prescriptions
 
 class Consultation(Base):
     __tablename__ = "consultations"
@@ -15,3 +16,8 @@ class Consultation(Base):
     status = Column(String, default="pendente")
 
     paciente = relationship("Patient", back_populates="consultas")
+    receitas = relationship(
+        "Prescription",
+        secondary=consultation_prescriptions,
+        back_populates="consultas",
+    )

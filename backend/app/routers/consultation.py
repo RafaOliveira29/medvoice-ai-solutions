@@ -5,6 +5,7 @@ from typing import List
 
 from app.database import get_db
 from app.schemas.consultation import ConsultationResponse, ConsultationCreate, ConsultationUpdate
+from app.schemas.prescription import PrescriptionResponse
 from app.services.consultation import ConsultationService, process_consultation_in_background
 from app.utils.file_handler import save_upload_file
 
@@ -27,6 +28,12 @@ def read_consultations(db: Session = Depends(get_db)):
 def read_consultation(consultation_id: int, db: Session = Depends(get_db)):
     service = ConsultationService(db)
     return service.get_consultation_by_id(consultation_id)
+
+@router.get("/{consultation_id}/prescriptions", response_model=List[PrescriptionResponse])
+def read_consultation_prescriptions(consultation_id: int, db: Session = Depends(get_db)):
+    service = ConsultationService(db)
+    consultation = service.get_consultation_by_id(consultation_id)
+    return consultation.receitas
 
 @router.put("/{consultation_id}", response_model=ConsultationResponse)
 def update_consultation(consultation_id: int, consultation: ConsultationUpdate, db: Session = Depends(get_db)):

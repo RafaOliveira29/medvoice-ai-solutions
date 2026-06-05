@@ -29,6 +29,12 @@ class ConsultationRepository:
         self.db.refresh(db_consultation)
         return db_consultation
 
+    def set_prescriptions(self, db_consultation: Consultation, prescriptions: list):
+        db_consultation.receitas = prescriptions
+        self.db.commit()
+        self.db.refresh(db_consultation)
+        return db_consultation
+
     def delete(self, db_consultation: Consultation):
         self.db.delete(db_consultation)
         self.db.commit()
