@@ -1,9 +1,18 @@
 import os
+import shutil
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from app.routers import patient, consultation
 from app.database import engine, Base
+
+# Aviso cedo (no boot) se o ffmpeg não estiver disponível: o Whisper precisa dele
+# para transcrever o áudio. Sem isso, toda consulta cairia em "erro_processamento".
+if shutil.which("ffmpeg") is None:
+    print(
+        "[AVISO] ffmpeg não encontrado no PATH. A transcrição de áudio (Whisper) irá falhar "
+        "até que o ffmpeg seja instalado. Veja as instruções em backend/README.md."
+    )
 
 # Cria as tabelas do banco de dados (Apenas para ambiente de desenvolvimento)
 # Em produção, o ideal é usar o Alembic para migrações

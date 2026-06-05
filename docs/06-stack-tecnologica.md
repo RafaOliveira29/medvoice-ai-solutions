@@ -17,8 +17,9 @@
 | **python-multipart** | Upload de arquivos (áudio via form-data) |
 | **OpenAI Whisper** (modelo `base`) | Transcrição de áudio — roda **localmente** |
 | **Google Generative AI / Gemini** (`gemini-2.5-flash`) | Geração do laudo clínico |
+| **ffmpeg** (binário de sistema) | Pré-requisito do Whisper para ler o áudio — instalado **fora** do `pip` |
 
-> ⚠️ **Atenção (ver doc 07):** `openai-whisper` e `google-generativeai` são usados no código mas **não estão no `requirements.txt`**. Precisam ser adicionados para o ambiente ser reproduzível.
+> ✅ As dependências de IA (`openai-whisper`, `google-generativeai`) **estão no `requirements.txt`**. O **`ffmpeg`** é um pré-requisito de **sistema** (não vem pelo `pip`): instruções de instalação por SO em [`backend/README.md`](../backend/README.md).
 
 ## Frontend
 

@@ -7,6 +7,7 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ## 2026-06-03
 
+- 🔧 **Reprodutibilidade:** adicionadas as dependências de IA `openai-whisper` e `google-generativeai` ao `requirements.txt`; documentado o pré-requisito de **sistema** `ffmpeg` (novo `backend/README.md` + doc 06); aviso no boot (`main.py`) e erro claro na transcrição (`whisper_service.py`) quando o `ffmpeg` está ausente. Resolve o item de dependências do doc 07.
 - 🏷️ **Projeto nomeado: MedVoice AI Solutions.** Pasta raiz `P.IV1/` → `medvoice-ai-solutions/` e camada `front/` → `frontend/` (o `backend/` foi mantido). Atualizados: `package.json` (name) e `angular.json` (projeto) → `medvoice-frontend`; `index.html` (title + `lang="pt-BR"`); `app.ts` (title signal); READMEs; e no backend o título da API (FastAPI) e `PROJECT_NAME` → "MedVoice AI Solutions".
 - 📄 **Criada a documentação viva** em `docs/` (visão geral, arquitetura, estrutura de pastas, fluxo ponta a ponta, padrões de projeto, stack e pontos de atenção).
 - 🗑️ **Removido o projeto legado `P.I/`** — era um esqueleto/scaffold inicial (backend com endpoints não implementados, frontend só com o template padrão do Angular CLI), totalmente independente do projeto atual. Continua recuperável via histórico do git, se necessário.

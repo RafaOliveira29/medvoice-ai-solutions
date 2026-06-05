@@ -16,7 +16,7 @@ Itens identificados na análise do código. Marque como ✅ conforme forem resol
 
 ## 🔴 Prioridade alta — Reprodutibilidade
 
-- [ ] **Dependências de IA faltando no `requirements.txt`.** Adicionar `openai-whisper` e `google-generativeai` — sem elas, `pip install -r requirements.txt` não sobe o servidor numa máquina limpa.
+- [x] **2026-06-03 — Dependências de IA adicionadas ao `requirements.txt`** (`openai-whisper`, `google-generativeai`). Documentado também o pré-requisito de **sistema** `ffmpeg` (não vem pelo `pip`) em `backend/README.md` e no doc 06, com aviso no boot (`main.py`) e validação amigável na transcrição (`whisper_service.py`).
 - [ ] **`documentacao_projeto.md` desatualizada.** Afirma que a IA está "mockada" e usa OpenAI/GPT-4. **O código real usa Whisper local + Google Gemini, ativos.** Reescrever (ou apontar para esta pasta `docs/`).
 
 ## 🟡 Prioridade média — Consistência
