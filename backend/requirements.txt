@@ -5,6 +5,9 @@ pydantic>=2.0.0
 pydantic-settings>=2.0.0
 python-multipart>=0.0.6
 
+# Banco de dados (PostgreSQL)
+psycopg2-binary>=2.9.9
+
 # Serviços de IA
 # openai-whisper requer o binário de sistema 'ffmpeg' instalado no PATH (ver README).
 openai-whisper>=20250625
