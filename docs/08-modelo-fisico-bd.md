@@ -3,7 +3,7 @@
 **Última atualização:** 2026-06-05
 **SGBD:** PostgreSQL 16 (container Docker `medvoice-postgres`)
 
-Modelo relacional com **2 tabelas** e **1 relacionamento** (1:N). Gerado pelo SQLAlchemy a partir dos `models/` e materializado no PostgreSQL.
+Modelo relacional com **3 tabelas de domínio** (+ **1 tabela de junção**) e **3 relacionamentos** (dois 1:N e um N:N). Gerado pelo SQLAlchemy a partir dos `models/` e materializado no PostgreSQL.
 
 ---
 
@@ -12,6 +12,9 @@ Modelo relacional com **2 tabelas** e **1 relacionamento** (1:N). Gerado pelo SQ
 ```mermaid
 erDiagram
     patients ||--o{ consultations : "possui"
+    patients ||--o{ prescriptions : "possui"
+    consultations ||--o{ consultation_prescriptions : "vincula"
+    prescriptions ||--o{ consultation_prescriptions : "vincula"
     patients {
         integer id PK
         varchar name
@@ -31,10 +34,22 @@ erDiagram
         text laudo
         varchar status
     }
+    prescriptions {
+        integer id PK
+        integer paciente_id FK
+        timestamp data
+        varchar titulo
+        text conteudo
+    }
+    consultation_prescriptions {
+        integer consultation_id PK_FK
+        integer prescription_id PK_FK
+    }
 ```
 
-- **patients** (paciente) `1 ──< N` **consultations** (consulta): um paciente possui várias consultas; cada consulta pertence a um paciente.
-- A integridade é garantida pela **chave estrangeira** `consultations.paciente_id → patients.id`.
+- **patients** `1 ──< N` **consultations**: um paciente possui várias consultas; cada consulta pertence a um paciente (FK `consultations.paciente_id → patients.id`).
+- **patients** `1 ──< N` **prescriptions**: um paciente possui várias receitas; cada receita pertence a um paciente (FK `prescriptions.paciente_id → patients.id`).
+- **consultations** `N >──< N` **prescriptions**: uma receita pode constar em vários laudos e um laudo pode ter várias receitas — sempre do **mesmo paciente** (regra garantida na camada de serviço). O vínculo é materializado pela tabela de junção **consultation_prescriptions** (PK composta + duas FKs).
 
 ---
 
@@ -61,6 +76,22 @@ CREATE TABLE consultations (
     transcricao text,
     laudo       text,
     status      varchar
+);
+
+CREATE TABLE prescriptions (
+    id          integer PRIMARY KEY,    -- serial (auto-incremento)
+    paciente_id integer REFERENCES patients(id),   -- FOREIGN KEY
+    data        timestamp,
+    titulo      varchar,
+    conteudo    text
+);
+CREATE INDEX ix_prescriptions_id ON prescriptions (id);
+
+-- Tabela de junção do N:N entre consultas e receitas (PK composta)
+CREATE TABLE consultation_prescriptions (
+    consultation_id integer NOT NULL REFERENCES consultations(id),
+    prescription_id integer NOT NULL REFERENCES prescriptions(id),
+    PRIMARY KEY (consultation_id, prescription_id)
 );
 ```
 
@@ -90,6 +121,23 @@ CREATE TABLE consultations (
 | `transcricao` | text | texto transcrito (Whisper) |
 | `laudo` | text | laudo clínico em Markdown (Gemini) |
 | `status` | varchar | `pendente` → `processando` → `finalizada` / `erro_processamento` |
+
+### `prescriptions`
+| Coluna | Tipo | Regras |
+|--------|------|--------|
+| `id` | integer | PK, auto-incremento, indexado |
+| `paciente_id` | integer | **FK → `patients.id`** (a receita pertence a um paciente) |
+| `data` | timestamp | data de emissão (default: agora) |
+| `titulo` | varchar | obrigatório (mín. 2 caracteres na validação da API) |
+| `conteudo` | text | corpo da prescrição (obrigatório) |
+
+### `consultation_prescriptions` (junção N:N)
+| Coluna | Tipo | Regras |
+|--------|------|--------|
+| `consultation_id` | integer | **PK composta + FK → `consultations.id`** |
+| `prescription_id` | integer | **PK composta + FK → `prescriptions.id`** |
+
+> A junção liga laudos e receitas **do mesmo paciente**. Essa restrição não é estrutural (o banco só garante as FKs); ela é aplicada na **camada de serviço** (`PrescriptionService` / `ConsultationService`), que recusa (HTTP 400) vincular um laudo a uma receita de outro paciente.
 
 ---
 

@@ -1,0 +1,87 @@
+<div class="report-dashboard">
+
+  <header class="dashboard-header">
+    <button class="back-btn" (click)="goBack()">
+      <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+      Voltar para Prontuário
+    </button>
+
+    <div class="header-actions">
+      <button class="btn-primary" (click)="save()" [disabled]="isSaving() || isLoading() || !canSave()">
+        <span *ngIf="!isSaving()">Salvar Receita</span>
+        <span *ngIf="isSaving()"><div class="spinner-mini"></div> Salvando...</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="document-container">
+    <div class="document-paper">
+
+      <div class="doc-header">
+        <div class="brand">
+          <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+          {{ isEditMode() ? 'Editar Receita' : 'Nova Receita' }}
+        </div>
+        <div class="doc-meta">
+          <span *ngIf="prescriptionId">Receita #{{ prescriptionId }}</span>
+          <span>Emissão: {{ today | date:'dd/MM/yyyy' }}</span>
+        </div>
+      </div>
+
+      <div class="state-block" *ngIf="isLoading()">
+        <div class="spinner"></div>
+        <p>Carregando receita...</p>
+      </div>
+
+      <div class="state-block error" *ngIf="hasError() && !isLoading()">
+        <h3>Erro ao carregar</h3>
+        <p>Não foi possível carregar os dados da receita.</p>
+        <button class="btn-outline" (click)="loadData()">Tentar novamente</button>
+      </div>
+
+      <div class="doc-body" *ngIf="!isLoading() && !hasError()">
+        <section class="doc-section">
+          <label>Título</label>
+          <input type="text" [(ngModel)]="form.titulo" class="form-input" placeholder="Ex.: Amoxicilina 500mg" maxlength="120" />
+        </section>
+
+        <section class="doc-section">
+          <label>Conteúdo da Receita</label>
+          <textarea [(ngModel)]="form.conteudo" rows="8" class="form-input" placeholder="Descreva a prescrição: medicamentos, posologia, orientações..."></textarea>
+        </section>
+
+        <section class="doc-section">
+          <h3>Laudos Vinculados</h3>
+          <p class="section-hint">Selecione os laudos deste paciente aos quais esta receita pertence.</p>
+
+          <div class="empty-list" *ngIf="consultations().length === 0">
+            Este paciente ainda não possui laudos para vincular.
+          </div>
+
+          <div class="link-list" *ngIf="consultations().length > 0">
+            <label class="link-item" *ngFor="let cons of consultations()">
+              <input
+                type="checkbox"
+                [checked]="isConsultationSelected(cons.id!)"
+                (change)="toggleConsultation(cons.id!)" />
+              <span class="link-info">
+                <span class="link-title">{{ laudoTitulo(cons) }}</span>
+                <span class="link-meta">
+                  <span class="link-date">Consulta #{{ cons.id }} · {{ cons.data | date:'dd/MM/yyyy HH:mm' }}</span>
+                  <span class="link-status" [ngClass]="cons.status.toLowerCase()">{{ cons.status }}</span>
+                </span>
+              </span>
+            </label>
+          </div>
+        </section>
+      </div>
+
+      <div class="doc-footer">
+        <div class="signature-line">
+          <span>Assinatura do Médico</span>
+        </div>
+      </div>
+
+    </div>
+  </main>
+</div>

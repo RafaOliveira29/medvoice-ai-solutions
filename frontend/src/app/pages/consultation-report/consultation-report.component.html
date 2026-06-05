@@ -68,6 +68,22 @@
             <p class="pre-line">{{ report().conduta }}</p>
           </section>
         </ng-container>
+
+        <section class="doc-section rx-section">
+          <h3>Receituário</h3>
+          <div class="rx-empty" *ngIf="linkedPrescriptions().length === 0">
+            Nenhuma receita vinculada a este laudo.
+          </div>
+          <div class="rx-linked" *ngIf="linkedPrescriptions().length > 0">
+            <a
+              class="rx-chip"
+              *ngFor="let rx of linkedPrescriptions()"
+              [routerLink]="['/patients', patientId, 'prescriptions', rx.id, 'edit']">
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+              {{ rx.titulo }}
+            </a>
+          </div>
+        </section>
       </div>
 
       <div class="doc-body editing" *ngIf="isEditing()">
@@ -89,6 +105,26 @@
         <section class="doc-section">
           <label>Conduta Clínica</label>
           <textarea [(ngModel)]="editBuffer.conduta" rows="5" class="form-input"></textarea>
+        </section>
+
+        <section class="doc-section rx-section">
+          <label>Receituário</label>
+          <p class="rx-hint">Selecione as receitas deste paciente para vincular a este laudo.</p>
+          <div class="rx-empty" *ngIf="patientPrescriptions().length === 0">
+            Este paciente ainda não possui receitas. Crie uma na seção "Receituário" do prontuário.
+          </div>
+          <div class="rx-checklist" *ngIf="patientPrescriptions().length > 0">
+            <label class="rx-check" *ngFor="let rx of patientPrescriptions()">
+              <input
+                type="checkbox"
+                [checked]="isPrescriptionSelected(rx.id!)"
+                (change)="togglePrescription(rx.id!)" />
+              <span class="rx-check-info">
+                <span class="rx-check-title">{{ rx.titulo }}</span>
+                <span class="rx-check-date" *ngIf="rx.data">{{ rx.data | date:'dd/MM/yyyy' }}</span>
+              </span>
+            </label>
+          </div>
         </section>
       </div>
 

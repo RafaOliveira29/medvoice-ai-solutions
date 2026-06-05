@@ -16,6 +16,7 @@ class Patient(Base):
     createdAt = Column(DateTime, default=datetime.utcnow)
 
     consultas = relationship("Consultation", back_populates="paciente")
+    receitas = relationship("Prescription", back_populates="paciente")
 
     @property
     def consultation_count(self) -> int:
