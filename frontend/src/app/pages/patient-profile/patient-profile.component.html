@@ -94,6 +94,41 @@
           </div>
 
         </div>
+
+        <div class="card history-card rx-card">
+          <div class="card-header">
+            <h2>Receituário</h2>
+            <div class="rx-header-actions">
+              <span class="count-badge">{{ prescriptions().length }} receita(s)</span>
+              <button class="btn-new-rx" [routerLink]="['/patients', patientId, 'prescriptions', 'new']">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                Nova Receita
+              </button>
+            </div>
+          </div>
+
+          <div class="empty-history" *ngIf="prescriptions().length === 0">
+            <div class="empty-icon">
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+            </div>
+            <h4>Nenhuma receita registrada</h4>
+            <p>Este paciente ainda não possui receitas. Use "Nova Receita" para criar a primeira.</p>
+          </div>
+
+          <div class="rx-list" *ngIf="prescriptions().length > 0">
+            <a
+              class="rx-item"
+              *ngFor="let rx of prescriptions()"
+              [routerLink]="['/patients', patientId, 'prescriptions', rx.id, 'edit']">
+              <div class="rx-info">
+                <span class="rx-title">{{ rx.titulo }}</span>
+                <span class="rx-date" *ngIf="rx.data">{{ rx.data | date:'dd/MM/yyyy' }}</span>
+              </div>
+              <svg class="rx-arrow" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+            </a>
+          </div>
+
+        </div>
       </main>
 
     </div>

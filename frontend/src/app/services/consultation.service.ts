@@ -30,7 +30,7 @@ export class ConsultationService extends BaseService {
     return this.http.get<Consultation>(`${this.apiUrl}/consultations/${id}`);
   }
 
-  updateConsultation(id: number, data: Partial<Consultation>): Observable<Consultation> {
+  updateConsultation(id: number, data: Partial<Consultation> & { prescription_ids?: number[] }): Observable<Consultation> {
     return this.http.put<Consultation>(`${this.apiUrl}/consultations/${id}`, data);
   }
 }

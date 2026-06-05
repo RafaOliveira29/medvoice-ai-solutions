@@ -3,8 +3,10 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterModule, Router } from '@angular/router';
 import { PatientService } from '../../services/patient.service';
 import { ConsultationService } from '../../services/consultation.service';
+import { PrescriptionService } from '../../services/prescription.service';
 import { Patient } from '../../models/patient.model';
 import { Consultation } from '../../models/consultation.model';
+import { Prescription } from '../../models/prescription.model';
 import { forkJoin, catchError, of } from 'rxjs';
 import { ConsultationCardComponent } from '../../components/consultation-card/consultation-card.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -21,6 +23,7 @@ export class PatientProfileComponent implements OnInit {
   patientId!: number;
   patient = signal<Patient | null>(null);
   consultations = signal<Consultation[]>([]);
+  prescriptions = signal<Prescription[]>([]);
 
   isLoading = signal<boolean>(true);
   hasError = signal<boolean>(false);
@@ -34,7 +37,8 @@ export class PatientProfileComponent implements OnInit {
     private route: ActivatedRoute,
     private router: Router,
     private patientService: PatientService,
-    private consultationService: ConsultationService
+    private consultationService: ConsultationService,
+    private prescriptionService: PrescriptionService
   ) {}
 
   ngOnInit(): void {
@@ -64,6 +68,12 @@ export class PatientProfileComponent implements OnInit {
           console.warn('Erro ao carregar consultas, retornando array vazio', err);
           return of([]);
         })
+      ),
+      prescriptions: this.prescriptionService.getPatientPrescriptions(this.patientId).pipe(
+        catchError(err => {
+          console.warn('Erro ao carregar receitas, retornando array vazio', err);
+          return of([] as Prescription[]);
+        })
       )
     })
     .pipe(takeUntilDestroyed(this.destroyRef))
@@ -71,6 +81,7 @@ export class PatientProfileComponent implements OnInit {
       next: (data) => {
         this.patient.set(data.patient);
         this.consultations.set(data.consultations || []);
+        this.prescriptions.set(data.prescriptions || []);
         this.isLoading.set(false);
       },
       error: () => {

@@ -2,7 +2,10 @@ import { Component, OnInit, signal, ChangeDetectionStrategy, DestroyRef, inject 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterModule, Router } from '@angular/router';
+import { forkJoin, catchError, of } from 'rxjs';
 import { ConsultationService } from '../../services/consultation.service';
+import { PrescriptionService } from '../../services/prescription.service';
+import { Prescription } from '../../models/prescription.model';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 @Component({
@@ -31,6 +34,10 @@ export class ConsultationReportComponent implements OnInit {
 
   hasLaudo = signal<boolean>(false);
 
+  patientPrescriptions = signal<Prescription[]>([]);
+  linkedPrescriptionIds = signal<Set<number>>(new Set<number>());
+  editSelectedPrescriptionIds = signal<Set<number>>(new Set<number>());
+
   editBuffer = {
     identificacao: '',
     queixa_principal: '',
@@ -40,7 +47,12 @@ export class ConsultationReportComponent implements OnInit {
 
   private destroyRef = inject(DestroyRef);
 
-  constructor(private route: ActivatedRoute, private router: Router, private consultationService: ConsultationService) {}
+  constructor(
+    private route: ActivatedRoute,
+    private router: Router,
+    private consultationService: ConsultationService,
+    private prescriptionService: PrescriptionService
+  ) {}
 
   ngOnInit(): void {
     const idParam = this.route.snapshot.paramMap.get('id');
@@ -65,7 +77,47 @@ export class ConsultationReportComponent implements OnInit {
           this.hasLaudo.set(false);
         }
       });
+
+      this.loadPrescriptions();
     }
+  }
+
+  loadPrescriptions() {
+    if (!this.patientId || !this.consultationId) return;
+
+    forkJoin({
+      patientPrescriptions: this.prescriptionService.getPatientPrescriptions(this.patientId).pipe(
+        catchError(() => of([] as Prescription[]))
+      ),
+      linked: this.prescriptionService.getConsultationPrescriptions(this.consultationId).pipe(
+        catchError(() => of([] as Prescription[]))
+      )
+    })
+    .pipe(takeUntilDestroyed(this.destroyRef))
+    .subscribe(({ patientPrescriptions, linked }) => {
+      this.patientPrescriptions.set(patientPrescriptions || []);
+      const ids = (linked || []).map(p => p.id!).filter(id => id != null);
+      this.linkedPrescriptionIds.set(new Set<number>(ids));
+    });
+  }
+
+  linkedPrescriptions(): Prescription[] {
+    const ids = this.linkedPrescriptionIds();
+    return this.patientPrescriptions().filter(p => p.id != null && ids.has(p.id));
+  }
+
+  isPrescriptionSelected(id: number): boolean {
+    return this.editSelectedPrescriptionIds().has(id);
+  }
+
+  togglePrescription(id: number) {
+    const next = new Set(this.editSelectedPrescriptionIds());
+    if (next.has(id)) {
+      next.delete(id);
+    } else {
+      next.add(id);
+    }
+    this.editSelectedPrescriptionIds.set(next);
   }
 
   parseReportString(reportString: string) {
@@ -100,6 +152,7 @@ export class ConsultationReportComponent implements OnInit {
   toggleEdit() {
     if (!this.isEditing()) {
       this.editBuffer = { ...this.report() };
+      this.editSelectedPrescriptionIds.set(new Set(this.linkedPrescriptionIds()));
       this.isEditing.set(true);
     } else {
       this.isEditing.set(false);
@@ -110,12 +163,14 @@ export class ConsultationReportComponent implements OnInit {
     this.isSaving.set(true);
 
     const reportStr = `### Identificação\n${this.editBuffer.identificacao}\n\n### Queixa principal\n${this.editBuffer.queixa_principal}\n\n### História\n${this.editBuffer.historia}\n\n### Conduta\n${this.editBuffer.conduta}\n`;
+    const prescription_ids = Array.from(this.editSelectedPrescriptionIds());
 
-    this.consultationService.updateConsultation(this.consultationId, { laudo: reportStr })
+    this.consultationService.updateConsultation(this.consultationId, { laudo: reportStr, prescription_ids })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
         this.report.set({ ...this.editBuffer });
+        this.linkedPrescriptionIds.set(new Set(this.editSelectedPrescriptionIds()));
         this.hasLaudo.set(true);
         this.isSaving.set(false);
         this.isEditing.set(false);

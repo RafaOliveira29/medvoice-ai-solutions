@@ -271,6 +271,8 @@ $warning: #eab308;
     }
 
     .history-main {
+      .rx-card { margin-top: 1.5rem; }
+
       .history-card {
         padding: 2rem;
 
@@ -465,6 +467,40 @@ $warning: #eab308;
     }
   }
 }
+
+.rx-header-actions { display: flex; align-items: center; gap: 1rem; }
+.btn-new-rx {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  background: $primary;
+  color: white;
+  border: none;
+  padding: 0.5rem 0.875rem;
+  border-radius: 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn-new-rx:hover { background: $primary-hover; }
+.btn-new-rx svg { width: 1rem; height: 1rem; }
+
+.rx-list { display: flex; flex-direction: column; gap: 0.75rem; }
+.rx-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 1.25rem;
+  background: #f8fafc;
+  border: 1px solid $border;
+  border-radius: 0.75rem;
+  text-decoration: none;
+}
+.rx-item:hover { border-color: #cbd5e1; background: white; }
+.rx-info { display: flex; flex-direction: column; gap: 0.25rem; }
+.rx-title { font-size: 0.95rem; font-weight: 600; color: $text-main; }
+.rx-date { font-size: 0.75rem; color: $text-muted; }
+.rx-arrow { width: 1.1rem; height: 1.1rem; color: #94a3b8; flex-shrink: 0; }
 
 .modal-overlay {
   position: fixed;
