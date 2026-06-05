@@ -15,10 +15,8 @@ class Patient(Base):
     observations = Column(String, nullable=True)
     createdAt = Column(DateTime, default=datetime.utcnow)
 
-    # Relacionamento: Um paciente pode ter várias consultas
     consultas = relationship("Consultation", back_populates="paciente")
 
-    # Campos derivados (calculados) usados na tela de listagem de pacientes.
     @property
     def consultation_count(self) -> int:
         return len(self.consultas)

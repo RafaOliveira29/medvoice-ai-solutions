@@ -21,10 +21,10 @@ export class PatientProfileComponent implements OnInit {
   patientId!: number;
   patient = signal<Patient | null>(null);
   consultations = signal<Consultation[]>([]);
-  
+
   isLoading = signal<boolean>(true);
   hasError = signal<boolean>(false);
-  
+
   showDeleteConfirm = signal<boolean>(false);
   isDeleting = signal<boolean>(false);
 

@@ -4,14 +4,8 @@ from app.config import settings
 from typing import Optional
 
 class LLMReportService(BaseReportService):
-    """
-    Implementação real que enviará a transcrição para o Google Gemini
-    para análise e criação inteligente do laudo médico.
-    """
     def __init__(self):
-        # Configura a chave de API usando a nossa variável de ambiente configurada
         genai.configure(api_key=settings.GEMINI_API_KEY)
-        # Utiliza o modelo gemini-2.5-flash atualizado (o modelo antigo 1.5 foi descontinuado pelo Google)
         self.model = genai.GenerativeModel('gemini-2.5-flash')
 
     def generate_report(self, transcription: str, patient_info: Optional[dict] = None) -> str:

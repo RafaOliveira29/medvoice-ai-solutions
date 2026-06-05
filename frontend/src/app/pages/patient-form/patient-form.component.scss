@@ -1,11 +1,10 @@
-// Variables
-$primary: #0284c7; // Sky 600
-$primary-hover: #0369a1; // Sky 700
+$primary: #0284c7;
+$primary-hover: #0369a1;
 $surface: #ffffff;
-$border: #e2e8f0; // Slate 200
-$text-main: #0f172a; // Slate 900
-$text-muted: #64748b; // Slate 500
-$danger: #ef4444; // Red 500
+$border: #e2e8f0;
+$text-main: #0f172a;
+$text-muted: #64748b;
+$danger: #ef4444;
 $danger-bg: #fef2f2;
 $success: #22c55e;
 $success-bg: #f0fdf4;
@@ -45,7 +44,7 @@ $success-bg: #f0fdf4;
       margin-bottom: 0.5rem;
       letter-spacing: -0.025em;
     }
-    
+
     p {
       color: $text-muted;
       font-size: 1rem;
@@ -136,7 +135,7 @@ $success-bg: #f0fdf4;
 
     .select-wrapper {
       position: relative;
-      
+
       select {
         width: 100%;
         appearance: none;
@@ -196,7 +195,7 @@ $success-bg: #f0fdf4;
       font-size: 0.875rem;
       cursor: pointer;
       transition: all 0.2s;
-      
+
       &:disabled {
         opacity: 0.6;
         cursor: not-allowed;
@@ -242,7 +241,6 @@ $success-bg: #f0fdf4;
   }
 }
 
-// Toast
 .toast-container {
   position: fixed;
   bottom: 2rem;
@@ -302,11 +300,10 @@ $success-bg: #f0fdf4;
   to { transform: rotate(360deg); }
 }
 
-// Responsive adjustments
 @media (max-width: 640px) {
   .form-dashboard {
     padding: 1.5rem 1rem;
-    
+
     .form-card {
       padding: 1.5rem;
     }
@@ -317,7 +314,7 @@ $success-bg: #f0fdf4;
 
     .form-actions {
       flex-direction: column-reverse;
-      
+
       button {
         width: 100%;
       }

@@ -21,7 +21,7 @@ export class ConsultationProcessingComponent implements OnInit, OnDestroy {
   patientId!: number;
   consultationId!: number;
   hasError = signal<boolean>(false);
-  
+
   steps = signal<ProcessStep[]>([
     { label: 'Transcrevendo áudio', status: 'active' },
     { label: 'Estruturando informações clínicas', status: 'pending' },
@@ -59,13 +59,11 @@ export class ConsultationProcessingComponent implements OnInit, OnDestroy {
         .subscribe({
           next: (consultation) => {
           if (consultation.status === 'processando') {
-            // Animamos os passos baseados no tempo (mock visual para o usuário não achar que travou)
             this.steps.update(steps => {
               if (steps[0].status === 'active') {
                 steps[0].status = 'completed';
                 steps[1].status = 'active';
               } else if (steps[1].status === 'active' && Math.random() > 0.5) {
-                // Aleatoriamente avança para o passo final
                 steps[1].status = 'completed';
                 steps[2].status = 'active';
               }
@@ -93,7 +91,7 @@ export class ConsultationProcessingComponent implements OnInit, OnDestroy {
           this.hasError.set(true);
         }
       });
-    }, 2000); // Check every 2 seconds
+    }, 2000);
   }
 
   retry() {
