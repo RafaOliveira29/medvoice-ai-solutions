@@ -5,7 +5,7 @@ from typing import List
 
 from app.database import get_db
 from app.schemas.consultation import ConsultationResponse, ConsultationCreate, ConsultationUpdate
-from app.services.consultation import ConsultationService
+from app.services.consultation import ConsultationService, process_consultation_in_background
 from app.utils.file_handler import save_upload_file
 
 router = APIRouter(prefix="/consultations", tags=["consultations"])
@@ -55,8 +55,9 @@ def upload_audio(
     )
     updated_consultation = service.update_consultation(consultation_id, update_data)
 
-    # Inicia a orquestração de Inteligência (Transcrição + Laudo) em background
-    background_tasks.add_task(service.process_consultation_data, consultation_id)
+    # Inicia a orquestração de Inteligência (Transcrição + Laudo) em background.
+    # A task abre a própria sessão de banco (não reusa a do request).
+    background_tasks.add_task(process_consultation_in_background, consultation_id)
 
     return updated_consultation
 

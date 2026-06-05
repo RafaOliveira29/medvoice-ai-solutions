@@ -2,6 +2,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 from app.repositories.consultation import ConsultationRepository
 from app.schemas.consultation import ConsultationCreate, ConsultationUpdate
+from app.database import SessionLocal
 # Opcionalmente, pode-se importar PatientRepository para checar se o paciente existe antes de criar a consulta
 # from app.repositories.patient import PatientRepository
 
@@ -82,5 +83,19 @@ class ConsultationService:
             traceback.print_exc()
             # Em caso de erro, atualizamos o status
             self.update_consultation(consultation_id, ConsultationUpdate(status="erro_processamento"))
+
+
+def process_consultation_in_background(consultation_id: int):
+    """
+    Ponto de entrada da BackgroundTask. Abre uma sessão de banco PRÓPRIA
+    (independente da sessão do request, que já foi fechada por get_db) e a
+    fecha ao final. Evita compartilhar a sessão do request com a task — o que
+    não é thread-safe e é frágil fora do SQLite.
+    """
+    db = SessionLocal()
+    try:
+        ConsultationService(db).process_consultation_data(consultation_id)
+    finally:
+        db.close()
 
 
