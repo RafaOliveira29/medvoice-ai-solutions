@@ -1,0 +1,44 @@
+from sqlalchemy.orm import Session
+from app.models.prescription import Prescription
+from app.schemas.prescription import PrescriptionCreate
+
+class PrescriptionRepository:
+    def __init__(self, db: Session):
+        self.db = db
+
+    def get_all(self):
+        return self.db.query(Prescription).all()
+
+    def get_by_id(self, prescription_id: int):
+        return self.db.query(Prescription).filter(Prescription.id == prescription_id).first()
+
+    def get_by_paciente_id(self, paciente_id: int):
+        return self.db.query(Prescription).filter(Prescription.paciente_id == paciente_id).all()
+
+    def create(self, prescription: PrescriptionCreate):
+        db_prescription = Prescription(
+            paciente_id=prescription.paciente_id,
+            titulo=prescription.titulo,
+            conteudo=prescription.conteudo,
+        )
+        self.db.add(db_prescription)
+        self.db.commit()
+        self.db.refresh(db_prescription)
+        return db_prescription
+
+    def update(self, db_prescription: Prescription, update_data: dict):
+        for key, value in update_data.items():
+            setattr(db_prescription, key, value)
+        self.db.commit()
+        self.db.refresh(db_prescription)
+        return db_prescription
+
+    def set_consultations(self, db_prescription: Prescription, consultations: list):
+        db_prescription.consultas = consultations
+        self.db.commit()
+        self.db.refresh(db_prescription)
+        return db_prescription
+
+    def delete(self, db_prescription: Prescription):
+        self.db.delete(db_prescription)
+        self.db.commit()

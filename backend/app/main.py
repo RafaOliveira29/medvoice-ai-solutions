@@ -3,7 +3,7 @@ import shutil
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from app.routers import patient, consultation
+from app.routers import patient, consultation, prescription
 from app.database import engine, Base
 
 if shutil.which("ffmpeg") is None:
@@ -33,6 +33,7 @@ app.mount("/audios", StaticFiles(directory="uploads/audios"), name="audios")
 
 app.include_router(patient.router)
 app.include_router(consultation.router)
+app.include_router(prescription.router)
 
 @app.get("/")
 def root():

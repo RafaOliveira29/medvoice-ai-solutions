@@ -1,6 +1,6 @@
 from pydantic import BaseModel
 from datetime import datetime
-from typing import Optional
+from typing import Optional, List
 
 class ConsultationBase(BaseModel):
     paciente_id: int
@@ -17,6 +17,7 @@ class ConsultationUpdate(BaseModel):
     transcricao: Optional[str] = None
     laudo: Optional[str] = None
     status: Optional[str] = None
+    prescription_ids: Optional[List[int]] = None
 
 
 class ConsultationResponse(ConsultationBase):
