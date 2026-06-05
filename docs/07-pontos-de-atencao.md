@@ -47,5 +47,6 @@ Itens identificados na análise do código. Marque como ✅ conforme forem resol
 
 ## ✅ Resolvidos
 
+- [x] **2026-06-05** — Lista de pacientes: colunas "Consultas" e "Última Consulta" passaram a exibir dados reais. O backend agora calcula `consultation_count` e `last_consultation_date` (propriedades no model `Patient` + schema `PatientListResponse` no endpoint `GET /patients`); antes esses campos não eram retornados e a tabela mostrava sempre `0`/`--`. *(Achado na análise de código, fora do backlog original.)*
 - [x] **2026-06-05** — Build de produção (`npm run build`) voltou a passar: o CSS da `patient-profile` (13.7 kB) estourava o orçamento `anyComponentStyle` (erro em 8 kB), quebrando o build de produção (o `ng serve` não aplica esse limite). Limites ajustados em `angular.json` para `maximumWarning: 8kB` / `maximumError: 16kB`.
 - [x] **2026-06-03** — Removido o projeto legado `P.I/` (esqueleto/scaffold descontinuado, independente do projeto atual). Mantido apenas o sistema avançado.
