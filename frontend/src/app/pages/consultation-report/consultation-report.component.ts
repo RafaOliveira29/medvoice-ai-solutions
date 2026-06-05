@@ -22,13 +22,18 @@ export class ConsultationReportComponent implements OnInit {
   isSaving = signal<boolean>(false);
   showSuccess = signal<boolean>(false);
 
-  // Simulando dados estruturados vindos do back-end (campo `laudo`)
+  // O laudo real vem do back-end (campo `laudo`). Inicia VAZIO — nunca com dados
+  // clínicos fictícios, para não exibir informação falsa caso o laudo não exista.
   report = signal({
-    identificacao: 'Paciente do sexo masculino, 45 anos.',
-    queixa_principal: 'Dor de cabeça tensional há 3 dias e cansaço excessivo.',
-    historia: 'Relata início dos sintomas na última segunda-feira. Nega febre, náuseas ou vômitos. Faz uso contínuo de losartana para hipertensão. Trabalha em frente ao computador por 10h diárias.',
-    conduta: '1. Dipirona 1g de 8/8h em caso de dor.\n2. Descanso visual e pausas a cada hora.\n3. Retorno se os sintomas persistirem após 5 dias.'
+    identificacao: '',
+    queixa_principal: '',
+    historia: '',
+    conduta: ''
   });
+
+  // Indica se há um laudo real carregado. Enquanto false, a tela exibe
+  // "Laudo não disponível" em vez de seções vazias (ou de dados falsos).
+  hasLaudo = signal<boolean>(false);
 
   // Buffer para edição
   editBuffer = {
@@ -55,9 +60,15 @@ export class ConsultationReportComponent implements OnInit {
           next: (consultation) => {
           if (consultation.laudo) {
             this.parseReportString(consultation.laudo);
+            this.hasLaudo.set(true);
+          } else {
+            this.hasLaudo.set(false);
           }
         },
-        error: (err) => console.error(err)
+        error: (err) => {
+          console.error(err);
+          this.hasLaudo.set(false);
+        }
       });
     }
   }
@@ -113,9 +124,10 @@ export class ConsultationReportComponent implements OnInit {
       .subscribe({
         next: () => {
         this.report.set({ ...this.editBuffer });
+        this.hasLaudo.set(true);
         this.isSaving.set(false);
         this.isEditing.set(false);
-        
+
         this.showSuccess.set(true);
         setTimeout(() => this.showSuccess.set(false), 3000);
       },
