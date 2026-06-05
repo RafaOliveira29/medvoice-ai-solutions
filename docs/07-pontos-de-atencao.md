@@ -1,6 +1,6 @@
 # 07 — Pontos de Atenção (Backlog Técnico)
 
-**Última atualização:** 2026-06-03
+**Última atualização:** 2026-06-05
 
 Itens identificados na análise do código. Marque como ✅ conforme forem resolvidos.
 
@@ -22,7 +22,7 @@ Itens identificados na análise do código. Marque como ✅ conforme forem resol
 ## 🟡 Prioridade média — Consistência
 
 - [ ] **Vocabulário de status fragmentado.** O comentário no model diz `"concluido"`, o backend grava `"finalizada"`, o frontend testa `"concluída"` (com acento). Só funciona porque `"finalizada"` casa em todas as pontas. Criar um **Enum compartilhado**. Também: `"processando"` e `"erro_processamento"` não têm estilo no CSS do card.
-- [ ] **Dados clínicos MOCK no laudo.** A tela `consultation-report` inicializa com texto clínico falso. Normalmente é sobrescrito pelo laudo real, mas num caminho de erro o médico veria dados falsos. Trocar por estado vazio explícito ("Laudo não disponível").
+- [x] **2026-06-05 — Dados clínicos MOCK removidos do laudo.** A tela `consultation-report` agora inicia **vazia** e exibe "Laudo não disponível" quando não há laudo real (antes inicializava com texto clínico fictício, que apareceria no caminho de erro / sem laudo).
 - [ ] **Progresso "falso" na tela de processamento.** A animação avança via `Math.random()` (comentado como "mock visual"). Não reflete o estado real da IA.
 - [ ] **Polling sem timeout.** Se o status nunca sair de `"processando"`, o frontend pergunta indefinidamente. Adicionar limite de tentativas/tempo.
 - [ ] **Idioma misto nos models.** `Patient` usa campos em inglês (`name`, `age`); `Consultation` em PT-BR (`paciente_id`, `transcricao`, `laudo`). Padronizar.

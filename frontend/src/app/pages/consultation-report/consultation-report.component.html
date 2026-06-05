@@ -43,25 +43,33 @@
       </div>
 
       <div class="doc-body" *ngIf="!isEditing()">
-        <section class="doc-section">
-          <h3>Identificação</h3>
-          <p>{{ report().identificacao }}</p>
-        </section>
+        <!-- Sem laudo real: estado vazio explícito (nunca dados clínicos fictícios) -->
+        <div class="laudo-indisponivel" *ngIf="!hasLaudo()">
+          <h3>Laudo não disponível</h3>
+          <p>Esta consulta ainda não possui um laudo gerado. Ele aparecerá aqui após o processamento da IA — ou você pode preenchê-lo manualmente em "Editar Documento".</p>
+        </div>
 
-        <section class="doc-section">
-          <h3>Queixa Principal</h3>
-          <p>{{ report().queixa_principal }}</p>
-        </section>
+        <ng-container *ngIf="hasLaudo()">
+          <section class="doc-section">
+            <h3>Identificação</h3>
+            <p>{{ report().identificacao }}</p>
+          </section>
 
-        <section class="doc-section">
-          <h3>História da Moléstia Atual (HMA)</h3>
-          <p>{{ report().historia }}</p>
-        </section>
+          <section class="doc-section">
+            <h3>Queixa Principal</h3>
+            <p>{{ report().queixa_principal }}</p>
+          </section>
 
-        <section class="doc-section">
-          <h3>Conduta Clínica</h3>
-          <p class="pre-line">{{ report().conduta }}</p>
-        </section>
+          <section class="doc-section">
+            <h3>História da Moléstia Atual (HMA)</h3>
+            <p>{{ report().historia }}</p>
+          </section>
+
+          <section class="doc-section">
+            <h3>Conduta Clínica</h3>
+            <p class="pre-line">{{ report().conduta }}</p>
+          </section>
+        </ng-container>
       </div>
 
       <div class="doc-body editing" *ngIf="isEditing()">

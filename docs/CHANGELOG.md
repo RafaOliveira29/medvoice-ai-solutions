@@ -5,6 +5,10 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ---
 
+## 2026-06-05
+
+- 🩺 **Segurança clínica:** a tela de laudo (`consultation-report`) não inicia mais com dados clínicos fictícios; quando não há laudo real, exibe "Laudo não disponível". Resolve o item de dados MOCK do doc 07.
+
 ## 2026-06-03
 
 - 🔧 **Reprodutibilidade:** adicionadas as dependências de IA `openai-whisper` e `google-generativeai` ao `requirements.txt`; documentado o pré-requisito de **sistema** `ffmpeg` (novo `backend/README.md` + doc 06); aviso no boot (`main.py`) e erro claro na transcrição (`whisper_service.py`) quando o `ffmpeg` está ausente. Resolve o item de dependências do doc 07.

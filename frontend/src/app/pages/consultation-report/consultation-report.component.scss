@@ -148,6 +148,26 @@ $success: #10b981; // Emerald 500
       }
 
       .doc-body {
+        .laudo-indisponivel {
+          text-align: center;
+          padding: 3rem 1rem;
+          color: $text-muted;
+
+          h3 {
+            font-size: 1.125rem;
+            font-weight: 600;
+            color: $text-main;
+            margin-bottom: 0.5rem;
+          }
+
+          p {
+            font-size: 0.95rem;
+            line-height: 1.6;
+            max-width: 480px;
+            margin: 0 auto;
+          }
+        }
+
         .doc-section {
           margin-bottom: 2.5rem;
 
