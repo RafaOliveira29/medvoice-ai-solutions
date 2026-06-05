@@ -29,7 +29,7 @@ Analogia: uma **fábrica com setores especializados**. Cada pasta tem uma única
 | `routers/` | Apresentação (API) | A "recepção": recebe os pedidos HTTP e os encaminha |
 | `services/` | Regras de Negócio | O "gerente": decide o que fazer, valida, orquestra |
 | `repositories/` | Acesso a Dados | O "almoxarife": só busca e guarda coisas no banco |
-| `models/` | Domínio / ORM | A "planta da tabela": define Paciente e Consulta no banco (SQLAlchemy) |
+| `models/` | Domínio / ORM | A "planta da tabela": define Paciente, Consulta e Receita no banco (SQLAlchemy), incluindo a tabela de junção `consultation_prescriptions` (N:N laudo↔receita) |
 | `schemas/` | DTO / Validação | O "formulário padrão": define o que entra e sai da API (Pydantic) |
 | `services/transcription/` | Serviço de IA | Converte áudio em texto (Whisper) |
 | `services/report/` | Serviço de IA | Converte texto em laudo (Google Gemini) |
@@ -48,7 +48,7 @@ Analogia: uma **fábrica com setores especializados**. Cada pasta tem uma única
 | `app.config.ts` | Configuração global (rotas, HttpClient, máscaras de input) |
 | `app.routes.ts` | Tabela de rotas: mapeia URLs para telas |
 | `app.ts` / `app.html` | Componente raiz: hospeda o `<router-outlet>` (onde as telas aparecem) |
-| `models/` | Interfaces TypeScript (`Patient`, `Consultation`) — os contratos de dados |
+| `models/` | Interfaces TypeScript (`Patient`, `Consultation`, `Prescription`) — os contratos de dados |
 | `services/` | Camada de serviço: toda a comunicação HTTP com o backend + gravação de áudio |
 | `pages/` | Telas "inteligentes" (Smart Components) que buscam dados |
 | `components/` | Componentes "burros" reutilizáveis (ex.: `consultation-card`) |
@@ -60,14 +60,15 @@ Analogia: uma **fábrica com setores especializados**. Cada pasta tem uma única
 - O **`consultation-card`** é "burro" (apresentacional): só recebe dados prontos via `@Input` e os exibe.
 - Analogia: a *page* é o **cozinheiro** (prepara o prato); o *card* é o **prato no balcão** (só apresenta).
 
-### As 8 telas (pages)
+### As telas (pages)
 
 | Página | Rota | Função |
 |--------|------|--------|
 | `patient-list` | `/patients` | Lista e busca de pacientes |
 | `patient-form` | `/patients/new` e `/patients/edit/:id` | Cadastro e edição (Reactive Forms) |
-| `patient-profile` | `/patients/:id` | Perfil do paciente + histórico de consultas |
+| `patient-profile` | `/patients/:id` | Perfil do paciente + histórico de consultas + receituário |
 | `consultation-start` | `.../consultations/new` | Tela de início da consulta |
 | `consultation-recording` | `.../consultations/record` | Gravação de áudio + ondas em tempo real |
 | `consultation-processing` | `.../:consultationId/process` | Tela de "processando" com polling |
-| `consultation-report` | `.../:consultationId/report` | Visualização e edição do laudo |
+| `consultation-report` | `.../:consultationId/report` | Visualização e edição do laudo + vínculo de receitas (multiselect) |
+| `prescription-form` | `.../prescriptions/new` e `.../prescriptions/:prescriptionId/edit` | Cadastro/edição de receita + vínculo de laudos (multiselect) |
