@@ -188,4 +188,8 @@ export class ConsultationReportComponent implements OnInit {
   goBack() {
     this.router.navigate(['/patients', this.patientId]);
   }
+
+  printReport() {
+    window.print();
+  }
 }

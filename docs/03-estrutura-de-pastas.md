@@ -47,11 +47,11 @@ Analogia: uma **fábrica com setores especializados**. Cada pasta tem uma única
 | `main.ts` | Ponto de entrada: "liga" a aplicação Angular |
 | `app.config.ts` | Configuração global (rotas, HttpClient, máscaras de input) |
 | `app.routes.ts` | Tabela de rotas: mapeia URLs para telas |
-| `app.ts` / `app.html` | Componente raiz: hospeda o `<router-outlet>` (onde as telas aparecem) |
+| `app.ts` / `app.html` | Componente raiz (shell do app): hospeda a **sidebar** lateral fixa e o `<router-outlet>` (onde as telas aparecem) |
 | `models/` | Interfaces TypeScript (`Patient`, `Consultation`, `Prescription`) — os contratos de dados |
 | `services/` | Camada de serviço: toda a comunicação HTTP com o backend + gravação de áudio |
 | `pages/` | Telas "inteligentes" (Smart Components) que buscam dados |
-| `components/` | Componentes "burros" reutilizáveis (ex.: `consultation-card`) |
+| `components/` | Componentes reutilizáveis: `consultation-card` (card de consulta, apresentacional) e `sidebar` (navegação lateral retrátil global, com logo, "Pacientes" e "Configurações") |
 | `environments/` | Configuração de ambiente (URL da API) |
 
 ### Smart vs Dumb Components

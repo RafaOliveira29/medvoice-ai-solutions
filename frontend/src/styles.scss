@@ -42,3 +42,54 @@ button {
 @keyframes spin {
   to { transform: rotate(360deg); }
 }
+
+@media print {
+  app-sidebar {
+    display: none !important;
+  }
+
+  .app-shell {
+    display: block !important;
+  }
+
+  .app-shell__main {
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .report-dashboard {
+    padding: 0 !important;
+    background: #fff !important;
+  }
+
+  .report-dashboard .dashboard-header,
+  .report-dashboard .toast-success {
+    display: none !important;
+  }
+
+  .report-dashboard .document-container {
+    max-width: none !important;
+    margin: 0 !important;
+  }
+
+  .report-dashboard .document-paper {
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+  }
+
+  .report-dashboard .rx-links {
+    display: none !important;
+  }
+
+  .report-dashboard .form-input {
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    resize: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    field-sizing: content;
+  }
+}
