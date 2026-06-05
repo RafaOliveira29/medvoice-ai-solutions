@@ -1,6 +1,6 @@
 # 02 — Arquitetura
 
-**Última atualização:** 2026-06-03
+**Última atualização:** 2026-06-05
 
 ---
 
@@ -23,7 +23,7 @@ O **Frontend** conversa com o **Backend** via **HTTP/REST**. O **Backend** orque
 └───────────────────────────────────────────┬───────────────┘
                                              │ HTTP/REST + upload
 ┌─────────────────── BACKEND (FastAPI) ──────▼───────────────┐
-│   Router  →  Service  →  Repository  →  Banco (SQLite)      │
+│   Router  →  Service  →  Repository  →  Banco (PostgreSQL)  │
 │  (recepção) (regras)   (acesso dados)                       │
 │                                                             │
 │   Recebe áudio → salva + status="processando"               │
@@ -64,7 +64,7 @@ Requisição HTTP
   [Repository]  ← único lugar que fala com o banco (SQLAlchemy)
       │
       ▼
-  [Model/ORM]   ← tabelas do banco (SQLite)
+  [Model/ORM]   ← tabelas do banco (PostgreSQL)
 ```
 
 A regra de ouro: **cada camada só fala com a camada imediatamente abaixo**. Nenhuma query SQL aparece nos routers; nenhuma regra de negócio aparece nos repositórios.

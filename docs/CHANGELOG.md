@@ -7,6 +7,7 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ## 2026-06-05
 
+- 🐘 **Migração de banco: SQLite → PostgreSQL 16** (em Docker, via `docker-compose.yml` + driver `psycopg2-binary`). A camada Repository/SQLAlchemy permitiu trocar só a configuração (`DATABASE_URL`), sem mexer em models/repositories/services. Adicionado `backend/.env.example`, atualizado o `backend/README.md` (setup com Docker) e criado o doc [08-modelo-fisico-bd.md](08-modelo-fisico-bd.md) com o diagrama ER. Validado end-to-end (CRUD gravando no Postgres).
 - 🧽 **Limpeza de comentários:** removidos todos os comentários e docstrings do código-fonte (backend Python + frontend TS/HTML/SCSS), deixando o código autoexplicativo. Verificado por comparação de **AST** (Python) e build (frontend) que nenhuma lógica ou valor mudou — inclusive a f-string do prompt do Gemini foi preservada intacta.
 - 🧵 **Robustez (background task):** a orquestração de IA passou a abrir a própria sessão de banco (`process_consultation_in_background` com `SessionLocal` + `try/finally`) em vez de reusar a sessão do request — fim do acoplamento frágil e não thread-safe que só funcionava por sorte no SQLite.
 - 📊 **Lista de pacientes:** as colunas "Consultas" e "Última Consulta" agora exibem valores reais — o backend passou a retornar `consultation_count` e `last_consultation_date` (schema `PatientListResponse` + propriedades calculadas no model `Patient`). Antes mostravam sempre `0`/`--`.
