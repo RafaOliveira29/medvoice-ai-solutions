@@ -7,6 +7,10 @@
     </button>
 
     <div class="header-actions">
+      <button class="btn-outline" *ngIf="!isLoading() && !hasError()" (click)="printPrescription()">
+        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+        Imprimir
+      </button>
       <button class="btn-primary" (click)="save()" [disabled]="isSaving() || isLoading() || !canSave()">
         <span *ngIf="!isSaving()">Salvar Receita</span>
         <span *ngIf="isSaving()"><div class="spinner-mini"></div> Salvando...</span>
@@ -50,7 +54,7 @@
           <textarea [(ngModel)]="form.conteudo" rows="8" class="form-input" placeholder="Descreva a prescrição: medicamentos, posologia, orientações..."></textarea>
         </section>
 
-        <section class="doc-section">
+        <section class="doc-section rx-links">
           <h3>Laudos Vinculados</h3>
           <p class="section-hint">Selecione os laudos deste paciente aos quais esta receita pertence.</p>
 

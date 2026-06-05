@@ -169,4 +169,8 @@ export class PrescriptionFormComponent implements OnInit {
   goBack() {
     this.router.navigate(['/patients', this.patientId]);
   }
+
+  printPrescription() {
+    window.print();
+  }
 }
