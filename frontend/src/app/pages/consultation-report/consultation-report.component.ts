@@ -22,8 +22,6 @@ export class ConsultationReportComponent implements OnInit {
   isSaving = signal<boolean>(false);
   showSuccess = signal<boolean>(false);
 
-  // O laudo real vem do back-end (campo `laudo`). Inicia VAZIO — nunca com dados
-  // clínicos fictícios, para não exibir informação falsa caso o laudo não exista.
   report = signal({
     identificacao: '',
     queixa_principal: '',
@@ -31,11 +29,8 @@ export class ConsultationReportComponent implements OnInit {
     conduta: ''
   });
 
-  // Indica se há um laudo real carregado. Enquanto false, a tela exibe
-  // "Laudo não disponível" em vez de seções vazias (ou de dados falsos).
   hasLaudo = signal<boolean>(false);
 
-  // Buffer para edição
   editBuffer = {
     identificacao: '',
     queixa_principal: '',
@@ -104,19 +99,16 @@ export class ConsultationReportComponent implements OnInit {
 
   toggleEdit() {
     if (!this.isEditing()) {
-      // Entra em modo de edição, copiando os valores
       this.editBuffer = { ...this.report() };
       this.isEditing.set(true);
     } else {
-      // Cancela edição
       this.isEditing.set(false);
     }
   }
 
   saveReport() {
     this.isSaving.set(true);
-    
-    // Convert back to string format
+
     const reportStr = `### Identificação\n${this.editBuffer.identificacao}\n\n### Queixa principal\n${this.editBuffer.queixa_principal}\n\n### História\n${this.editBuffer.historia}\n\n### Conduta\n${this.editBuffer.conduta}\n`;
 
     this.consultationService.updateConsultation(this.consultationId, { laudo: reportStr })

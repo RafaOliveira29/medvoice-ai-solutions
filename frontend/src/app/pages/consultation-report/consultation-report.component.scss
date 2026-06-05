@@ -1,12 +1,11 @@
-// Variables
-$primary: #0284c7; // Sky 600
-$primary-hover: #0369a1; // Sky 700
+$primary: #0284c7;
+$primary-hover: #0369a1;
 $surface: #ffffff;
-$background: #f8fafc; // Slate 50
-$border: #e2e8f0; // Slate 200
-$text-main: #0f172a; // Slate 900
-$text-muted: #64748b; // Slate 500
-$success: #10b981; // Emerald 500
+$background: #f8fafc;
+$border: #e2e8f0;
+$text-main: #0f172a;
+$text-muted: #64748b;
+$success: #10b981;
 
 .report-dashboard {
   background-color: $background;
@@ -86,8 +85,8 @@ $success: #10b981; // Emerald 500
     top: 2rem;
     left: 50%;
     transform: translateX(-50%);
-    background: #ecfdf5; // Emerald 50
-    color: #065f46; // Emerald 800
+    background: #ecfdf5;
+    color: #065f46;
     border: 1px solid #a7f3d0;
     padding: 0.75rem 1.5rem;
     border-radius: 0.5rem;
@@ -184,7 +183,7 @@ $success: #10b981; // Emerald 500
             font-size: 1.125rem;
             color: $text-main;
             line-height: 1.6;
-            
+
             &.pre-line {
               white-space: pre-line;
             }

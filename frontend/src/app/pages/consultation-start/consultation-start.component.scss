@@ -1,13 +1,12 @@
-// Variables
-$primary: #0284c7; // Sky 600
-$primary-hover: #0369a1; // Sky 700
+$primary: #0284c7;
+$primary-hover: #0369a1;
 $surface: #ffffff;
-$border: #e2e8f0; // Slate 200
-$text-main: #0f172a; // Slate 900
-$text-muted: #64748b; // Slate 500
-$bg-hover: #f8fafc; // Slate 50
-$danger: #ef4444; // Red 500
-$ai-color: #8b5cf6; // Violet 500
+$border: #e2e8f0;
+$text-main: #0f172a;
+$text-muted: #64748b;
+$bg-hover: #f8fafc;
+$danger: #ef4444;
+$ai-color: #8b5cf6;
 
 .consultation-start-dashboard {
   max-width: 800px;
@@ -220,7 +219,7 @@ $ai-color: #8b5cf6; // Violet 500
         background-color: $primary;
         color: white;
         padding: 1.25rem 3rem;
-        border-radius: 9999px; // Pill shape
+        border-radius: 9999px;
         font-weight: 600;
         font-size: 1.25rem;
         transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
@@ -283,7 +282,6 @@ $ai-color: #8b5cf6; // Violet 500
   to { transform: rotate(360deg); }
 }
 
-// Responsive adjustments
 @media (max-width: 640px) {
   .consultation-start-dashboard {
     padding: 2rem 1rem;
@@ -291,7 +289,7 @@ $ai-color: #8b5cf6; // Violet 500
     .start-content {
       .action-card {
         padding: 2.5rem 1.5rem;
-        
+
         .process-flow {
           gap: 0.5rem;
           .flow-step .step-icon {

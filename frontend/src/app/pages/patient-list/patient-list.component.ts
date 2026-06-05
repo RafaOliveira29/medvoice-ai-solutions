@@ -41,7 +41,6 @@ export class PatientListComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (data) => {
-        // If data is null/undefined or not array, use []
         this.patients.set(Array.isArray(data) ? data : []);
         this.isLoading.set(false);
       },

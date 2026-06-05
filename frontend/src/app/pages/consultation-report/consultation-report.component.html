@@ -22,7 +22,6 @@
     </div>
   </header>
 
-  <!-- Success Toast -->
   <div class="toast-success" *ngIf="showSuccess()">
     <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
     Laudo atualizado com sucesso.
@@ -43,7 +42,6 @@
       </div>
 
       <div class="doc-body" *ngIf="!isEditing()">
-        <!-- Sem laudo real: estado vazio explícito (nunca dados clínicos fictícios) -->
         <div class="laudo-indisponivel" *ngIf="!hasLaudo()">
           <h3>Laudo não disponível</h3>
           <p>Esta consulta ainda não possui um laudo gerado. Ele aparecerá aqui após o processamento da IA — ou você pode preenchê-lo manualmente em "Editar Documento".</p>

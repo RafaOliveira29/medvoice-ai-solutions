@@ -1,12 +1,10 @@
-// Variables
-$primary: #0284c7; // Sky 600
-$primary-hover: #0369a1; // Sky 700
-$danger: #ef4444; // Red 500
+$primary: #0284c7;
+$primary-hover: #0369a1;
+$danger: #ef4444;
 $danger-hover: #dc2626;
 
-// Modern dark-ish sleek look for recording
 .recording-dashboard {
-  background-color: #0f172a; // Slate 900 - dark theme for focus
+  background-color: #0f172a;
   min-height: 100vh;
   display: flex;
   flex-direction: column;

@@ -35,28 +35,23 @@ def update_consultation(consultation_id: int, consultation: ConsultationUpdate, 
 
 @router.post("/{consultation_id}/audio", response_model=ConsultationResponse)
 def upload_audio(
-    consultation_id: int, 
+    consultation_id: int,
     background_tasks: BackgroundTasks,
-    file: UploadFile = File(...), 
+    file: UploadFile = File(...),
     db: Session = Depends(get_db)
 ):
     service = ConsultationService(db)
-    
-    # Verifica se a consulta existe
+
     service.get_consultation_by_id(consultation_id)
-    
-    # Salva o arquivo fisicamente
+
     file_path = save_upload_file(file, prefix=f"consultation_{consultation_id}")
-        
-    # Atualiza a consulta com o caminho do áudio e muda o status
+
     update_data = ConsultationUpdate(
         audio_path=file_path,
         status="processando"
     )
     updated_consultation = service.update_consultation(consultation_id, update_data)
 
-    # Inicia a orquestração de Inteligência (Transcrição + Laudo) em background.
-    # A task abre a própria sessão de banco (não reusa a do request).
     background_tasks.add_task(process_consultation_in_background, consultation_id)
 
     return updated_consultation

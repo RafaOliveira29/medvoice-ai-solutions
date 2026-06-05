@@ -4,17 +4,17 @@
       <h1>Pacientes</h1>
       <p>Gerencie o prontuário, consultas e histórico clínico.</p>
     </div>
-    
+
     <div class="header-actions">
       <div class="search-box">
         <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
         </svg>
-        <input 
-          type="text" 
-          placeholder="Buscar paciente por nome..." 
-          [ngModel]="searchQuery()" 
-          (ngModelChange)="searchQuery.set($event)" 
+        <input
+          type="text"
+          placeholder="Buscar paciente por nome..."
+          [ngModel]="searchQuery()"
+          (ngModelChange)="searchQuery.set($event)"
         />
       </div>
       <a routerLink="/patients/new" class="btn-primary">
@@ -27,13 +27,11 @@
   </header>
 
   <div class="content-area">
-    <!-- Loading State -->
     <div class="loading-state" *ngIf="isLoading()">
       <div class="spinner"></div>
       <p>Carregando prontuários...</p>
     </div>
 
-    <!-- Error State -->
     <div class="error-state" *ngIf="hasError() && !isLoading()">
       <svg class="icon-error" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
@@ -43,7 +41,6 @@
       <button class="btn-secondary" (click)="loadPatients()">Tentar novamente</button>
     </div>
 
-    <!-- Empty State -->
     <div class="empty-state" *ngIf="!isLoading() && !hasError() && filteredPatients().length === 0">
       <div class="empty-icon">
         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -56,7 +53,6 @@
       <a routerLink="/patients/new" class="btn-primary mt-4" *ngIf="!searchQuery()">Cadastrar Primeiro Paciente</a>
     </div>
 
-    <!-- Table -->
     <div class="table-container" *ngIf="!isLoading() && !hasError() && filteredPatients().length > 0">
       <table class="clinical-table">
         <thead>

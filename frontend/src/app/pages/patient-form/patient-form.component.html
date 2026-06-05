@@ -1,5 +1,5 @@
 <div class="form-dashboard">
-  
+
   <header class="dashboard-header">
     <div class="header-titles">
       <a routerLink="/patients" class="back-link">
@@ -18,10 +18,10 @@
 
   <div class="form-card" *ngIf="!isLoading()">
     <form [formGroup]="patientForm" (ngSubmit)="onSubmit()">
-      
+
       <div class="form-section">
         <h3 class="section-title">Informações Pessoais</h3>
-        
+
         <div class="form-grid">
           <div class="form-group col-span-full">
             <label for="name">Nome Completo <span class="required">*</span></label>
@@ -62,7 +62,7 @@
 
       <div class="form-section">
         <h3 class="section-title">Contato e Histórico</h3>
-        
+
         <div class="form-grid">
           <div class="form-group">
             <label for="phone">Telefone</label>
@@ -108,7 +108,6 @@
   </div>
 </div>
 
-<!-- Toast Success Notification -->
 <div class="toast-container" [class.show]="showSuccessToast()">
   <div class="toast-success">
     <div class="icon-circle">
