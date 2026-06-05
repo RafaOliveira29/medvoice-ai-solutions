@@ -17,3 +17,14 @@ class Patient(Base):
 
     # Relacionamento: Um paciente pode ter várias consultas
     consultas = relationship("Consultation", back_populates="paciente")
+
+    # Campos derivados (calculados) usados na tela de listagem de pacientes.
+    @property
+    def consultation_count(self) -> int:
+        return len(self.consultas)
+
+    @property
+    def last_consultation_date(self):
+        if not self.consultas:
+            return None
+        return max(c.data for c in self.consultas)
