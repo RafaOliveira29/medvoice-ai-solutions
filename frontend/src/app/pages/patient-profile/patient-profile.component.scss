@@ -336,6 +336,9 @@ $warning: #eab308;
 
         .timeline {
           position: relative;
+          display: flex;
+          flex-direction: column;
+          gap: 1.5rem;
 
           &::before {
             content: '';
