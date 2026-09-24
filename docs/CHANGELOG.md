@@ -5,6 +5,10 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ---
 
+## 2026-09-24
+
+- 🧹 **Limpeza do repositório:** removidos o `documentacao_projeto.md` (documento original, desatualizado — ainda descrevia a IA como "mockada" com OpenAI/GPT-4; a documentação vigente é esta pasta `docs/`), o `frontend/mantras_desenvolvimento.md` e uma configuração local de ferramenta do editor em `frontend/.vscode/` (com a exceção correspondente no `frontend/.gitignore`) — arquivos que não descrevem o produto. Árvore da raiz atualizada no [03-estrutura-de-pastas.md](03-estrutura-de-pastas.md) e item do documento desatualizado resolvido no [07-pontos-de-atencao.md](07-pontos-de-atencao.md).
+
 ## 2026-06-05
 
 - 🎨 **Ajustes de layout no frontend.** (1) **Sidebar global retrátil**: novo shell do app (`app.html`/`app.scss`) que hospeda a sidebar + `router-outlet`, e novo componente `components/sidebar` (standalone, OnPush, signals) com logo no topo (`public/logo.svg`), item **Pacientes** (ativo via `routerLinkActive`) e **Configurações** desabilitado ("em breve"); ao retrair vira um rail só de ícones (~64px), com o estado persistido em `localStorage`. (2) **Botão "Imprimir"** nas telas de **laudo** (`consultation-report`) e de **receita** (`prescription-form`) — dispara `window.print()`; regras `@media print` globais (`styles.scss`) ocultam a sidebar, o cabeçalho e os botões e "limpam" o papel, imprimindo **apenas o documento** (na receita, a seção "Laudos Vinculados" é omitida e os campos viram texto). (3) **Espaçamento entre os cards do Histórico Clínico** (`patient-profile`) corrigido: como cada card é filho único do seu componente, a regra `.timeline-item:last-child { margin-bottom: 0 }` zerava a margem de todos eles; resolvido com `gap` no contêiner `.timeline`. `npm run build` passando. *(Logo atual é um placeholder vetorial — substituir `public/logo.svg` pelo asset oficial.)*
