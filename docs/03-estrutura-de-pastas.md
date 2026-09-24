@@ -1,6 +1,6 @@
 # 03 — Estrutura de Pastas
 
-**Última atualização:** 2026-06-05
+**Última atualização:** 2026-09-24
 
 ---
 
@@ -11,8 +11,7 @@
 ├── backend/                 ← API FastAPI (Python)
 ├── frontend/                ← Aplicação Angular
 ├── docs/                    ← esta documentação (viva)
-├── docker-compose.yml       ← sobe o PostgreSQL em container (banco de dados)
-└── documentacao_projeto.md  ← documento original (ATENÇÃO: desatualizado — ver doc 07)
+└── docker-compose.yml       ← sobe o PostgreSQL em container (banco de dados)
 ```
 
 ---

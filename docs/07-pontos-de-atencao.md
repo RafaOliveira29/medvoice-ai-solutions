@@ -1,6 +1,6 @@
 # 07 — Pontos de Atenção (Backlog Técnico)
 
-**Última atualização:** 2026-06-05
+**Última atualização:** 2026-09-24
 
 Itens identificados na análise do código. Marque como ✅ conforme forem resolvidos.
 
@@ -17,7 +17,7 @@ Itens identificados na análise do código. Marque como ✅ conforme forem resol
 ## 🔴 Prioridade alta — Reprodutibilidade
 
 - [x] **2026-06-03 — Dependências de IA adicionadas ao `requirements.txt`** (`openai-whisper`, `google-generativeai`). Documentado também o pré-requisito de **sistema** `ffmpeg` (não vem pelo `pip`) em `backend/README.md` e no doc 06, com aviso no boot (`main.py`) e validação amigável na transcrição (`whisper_service.py`).
-- [ ] **`documentacao_projeto.md` desatualizada.** Afirma que a IA está "mockada" e usa OpenAI/GPT-4. **O código real usa Whisper local + Google Gemini, ativos.** Reescrever (ou apontar para esta pasta `docs/`).
+- [x] **2026-09-24 — `documentacao_projeto.md` removido.** O documento original, que ainda afirmava que a IA estava "mockada" e usava OpenAI/GPT-4 (o código real usa Whisper local + Google Gemini, ativos), saiu do repositório. A documentação vigente é esta pasta `docs/`.
 
 ## 🟡 Prioridade média — Consistência
 
