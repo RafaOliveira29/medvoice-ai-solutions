@@ -61,9 +61,20 @@ Cria o container `medvoice-postgres` (porta 5432; base/usuário/senha `medvoice`
 Copie o `.env.example` para `.env` dentro de `backend/` e preencha os valores:
 
 ```env
-GEMINI_API_KEY=sua_chave_aqui
 DATABASE_URL=postgresql://medvoice:medvoice@localhost:5432/medvoice
+JWT_SECRET=
+CORS_ORIGINS=["http://localhost:4200"]
+GEMINI_API_KEY=
+FRONTEND_URL=http://localhost:4200
+UPLOAD_DIR=
+UPLOAD_DIR_DOCUMENTOS=
+MAX_UPLOAD_BYTES=26214400
+TIMEZONE=America/Sao_Paulo
 ```
+
+- `DATABASE_URL`, `JWT_SECRET` e `CORS_ORIGINS` são **obrigatórias**: sem elas o backend não sobe, e o erro do Pydantic aponta a chave ausente.
+- Gere o `JWT_SECRET` (mínimo de 32 caracteres) com `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+- As demais podem ficar vazias: usam o padrão. O que cada chave faz está em [`docs/06-stack-tecnologica.md`](../docs/06-stack-tecnologica.md).
 
 > O `.env` **não** é versionado (contém a chave). O `.env.example` (sem segredos) é versionado como modelo.
 

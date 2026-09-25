@@ -1,6 +1,6 @@
 # 07 — Pontos de Atenção (Backlog Técnico)
 
-**Última atualização:** 2026-09-24
+**Última atualização:** 2026-09-25
 
 Itens identificados na análise do código. Marque como ✅ conforme forem resolvidos.
 
@@ -8,10 +8,10 @@ Itens identificados na análise do código. Marque como ✅ conforme forem resol
 
 ## 🔴 Prioridade alta — Segurança
 
-- [ ] **Banco SQLite e áudios de pacientes no versionamento.** `backend/sql_app.db` (dados de pacientes) está no histórico do git desde o 1º commit, e os áudios em `backend/uploads/audios/*.webm` (dado sensível) seriam adicionados por um `git add -A`. **Ação:** acrescentar `*.db` e `uploads/` ao `.gitignore` e `git rm --cached backend/sql_app.db` antes de commitar.
+- [x] **2026-09-25 — Banco SQLite e áudios de pacientes fora do versionamento.** `*.db` e `uploads/` estão no `.gitignore` e o `backend/sql_app.db` não aparece no histórico do git (`git log --all`). O arquivo, resquício de antes da migração para PostgreSQL, foi apagado do disco (com backup fora do repositório), e o backend não tem mais SQLite como padrão: sem `DATABASE_URL` ele não sobe.
 - [x] **`.env` (chave do Gemini):** verificado — está no `.gitignore` e **nunca foi commitado** (ausente em todo o histórico). Risco residual baixo. Mantenha fora do versionamento (já está) e rotacione a chave apenas se o arquivo já tiver sido compartilhado fora da sua máquina.
 - [ ] **Sem autenticação/autorização** em nenhum endpoint. Qualquer cliente pode criar/ler/editar/excluir pacientes e consultas. Crítico para dados médicos (LGPD).
-- [ ] **CORS excessivamente permissivo** — `allow_origins=["*"]` + `allow_credentials=True` em `main.py`. Restringir (ex.: a `http://localhost:4200`).
+- [x] **2026-09-25 — CORS restrito.** O `main.py` aceita só as origens de `CORS_ORIGINS` (localmente, `http://localhost:4200`), com métodos e cabeçalhos em lista explícita e sem `allow_credentials` (a sessão da parte 2 é por token Bearer, não por cookie). Uma origem fora da lista recebe `400 Disallowed CORS origin` no preflight, sem `Access-Control-Allow-Origin`.
 - [ ] **Validação de upload só por extensão de nome.** Não verifica o tipo real do arquivo (magic bytes) nem limite de tamanho.
 
 ## 🔴 Prioridade alta — Reprodutibilidade
@@ -41,7 +41,7 @@ Itens identificados na análise do código. Marque como ✅ conforme forem resol
 - [ ] Import não usado de `Consultation` em `patient.service.ts`.
 - [ ] `return report` inalcançável no `report/mock_service.py`.
 - [ ] Método morto `get_by_paciente_id` no repositório de consulta.
-- [ ] `backend/sql_app.db` e `backend/uploads/` não deveriam ser versionados (adicionar ao `.gitignore`).
+- [x] **2026-09-25 —** `backend/sql_app.db` e `backend/uploads/` fora do versionamento (`*.db` e `uploads/` no `.gitignore`) — ver o item de segurança acima.
 
 ---
 

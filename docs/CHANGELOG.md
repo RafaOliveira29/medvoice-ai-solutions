@@ -5,6 +5,10 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ---
 
+## 2026-09-25
+
+- 🔒 **Configuração obrigatória e CORS restrito.** O `backend/app/config.py` passou a exigir `DATABASE_URL`, `JWT_SECRET` (mín. 32 caracteres) e `CORS_ORIGINS` — sem elas o backend não sobe e o Pydantic aponta a chave ausente (fim do SQLite como padrão silencioso) — e declara as chaves das próximas entregas (`FRONTEND_URL`, `UPLOAD_DIR`, `UPLOAD_DIR_DOCUMENTOS`, `MAX_UPLOAD_BYTES`, `TIMEZONE`). O `.env` é lido pelo caminho absoluto de `backend/.env`, funcionando a partir de qualquer pasta. O CORS aceita só as origens configuradas, com métodos e cabeçalhos em lista explícita e sem credenciais de cookie. Removidos o ramo SQLite do `database.py` e o `backend/sql_app.db` legado do disco. `backend/.env.example` e `backend/README.md` listam todas as chaves; configuração documentada no [06-stack-tecnologica.md](06-stack-tecnologica.md), itens resolvidos no [07-pontos-de-atencao.md](07-pontos-de-atencao.md) e menção residual ao SQLite corrigida no [04-fluxo-ponta-a-ponta.md](04-fluxo-ponta-a-ponta.md).
+
 ## 2026-09-24
 
 - 🧹 **Limpeza do repositório:** removidos o `documentacao_projeto.md` (documento original, desatualizado — ainda descrevia a IA como "mockada" com OpenAI/GPT-4; a documentação vigente é esta pasta `docs/`), o `frontend/mantras_desenvolvimento.md` e uma configuração local de ferramenta do editor em `frontend/.vscode/` (com a exceção correspondente no `frontend/.gitignore`) — arquivos que não descrevem o produto. Árvore da raiz atualizada no [03-estrutura-de-pastas.md](03-estrutura-de-pastas.md) e item do documento desatualizado resolvido no [07-pontos-de-atencao.md](07-pontos-de-atencao.md).
