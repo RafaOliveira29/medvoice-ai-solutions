@@ -12,6 +12,7 @@
 | **FastAPI** (`>=0.100`) | Framework web ASGI (API REST) |
 | **Uvicorn** (`>=0.23`) | Servidor ASGI que roda a aplicação |
 | **SQLAlchemy 2.0** | ORM (mapeia objetos Python ↔ tabelas) |
+| **Alembic** (`>=1.20`) | Migrações versionadas do schema (`backend/alembic/`): o banco evolui só por revisão numerada (`0001_baseline`, …), nunca por `create_all` |
 | **PostgreSQL 16** | Banco de dados relacional (roda em container Docker — ver `docker-compose.yml`) |
 | **psycopg2** | Driver de conexão Python ↔ PostgreSQL |
 | **Pydantic 2** + **pydantic-settings** | Validação de dados (schemas) e configuração (`.env`) |

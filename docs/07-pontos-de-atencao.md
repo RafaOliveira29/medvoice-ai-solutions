@@ -32,7 +32,7 @@ Itens identificados na análise do código. Marque como ✅ conforme forem resol
 - [ ] **Service acoplado ao FastAPI.** As regras de negócio lançam `HTTPException` (do framework web), o que dificulta testes unitários puros.
 - [ ] **Tratamento de erro pobre no pipeline de IA.** Um `except Exception` genérico com `print`/`traceback` não distingue falha de transcrição, LLM ou banco; sem logging estruturado, retry nem timeout.
 - [ ] **Whisper recarregado a cada áudio.** A fábrica cria uma nova instância (e recarrega o modelo) a cada chamada — sem singleton/cache.
-- [ ] **Migrações com Alembic.** O schema ainda é criado por `Base.metadata.create_all` no startup; falta adotar Alembic (migrações versionadas). *(O banco já é PostgreSQL — ver Resolvidos.)*
+- [x] **2026-09-25 — Migrações com Alembic.** O schema passou a ser versionado em `backend/alembic/versions/`: a revisão `0001_baseline` reproduz as 4 tabelas da parte 1 (comparação por `pg_dump`: idênticas) e o banco existente foi marcado com `alembic stamp 0001`. O `Base.metadata.create_all` saiu do startup — o backend não cria nem altera tabelas ao iniciar.
 
 ## ⚪ Prioridade baixa — Dívidas menores
 

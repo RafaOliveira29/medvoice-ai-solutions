@@ -1,6 +1,6 @@
 # 03 — Estrutura de Pastas
 
-**Última atualização:** 2026-09-24
+**Última atualização:** 2026-09-25
 
 ---
 
@@ -34,6 +34,12 @@ Analogia: uma **fábrica com setores especializados**. Cada pasta tem uma única
 | `services/report/` | Serviço de IA | Converte texto em laudo (Google Gemini) |
 | `utils/` | Utilitários | Ferramentas transversais (ex.: salvar arquivo de upload) |
 | `uploads/audios/` | Armazenamento | Onde os áudios enviados são gravados em disco |
+
+Fora de `app/`, na própria pasta `backend/`:
+
+| Pasta / Arquivo | Camada | Papel (analogia) |
+|-----------------|--------|------------------|
+| `alembic/` + `alembic.ini` | Migrações | O "livro de obras" do banco: cada arquivo em `alembic/versions/` é uma revisão numerada do schema (a `0001_baseline` reproduz o banco da parte 1), aplicada com `alembic upgrade head` |
 
 **Por que separar em camadas?** Para que cada pedaço seja **simples, testável e substituível**. Foi exatamente assim que a troca de **SQLite por PostgreSQL** foi feita: mexendo só na configuração da camada de dados (`DATABASE_URL` + driver), sem tocar em models, repositories ou services.
 
