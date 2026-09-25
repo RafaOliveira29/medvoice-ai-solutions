@@ -1,6 +1,6 @@
 # 04 — Fluxo Ponta a Ponta
 
-**Última atualização:** 2026-06-03
+**Última atualização:** 2026-09-25
 
 Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada etapa.
 
@@ -11,7 +11,7 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 - **Telas:** `patient-list` (lista) e `patient-form` (cadastro/edição).
 - O formulário usa **Reactive Forms** com validações: nome obrigatório (mín. 3 letras), idade entre 0 e 150, e-mail válido.
 - Ao salvar: `PatientService` faz `POST /patients`.
-- No backend: `routers/patient.py` → `PatientService.create_patient()` → `PatientRepository.create()` → grava no SQLite.
+- No backend: `routers/patient.py` → `PatientService.create_patient()` → `PatientRepository.create()` → grava no PostgreSQL.
 
 ## Passo 2 — Iniciar a consulta
 
