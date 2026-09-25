@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime
+from sqlalchemy import Column, Integer, String, DateTime, func
 from sqlalchemy.orm import relationship
 from datetime import datetime
 from app.database import Base
@@ -6,17 +6,18 @@ from app.database import Base
 class Patient(Base):
     __tablename__ = "patients"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     name = Column(String, index=True)
     age = Column(Integer)
     gender = Column(String)
     email = Column(String, nullable=True)
     phone = Column(String, nullable=True)
     observations = Column(String, nullable=True)
-    createdAt = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), default=datetime.utcnow, server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
 
-    consultas = relationship("Consultation", back_populates="paciente")
-    receitas = relationship("Prescription", back_populates="paciente")
+    consultas = relationship("Consultation", back_populates="paciente", cascade="all, delete-orphan", passive_deletes=True)
+    receitas = relationship("Prescription", back_populates="paciente", cascade="all, delete-orphan", passive_deletes=True)
 
     @property
     def consultation_count(self) -> int:

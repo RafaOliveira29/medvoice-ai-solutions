@@ -3,7 +3,7 @@
 **Última atualização:** 2026-09-25
 **SGBD:** PostgreSQL 16 (container Docker `medvoice-postgres`)
 
-Modelo relacional com **3 tabelas de domínio** (+ **1 tabela de junção**) e **3 relacionamentos** (dois 1:N e um N:N). Descrito pelos `models/` (SQLAlchemy) e versionado por migrações Alembic em `backend/alembic/versions/` (revisão `0001_baseline`). Além delas, o banco guarda a tabela técnica `alembic_version`, com uma linha: a revisão aplicada.
+Modelo relacional com **3 tabelas de domínio** (+ **1 tabela de junção**) e **3 relacionamentos** (dois 1:N e um N:N). Descrito pelos `models/` (SQLAlchemy) e versionado por migrações Alembic em `backend/alembic/versions/`: `0001_baseline` (o schema da parte 1) e `0002_integridade` (dono obrigatório, exclusão em cascata, datas com fuso, `created_at`/`updated_at`). Além delas, o banco guarda a tabela técnica `alembic_version`, com uma linha: a revisão aplicada.
 
 ---
 
@@ -23,23 +23,26 @@ erDiagram
         varchar email
         varchar phone
         varchar observations
-        timestamp createdAt
+        timestamptz created_at
+        timestamptz updated_at
     }
     consultations {
         integer id PK
         integer paciente_id FK
-        timestamp data
+        timestamptz data
         varchar audio_path
         text transcricao
         text laudo
         varchar status
+        timestamptz updated_at
     }
     prescriptions {
         integer id PK
         integer paciente_id FK
-        timestamp data
+        timestamptz data
         varchar titulo
         text conteudo
+        timestamptz updated_at
     }
     consultation_prescriptions {
         integer consultation_id PK_FK
@@ -47,53 +50,76 @@ erDiagram
     }
 ```
 
-- **patients** `1 ──< N` **consultations**: um paciente possui várias consultas; cada consulta pertence a um paciente (FK `consultations.paciente_id → patients.id`).
-- **patients** `1 ──< N` **prescriptions**: um paciente possui várias receitas; cada receita pertence a um paciente (FK `prescriptions.paciente_id → patients.id`).
-- **consultations** `N >──< N` **prescriptions**: uma receita pode constar em vários laudos e um laudo pode ter várias receitas — sempre do **mesmo paciente** (regra garantida na camada de serviço). O vínculo é materializado pela tabela de junção **consultation_prescriptions** (PK composta + duas FKs).
+- **patients** `1 ──< N` **consultations**: um paciente possui várias consultas; **toda** consulta pertence a um paciente (FK `consultations.paciente_id → patients.id`, `NOT NULL`, `ON DELETE CASCADE`).
+- **patients** `1 ──< N` **prescriptions**: um paciente possui várias receitas; **toda** receita pertence a um paciente (FK `prescriptions.paciente_id → patients.id`, `NOT NULL`, `ON DELETE CASCADE`).
+- **consultations** `N >──< N` **prescriptions**: uma receita pode constar em vários laudos e um laudo pode ter várias receitas — sempre do **mesmo paciente** (regra garantida na camada de serviço). O vínculo é materializado pela tabela de junção **consultation_prescriptions** (PK composta + duas FKs com `ON DELETE CASCADE`).
+
+### Integridade garantida pelo banco
+- **Sem prontuário órfão:** `paciente_id` é `NOT NULL` em consultas e receitas — o banco recusa registro clínico sem dono.
+- **Exclusão em cascata:** apagar um paciente apaga, no próprio banco, as consultas, as receitas e os vínculos dele; apagar uma consulta ou uma receita apaga os seus vínculos. No ORM, os relacionamentos de `Patient` usam `cascade="all, delete-orphan"` + `passive_deletes=True`, delegando a exclusão ao banco.
+- **Datas com fuso:** as colunas de data são `timestamp with time zone` e guardam o instante em UTC; a API as devolve com o fuso explícito (ex.: `2026-06-08T21:58:43Z`) e o frontend as exibe no fuso do navegador.
 
 ---
 
-## DDL real (extraída do PostgreSQL via `pg_dump`)
+## DDL real (extraída do PostgreSQL via `pg_dump --schema-only`, revisão `0002`)
 
 ```sql
-CREATE TABLE patients (
-    id           integer PRIMARY KEY,   -- serial (auto-incremento)
-    name         varchar,
-    age          integer,
-    gender       varchar,
-    email        varchar,
-    phone        varchar,
-    observations varchar,
-    "createdAt"  timestamp
+CREATE TABLE public.patients (
+    id integer NOT NULL,                      -- serial: DEFAULT nextval('patients_id_seq')
+    name character varying,
+    age integer,
+    gender character varying,
+    email character varying,
+    phone character varying,
+    observations character varying,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
-CREATE INDEX ix_patients_name ON patients (name);
 
-CREATE TABLE consultations (
-    id          integer PRIMARY KEY,    -- serial (auto-incremento)
-    paciente_id integer REFERENCES patients(id),   -- FOREIGN KEY
-    data        timestamp,
-    audio_path  varchar,
+CREATE TABLE public.consultations (
+    id integer NOT NULL,                      -- serial: DEFAULT nextval('consultations_id_seq')
+    paciente_id integer NOT NULL,
+    data timestamp with time zone DEFAULT now(),
+    audio_path character varying,
     transcricao text,
-    laudo       text,
-    status      varchar
+    laudo text,
+    status character varying,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
-CREATE TABLE prescriptions (
-    id          integer PRIMARY KEY,    -- serial (auto-incremento)
-    paciente_id integer REFERENCES patients(id),   -- FOREIGN KEY
-    data        timestamp,
-    titulo      varchar,
-    conteudo    text
+CREATE TABLE public.prescriptions (
+    id integer NOT NULL,                      -- serial: DEFAULT nextval('prescriptions_id_seq')
+    paciente_id integer NOT NULL,
+    data timestamp with time zone DEFAULT now(),
+    titulo character varying,
+    conteudo text,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
-CREATE INDEX ix_prescriptions_id ON prescriptions (id);
 
--- Tabela de junção do N:N entre consultas e receitas (PK composta)
-CREATE TABLE consultation_prescriptions (
-    consultation_id integer NOT NULL REFERENCES consultations(id),
-    prescription_id integer NOT NULL REFERENCES prescriptions(id),
-    PRIMARY KEY (consultation_id, prescription_id)
+CREATE TABLE public.consultation_prescriptions (
+    consultation_id integer NOT NULL,
+    prescription_id integer NOT NULL
 );
+
+ALTER TABLE ONLY public.patients ADD CONSTRAINT patients_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.consultations ADD CONSTRAINT consultations_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.prescriptions ADD CONSTRAINT prescriptions_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.consultation_prescriptions
+    ADD CONSTRAINT consultation_prescriptions_pkey PRIMARY KEY (consultation_id, prescription_id);
+
+CREATE INDEX ix_patients_name ON public.patients USING btree (name);
+
+ALTER TABLE ONLY public.consultations
+    ADD CONSTRAINT consultations_paciente_id_fkey FOREIGN KEY (paciente_id) REFERENCES public.patients(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.prescriptions
+    ADD CONSTRAINT prescriptions_paciente_id_fkey FOREIGN KEY (paciente_id) REFERENCES public.patients(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.consultation_prescriptions
+    ADD CONSTRAINT consultation_prescriptions_consultation_id_fkey FOREIGN KEY (consultation_id) REFERENCES public.consultations(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.consultation_prescriptions
+    ADD CONSTRAINT consultation_prescriptions_prescription_id_fkey FOREIGN KEY (prescription_id) REFERENCES public.prescriptions(id) ON DELETE CASCADE;
 ```
+
+> Omitidos acima: as três sequências `*_id_seq` (auto-incremento das PKs) e a tabela técnica `alembic_version`. O banco de desenvolvimento também tem as extensões `pg_trgm` e `unaccent`, instaladas fora das migrações e sem nenhum objeto que dependa delas.
 
 ---
 
@@ -109,33 +135,36 @@ CREATE TABLE consultation_prescriptions (
 | `email` | varchar | opcional, formato de e-mail |
 | `phone` | varchar | opcional |
 | `observations` | varchar | opcional |
-| `createdAt` | timestamp | data de cadastro (default: agora) |
+| `created_at` | timestamptz | data de cadastro (default: agora) |
+| `updated_at` | timestamptz | última alteração (default: agora; atualizada pelo ORM a cada alteração) |
 
 ### `consultations`
 | Coluna | Tipo | Regras |
 |--------|------|--------|
 | `id` | integer | PK, auto-incremento |
-| `paciente_id` | integer | **FK → `patients.id`** |
-| `data` | timestamp | data da consulta (default: agora) |
+| `paciente_id` | integer | **FK → `patients.id`**, obrigatório, `ON DELETE CASCADE` |
+| `data` | timestamptz | data da consulta (default: agora) |
 | `audio_path` | varchar | caminho do áudio gravado |
 | `transcricao` | text | texto transcrito (Whisper) |
 | `laudo` | text | laudo clínico em Markdown (Gemini) |
 | `status` | varchar | `pendente` → `processando` → `finalizada` / `erro_processamento` |
+| `updated_at` | timestamptz | última alteração (default: agora; atualizada pelo ORM) |
 
 ### `prescriptions`
 | Coluna | Tipo | Regras |
 |--------|------|--------|
-| `id` | integer | PK, auto-incremento, indexado |
-| `paciente_id` | integer | **FK → `patients.id`** (a receita pertence a um paciente) |
-| `data` | timestamp | data de emissão (default: agora) |
+| `id` | integer | PK, auto-incremento |
+| `paciente_id` | integer | **FK → `patients.id`**, obrigatório, `ON DELETE CASCADE` (a receita pertence a um paciente) |
+| `data` | timestamptz | data de emissão (default: agora) |
 | `titulo` | varchar | obrigatório (mín. 2 caracteres na validação da API) |
 | `conteudo` | text | corpo da prescrição (obrigatório) |
+| `updated_at` | timestamptz | última alteração (default: agora; atualizada pelo ORM) |
 
 ### `consultation_prescriptions` (junção N:N)
 | Coluna | Tipo | Regras |
 |--------|------|--------|
-| `consultation_id` | integer | **PK composta + FK → `consultations.id`** |
-| `prescription_id` | integer | **PK composta + FK → `prescriptions.id`** |
+| `consultation_id` | integer | **PK composta + FK → `consultations.id`**, `ON DELETE CASCADE` |
+| `prescription_id` | integer | **PK composta + FK → `prescriptions.id`**, `ON DELETE CASCADE` |
 
 > A junção liga laudos e receitas **do mesmo paciente**. Essa restrição não é estrutural (o banco só garante as FKs); ela é aplicada na **camada de serviço** (`PrescriptionService` / `ConsultationService`), que recusa (HTTP 400) vincular um laudo a uma receita de outro paciente.
 
@@ -144,4 +173,5 @@ CREATE TABLE consultation_prescriptions (
 ## Como gerar/visualizar
 
 - Schema vivo: `docker exec medvoice-postgres pg_dump -U medvoice -d medvoice --schema-only`
+- Revisão aplicada: `cd backend; alembic current`
 - Visualmente: conectar o **DBeaver** ou **pgAdmin** em `localhost:5432` (base `medvoice`, usuário/senha `medvoice`) e gerar o diagrama ER.

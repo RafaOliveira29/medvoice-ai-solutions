@@ -24,7 +24,7 @@ class PatientUpdate(BaseModel):
 
 class PatientResponse(PatientBase):
     id: int
-    createdAt: datetime
+    created_at: datetime
 
     class Config:
         from_attributes = True

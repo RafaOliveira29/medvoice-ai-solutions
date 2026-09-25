@@ -90,12 +90,13 @@ alembic current         # mostra a revisão aplicada
 Para mudar o schema: altere o model em `app/models/`, gere a próxima revisão numerada, **confira o arquivo gerado** e aplique:
 
 ```bash
-alembic revision --autogenerate -m "descricao" --rev-id 0002
+alembic revision --autogenerate -m "descricao" --rev-id 0003   # o próximo número livre
 alembic upgrade head
 ```
 
-- A revisão `0001` (baseline) reproduz o schema anterior à adoção do Alembic. Um banco que já tinha essas tabelas recebe só `alembic stamp 0001` (registra a revisão sem recriar nada), nunca `upgrade`.
-- ⚠️ `alembic downgrade` desfaz migrações e pode apagar dados: o da `0001` remove todas as tabelas. Faça um `pg_dump` antes.
+- A revisão `0001` (baseline) reproduz o schema anterior à adoção do Alembic. Um banco que já tinha essas tabelas recebe só `alembic stamp 0001` (registra a revisão sem recriar nada) e depois `alembic upgrade head`.
+- A revisão `0002` (integridade) **apaga** consultas e receitas sem paciente antes de tornar `paciente_id` obrigatório. Os áudios que ficarem sem `audio_path` no banco não são apagados pela migração.
+- ⚠️ `alembic downgrade` desfaz migrações e pode apagar dados: o da `0001` remove todas as tabelas; o da `0002` reverte o schema, mas as linhas apagadas no upgrade não voltam. Faça um `pg_dump` antes.
 
 ## Executando
 

@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Text
+from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Text, func
 from sqlalchemy.orm import relationship
 from datetime import datetime
 from app.database import Base
@@ -7,13 +7,14 @@ from app.models.prescription import consultation_prescriptions
 class Consultation(Base):
     __tablename__ = "consultations"
 
-    id = Column(Integer, primary_key=True, index=True)
-    paciente_id = Column(Integer, ForeignKey("patients.id"))
-    data = Column(DateTime, default=datetime.utcnow)
+    id = Column(Integer, primary_key=True)
+    paciente_id = Column(Integer, ForeignKey("patients.id", ondelete="CASCADE"), nullable=False)
+    data = Column(DateTime(timezone=True), default=datetime.utcnow, server_default=func.now())
     audio_path = Column(String, nullable=True)
     transcricao = Column(Text, nullable=True)
     laudo = Column(Text, nullable=True)
     status = Column(String, default="pendente")
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
 
     paciente = relationship("Patient", back_populates="consultas")
     receitas = relationship(

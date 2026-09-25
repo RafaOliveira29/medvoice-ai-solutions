@@ -8,5 +8,5 @@ export interface Patient {
   observations?: string;
   consultation_count?: number;
   last_consultation_date?: string;
-  createdAt?: string;
+  created_at?: string;
 }
