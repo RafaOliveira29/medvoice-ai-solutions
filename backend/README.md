@@ -54,7 +54,7 @@ O banco roda em um container. Na **raiz do projeto**, suba o PostgreSQL:
 docker compose up -d
 ```
 
-Cria o container `medvoice-postgres` (porta 5432; base/usuário/senha `medvoice`) com volume persistente. As tabelas são criadas automaticamente quando o backend inicia.
+Cria o container `medvoice-postgres` (porta 5432; base/usuário/senha `medvoice`) com volume persistente. As tabelas **não** são criadas pelo backend ao iniciar: quem cria e altera o schema são as migrações do Alembic (ver [Migrações](#migrações-alembic)).
 
 ## Configuração (`.env`)
 
@@ -78,7 +78,28 @@ TIMEZONE=America/Sao_Paulo
 
 > O `.env` **não** é versionado (contém a chave). O `.env.example` (sem segredos) é versionado como modelo.
 
+## Migrações (Alembic)
+
+O schema do banco é versionado em `backend/alembic/versions/` e evolui **só por migração**. Com o `.env` configurado, dentro de `backend/`:
+
+```bash
+alembic upgrade head    # banco novo ou atrasado: aplica as migrações pendentes
+alembic current         # mostra a revisão aplicada
+```
+
+Para mudar o schema: altere o model em `app/models/`, gere a próxima revisão numerada, **confira o arquivo gerado** e aplique:
+
+```bash
+alembic revision --autogenerate -m "descricao" --rev-id 0002
+alembic upgrade head
+```
+
+- A revisão `0001` (baseline) reproduz o schema anterior à adoção do Alembic. Um banco que já tinha essas tabelas recebe só `alembic stamp 0001` (registra a revisão sem recriar nada), nunca `upgrade`.
+- ⚠️ `alembic downgrade` desfaz migrações e pode apagar dados: o da `0001` remove todas as tabelas. Faça um `pg_dump` antes.
+
 ## Executando
+
+Com o banco em dia (`alembic upgrade head`):
 
 ```bash
 uvicorn app.main:app --reload

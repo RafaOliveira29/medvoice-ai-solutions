@@ -5,15 +5,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from app.config import settings
 from app.routers import patient, consultation, prescription
-from app.database import engine, Base
 
 if shutil.which("ffmpeg") is None:
     print(
         "[AVISO] ffmpeg não encontrado no PATH. A transcrição de áudio (Whisper) irá falhar "
         "até que o ffmpeg seja instalado. Veja as instruções em backend/README.md."
     )
-
-Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
     title="MedVoice AI Solutions",

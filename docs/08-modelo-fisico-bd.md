@@ -1,9 +1,9 @@
 # 08 — Modelo Físico do Banco de Dados
 
-**Última atualização:** 2026-06-05
+**Última atualização:** 2026-09-25
 **SGBD:** PostgreSQL 16 (container Docker `medvoice-postgres`)
 
-Modelo relacional com **3 tabelas de domínio** (+ **1 tabela de junção**) e **3 relacionamentos** (dois 1:N e um N:N). Gerado pelo SQLAlchemy a partir dos `models/` e materializado no PostgreSQL.
+Modelo relacional com **3 tabelas de domínio** (+ **1 tabela de junção**) e **3 relacionamentos** (dois 1:N e um N:N). Descrito pelos `models/` (SQLAlchemy) e versionado por migrações Alembic em `backend/alembic/versions/` (revisão `0001_baseline`). Além delas, o banco guarda a tabela técnica `alembic_version`, com uma linha: a revisão aplicada.
 
 ---
 
