@@ -7,6 +7,7 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ## 2026-09-29
 
+- 🪪 **Cadastro mínimo de paciente e e-mail único.** Idade e sexo passaram a ser opcionais na API (`PatientBase`, herdado pelo cadastro e pelas respostas) e no formulário (`patient-form`, sem os campos obrigatórios nem os asteriscos) — a recepção cadastra só com nome e contato, o que antes devolvia 422. Campos de texto enviados em branco viram nulo no schema. O e-mail é normalizado (minúsculas) num helper único do `PatientService` e protegido pela revisão `0003_email_unico` (índice único parcial em `lower(email)`); a revisão aborta com mensagem clara se já houver e-mails duplicados, sem apagar nem fundir pacientes. Cadastro ou edição com e-mail já usado devolve **409** ("Já existe um paciente com este e-mail."), em vez de 500, e a tela mostra essa mensagem. Fluxo no [04-fluxo-ponta-a-ponta.md](04-fluxo-ponta-a-ponta.md); índice e dicionário no [08-modelo-fisico-bd.md](08-modelo-fisico-bd.md).
 - 🔌 **PostgreSQL do MedVoice na porta 5440.** O `docker-compose.yml` passou a publicar o banco em `localhost:5440` (`5440:5432`), com o mesmo container `medvoice-postgres` e o mesmo volume `medvoice_pgdata` — os dados da demo ficam intactos. Antes, o banco disputava a 5432 com outro PostgreSQL da máquina e não subia quando os dois estavam de pé. `DATABASE_URL` atualizada em `backend/.env.example` e `backend/README.md`; porta registrada no [06-stack-tecnologica.md](06-stack-tecnologica.md) e no [08-modelo-fisico-bd.md](08-modelo-fisico-bd.md).
 
 ## 2026-09-25
