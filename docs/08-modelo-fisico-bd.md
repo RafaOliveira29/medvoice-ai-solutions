@@ -59,7 +59,7 @@ erDiagram
 - **Exclusão em cascata:** apagar um paciente apaga, no próprio banco, as consultas, as receitas e os vínculos dele; apagar uma consulta ou uma receita apaga os seus vínculos. No ORM, os relacionamentos de `Patient` usam `cascade="all, delete-orphan"` + `passive_deletes=True`, delegando a exclusão ao banco.
 - **E-mail único:** o índice único parcial `uq_patients_email_lower` (sobre `lower(email)`, só onde há e-mail) impede dois pacientes com o mesmo e-mail, mesmo com maiúsculas diferentes. A API grava o e-mail já normalizado (minúsculas) e traduz a violação em 409.
 - **Status com vocabulário fechado:** a CHECK `ck_consultations_status` só aceita `pendente`, `processando`, `finalizada` e `erro_processamento` (o `StatusConsulta` de `backend/app/models/enums.py`) — um `UPDATE ... SET status='concluída'` é recusado pelo banco.
-- **Datas com fuso:** as colunas de data são `timestamp with time zone` e guardam o instante em UTC; a API as devolve com o fuso explícito (ex.: `2026-06-08T21:58:43Z`) e o frontend as exibe no fuso do navegador.
+- **Datas com fuso:** as colunas de data são `timestamp with time zone` e guardam o instante em UTC — o backend as preenche com `agora()` (`backend/app/utils/datetime.py`, sempre com fuso), sem depender do fuso da sessão do banco; a API as devolve com o fuso explícito (ex.: `2026-06-08T21:58:43Z`) e o frontend as exibe no fuso do navegador.
 
 ---
 

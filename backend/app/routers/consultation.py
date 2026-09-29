@@ -50,9 +50,9 @@ def upload_audio(
 ):
     service = ConsultationService(db)
 
-    service.get_consultation_by_id(consultation_id)
+    consultation = service.get_consultation_by_id(consultation_id)
 
-    file_path = save_upload_file(file, prefix=f"consultation_{consultation_id}")
+    file_path = save_upload_file(file, prefix=f"consultation_{consultation_id}", moment=consultation.data)
 
     update_data = ConsultationUpdate(
         audio_path=file_path,

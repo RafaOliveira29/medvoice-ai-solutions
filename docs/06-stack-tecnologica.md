@@ -20,6 +20,7 @@
 | **OpenAI Whisper** (modelo `base`) | Transcrição de áudio — roda **localmente** |
 | **Google Generative AI / Gemini** (`gemini-2.5-flash`) | Geração do laudo clínico |
 | **ffmpeg** (binário de sistema) | Pré-requisito do Whisper para ler o áudio — instalado **fora** do `pip` |
+| **tzdata** (`>=2026.4`) | Base de fusos horários IANA para o `zoneinfo` — o Windows não a fornece, e sem ela `ZoneInfo("America/Sao_Paulo")` falha |
 | **pytest** (`>=9.1`) | Testes automatizados do backend (`backend/tests/`) |
 | **httpx** (`>=0.28`) | Cliente HTTP usado pelo `TestClient` do FastAPI nos testes |
 
