@@ -54,14 +54,14 @@ O banco roda em um container. Na **raiz do projeto**, suba o PostgreSQL:
 docker compose up -d
 ```
 
-Cria o container `medvoice-postgres` (porta 5432; base/usuário/senha `medvoice`) com volume persistente. As tabelas **não** são criadas pelo backend ao iniciar: quem cria e altera o schema são as migrações do Alembic (ver [Migrações](#migrações-alembic)).
+Cria o container `medvoice-postgres` (porta **5440** no host, para não disputar a 5432 com outro PostgreSQL da máquina; base/usuário/senha `medvoice`) com volume persistente. As tabelas **não** são criadas pelo backend ao iniciar: quem cria e altera o schema são as migrações do Alembic (ver [Migrações](#migrações-alembic)).
 
 ## Configuração (`.env`)
 
 Copie o `.env.example` para `.env` dentro de `backend/` e preencha os valores:
 
 ```env
-DATABASE_URL=postgresql://medvoice:medvoice@localhost:5432/medvoice
+DATABASE_URL=postgresql://medvoice:medvoice@localhost:5440/medvoice
 JWT_SECRET=
 CORS_ORIGINS=["http://localhost:4200"]
 GEMINI_API_KEY=
