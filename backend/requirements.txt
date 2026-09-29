@@ -9,6 +9,9 @@ python-multipart>=0.0.6
 psycopg2-binary>=2.9.9
 alembic>=1.20.0
 
+# Fuso horário (base IANA para o ZoneInfo; o Windows não a fornece)
+tzdata>=2026.4
+
 # Serviços de IA
 # openai-whisper requer o binário de sistema 'ffmpeg' instalado no PATH (ver README).
 openai-whisper>=20250625

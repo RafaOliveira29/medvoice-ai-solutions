@@ -1,7 +1,7 @@
 from sqlalchemy import Column, Integer, String, DateTime, Index, func
 from sqlalchemy.orm import relationship
-from datetime import datetime
 from app.database import Base
+from app.utils.datetime import agora
 
 class Patient(Base):
     __tablename__ = "patients"
@@ -13,7 +13,7 @@ class Patient(Base):
     email = Column(String, nullable=True)
     phone = Column(String, nullable=True)
     observations = Column(String, nullable=True)
-    created_at = Column(DateTime(timezone=True), default=datetime.utcnow, server_default=func.now())
+    created_at = Column(DateTime(timezone=True), default=agora, server_default=func.now())
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
 
     __table_args__ = (
