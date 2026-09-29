@@ -26,6 +26,8 @@ Concentrar as regras de negócio entre o router e o repositório.
 Separar o "objeto que vive no banco" (Model) do "objeto que trafega na API" (Schema/DTO).
 - **Analogia:** o Model é o funcionário **à vontade em casa**; o DTO é o mesmo funcionário **de uniforme, pronto para atender o público**.
 - **No código:** `schemas/patient.py` define `PatientCreate` (entrada), `PatientUpdate` (parcial), `PatientResponse` (saída). Validações ficam aqui (ex.: idade `ge=0, le=150`). Há um DTO composto, `PatientProfileResponse` (paciente + suas consultas num pacote só).
+- **DTO de sessão:** `schemas/auth.py` define o `CurrentUser` (`id`, `name`, `email`, `role`, `specialty`, `patient_id`). O usuário logado circula pelo sistema como esse DTO imutável (`frozen`), montado a partir do registro do banco (`from_attributes`), em vez de atributos pendurados no objeto do ORM. O hash da senha **não é campo** do DTO: não aparece em `model_dump`, no JSON, no JSON Schema nem na resposta de uma rota — mesmo que o objeto de origem o carregue.
+- **Tipo `Senha`:** toda senha que entra pela API usa `Senha`, que limita a 72 caracteres (`max_length`) **e** a 72 bytes em UTF-8 (validador próprio); as duas violações viram 422, e nada é cortado — ver "Segurança" abaixo.
 
 ### Strategy + Factory + ABC — o coração da flexibilidade da IA
 - **ABC (interface/contrato):** `BaseTranscriptionService` diz "*todo serviço de transcrição DEVE ter `transcribe(audio_path) → str`*". Só diz **o quê**, não **como**.
@@ -43,11 +45,19 @@ Disparar trabalho pesado sem bloquear a resposta.
 - **No código:** `background_tasks.add_task(process_consultation_in_background, consultation_id)`. A task abre a **própria** sessão de banco (`SessionLocal()` com `try/finally`), em vez de reusar a sessão do request — evitando compartilhar uma sessão entre o ciclo da requisição e a thread da task (frágil e não thread-safe).
 
 ### Vocabulário fechado: `enums.py` + VARCHAR com CHECK
-Cada conjunto de valores permitidos — papel do usuário, tipo de token, status e origem da consulta, status do agendamento — é um `Enum` único em `backend/app/models/enums.py`, herdando de `(str, Enum)`: o mesmo valor serve ao banco, à API e ao frontend.
+Cada conjunto de valores permitidos — papel do usuário, tipo de token, escopo do token de sessão, status e origem da consulta, status do agendamento — é um `Enum` único em `backend/app/models/enums.py`, herdando de `(str, Enum)`: o mesmo valor serve ao banco, à API e ao frontend.
 - **Analogia:** um **cardápio impresso** — nem o garçom (a API) anota nem a cozinha (o banco) prepara um prato que não está nele.
 - **No código:** o status da consulta usa `Enum(StatusConsulta, native_enum=False, length=20, create_constraint=True, name="ck_consultations_status", values_callable=...)`, que vira `VARCHAR(20)` + `CHECK (status IN (...))` (revisão `0004`). Um `PUT` com status fora da lista recebe 422 da API; um `UPDATE ... SET status='concluída'` direto no banco é recusado pela CHECK.
 - **Por que VARCHAR + CHECK, e não o tipo ENUM nativo do PostgreSQL:** acrescentar um valor a um ENUM nativo (`ALTER TYPE ... ADD VALUE`) não tem volta — não existe `DROP VALUE` —, o que quebra o `downgrade` das migrações, e o autogenerate do Alembic lida mal com tipos nativos. Uma CHECK com nome se remove e se recria numa migração comum.
 - **Dois cuidados do SQLAlchemy:** `create_constraint=True` (desde a versão 1.4 a CHECK não é criada sozinha) e `values_callable` (sem ele o banco gravaria o **nome** do membro, `FINALIZADA`, em vez do **valor**, `finalizada`).
+
+### Segurança: senha com hash lento, token com hash rápido
+Toda a criptografia do sistema passa por um único módulo, `backend/app/utils/security.py`, antes de existir qualquer rota de login — o que protege a senha e o token é decidido uma vez, num lugar só, e testado.
+- **Analogia:** a senha é uma **combinação curta de cadeado**, que alguém com o cadeado na mão pode tentar adivinhar uma a uma — por isso o cadeado (bcrypt) demora de propósito a cada tentativa. O token de acesso é uma **chave de 43 caracteres sorteados**, que ninguém adivinha — basta uma fechadura comum (sha256), rápida o bastante para achar a gaveta certa pelo índice.
+- **Senha → bcrypt (lento, com salt):** senha escolhida por gente tem pouca entropia, e quem obtiver o banco testaria um dicionário contra os hashes. O bcrypt (custo 12) torna cada tentativa cara, e o salt aleatório faz a mesma senha gerar um hash diferente a cada vez. É usado **direto**, sem a biblioteca intermediária `passlib`, que está sem versão nova desde 2020 e tem atrito conhecido com o bcrypt 4 em diante.
+- **Limite de 72 bytes, sem cortar:** o bcrypt só lê os primeiros 72 **bytes** da senha. Versões antigas cortavam o resto em silêncio — duas senhas com o mesmo começo virariam a mesma senha. Aqui, senha acima de 72 bytes em UTF-8 é **recusada**: `hash_senha` levanta erro e `verificar_senha` responde "não confere". A conta é em bytes, não em letras: "ç" e "ã" ocupam 2 bytes, então 72 letras acentuadas passam do limite.
+- **Token descartável (link de primeiro acesso e de redefinição de senha) → sha256 (rápido):** `gerar_token()` sorteia 256 bits com `secrets.token_urlsafe(32)`, e o banco guarda só o `hash_token()` dele. Não há dicionário a mitigar, e o hash sempre igual para o mesmo token permite localizá-lo por `WHERE token_hash = :h` num índice único. Com bcrypt, o salt mudaria o hash a cada vez e a busca por índice seria impossível — custo sem ganho.
+- **Token de sessão → JWT HS256:** assinado com o `JWT_SECRET`, válido por 8 horas (um turno). Carrega `sub` (o id do usuário), `ver` (a versão de token do usuário, que permite revogar sessões sem tabela de sessão) e `scope`. A leitura aceita **só** o algoritmo `HS256` (um token "sem assinatura", `alg=none`, é recusado), exige os cinco campos e recusa escopo diferente do esperado: um token de primeiro acesso (`onboarding`) não serve como sessão completa (`full`).
 
 ---
 

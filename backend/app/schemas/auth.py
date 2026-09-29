@@ -1,0 +1,21 @@
+from typing import Annotated, Optional
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from app.models.enums import Papel
+from app.utils.security import LIMITE_BCRYPT_BYTES, senha_cabe_no_bcrypt
+
+def _cabe_no_bcrypt(senha: str) -> str:
+    if not senha_cabe_no_bcrypt(senha):
+        raise ValueError(f"A senha deve ter no máximo {LIMITE_BCRYPT_BYTES} bytes (letras acentuadas ocupam 2).")
+    return senha
+
+Senha = Annotated[str, Field(max_length=LIMITE_BCRYPT_BYTES), AfterValidator(_cabe_no_bcrypt)]
+
+class CurrentUser(BaseModel):
+    model_config = ConfigDict(from_attributes=True, frozen=True)
+
+    id: int
+    name: str
+    email: str
+    role: Papel
+    specialty: Optional[str] = None
+    patient_id: Optional[int] = None

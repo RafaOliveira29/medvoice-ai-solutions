@@ -21,6 +21,8 @@
 | **Google Generative AI / Gemini** (`gemini-2.5-flash`) | Geração do laudo clínico |
 | **ffmpeg** (binário de sistema) | Pré-requisito do Whisper para ler o áudio — instalado **fora** do `pip` |
 | **tzdata** (`>=2026.4`) | Base de fusos horários IANA para o `zoneinfo` — o Windows não a fornece, e sem ela `ZoneInfo("America/Sao_Paulo")` falha |
+| **bcrypt** (`>=5.0`) | Hash de senha lento e com salt, usado direto (`utils/security.py`); senha acima de 72 bytes é recusada, nunca cortada — ver [05-padroes-de-projeto.md](05-padroes-de-projeto.md) |
+| **PyJWT** (`>=2.15`) | Token de sessão JWT assinado com `HS256` e o `JWT_SECRET` (`utils/security.py`) |
 | **pytest** (`>=9.1`) | Testes automatizados do backend (`backend/tests/`) |
 | **httpx** (`>=0.28`) | Cliente HTTP usado pelo `TestClient` do FastAPI nos testes |
 
@@ -33,7 +35,7 @@ Os testes rodam contra um **PostgreSQL de verdade** — um banco `medvoice_test`
 - A cada execução o `tests/conftest.py` **apaga e recria** o `medvoice_test` e aplica as migrações (`alembic upgrade head`) — o banco de teste nasce pelo mesmo caminho do banco real. Entre um teste e outro, as tabelas são esvaziadas.
 - **Trava de segurança:** a URL vem de `TEST_DATABASE_URL` (padrão `localhost:5440/medvoice_test`), e o conftest **recusa qualquer banco cujo nome não termine em `_test`** antes mesmo de carregar o app — a suíte nunca consegue apagar o banco `medvoice`.
 - O ambiente de teste tem as suas próprias `JWT_SECRET` e `CORS_ORIGINS` e uma `GEMINI_API_KEY` inválida de propósito: nenhum teste chama o Gemini, e nenhum usa a chave real.
-- A suíte cobre as garantias que a demonstração mostra: cadastro mínimo de paciente, e-mail duplicado (409), status inválido (422), a CHECK do status recusando `concluída` no banco e a exclusão de paciente em cascata.
+- A suíte cobre as garantias que a demonstração mostra: cadastro mínimo de paciente, e-mail duplicado (409), status inválido (422), a CHECK do status recusando `concluída` no banco e a exclusão de paciente em cascata. Cobre também a base de segurança: salt da senha, senha acima de 72 bytes recusada (422 na API), token expirado, de outro escopo, de outro segredo ou sem assinatura recusado, e o `CurrentUser` sem o hash da senha em nenhuma serialização.
 
 ### Configuração (`backend/.env`)
 
@@ -51,7 +53,7 @@ O `config.py` (pydantic-settings) lê o `backend/.env` pelo **caminho absoluto**
 | `MAX_UPLOAD_BYTES` | — | `26214400` (25 MB) | Tamanho máximo de upload |
 | `TIMEZONE` | — | `America/Sao_Paulo` | Fuso horário de referência |
 
-Chave vazia no `.env` conta como ausente: a obrigatória falha, a opcional usa o padrão. `JWT_SECRET`, `FRONTEND_URL`, `UPLOAD_DIR`, `UPLOAD_DIR_DOCUMENTOS`, `MAX_UPLOAD_BYTES` e `TIMEZONE` já são lidas e validadas, mas só passam a ser consumidas pelo código nas próximas entregas da parte 2 (autenticação, agenda e endurecimento do upload).
+Chave vazia no `.env` conta como ausente: a obrigatória falha, a opcional usa o padrão. O `JWT_SECRET` já assina os tokens em `utils/security.py` (as rotas de login chegam nas próximas entregas) e o `TIMEZONE` já é usado pelo relógio `utils/datetime.py`; `FRONTEND_URL`, `UPLOAD_DIR`, `UPLOAD_DIR_DOCUMENTOS` e `MAX_UPLOAD_BYTES` já são lidas e validadas, mas só passam a ser consumidas pelo código nas próximas entregas da parte 2 (primeiro acesso, agenda e endurecimento do upload).
 
 ## Frontend
 
