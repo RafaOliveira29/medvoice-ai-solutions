@@ -20,8 +20,19 @@
 | **OpenAI Whisper** (modelo `base`) | Transcrição de áudio — roda **localmente** |
 | **Google Generative AI / Gemini** (`gemini-2.5-flash`) | Geração do laudo clínico |
 | **ffmpeg** (binário de sistema) | Pré-requisito do Whisper para ler o áudio — instalado **fora** do `pip` |
+| **pytest** (`>=9.1`) | Testes automatizados do backend (`backend/tests/`) |
+| **httpx** (`>=0.28`) | Cliente HTTP usado pelo `TestClient` do FastAPI nos testes |
 
 > ✅ As dependências de IA (`openai-whisper`, `google-generativeai`) **estão no `requirements.txt`**. O **`ffmpeg`** é um pré-requisito de **sistema** (não vem pelo `pip`): instruções de instalação por SO em [`backend/README.md`](../backend/README.md).
+
+### Testes (`backend/tests/`)
+
+Os testes rodam contra um **PostgreSQL de verdade** — um banco `medvoice_test` no mesmo container da aplicação, e não SQLite em memória: CHECK, índice parcial, `timestamptz` e cascata só existem no PostgreSQL, e um teste verde em outro banco não provaria nada sobre eles. Rodar de dentro de `backend/`: `pytest -q`.
+
+- A cada execução o `tests/conftest.py` **apaga e recria** o `medvoice_test` e aplica as migrações (`alembic upgrade head`) — o banco de teste nasce pelo mesmo caminho do banco real. Entre um teste e outro, as tabelas são esvaziadas.
+- **Trava de segurança:** a URL vem de `TEST_DATABASE_URL` (padrão `localhost:5440/medvoice_test`), e o conftest **recusa qualquer banco cujo nome não termine em `_test`** antes mesmo de carregar o app — a suíte nunca consegue apagar o banco `medvoice`.
+- O ambiente de teste tem as suas próprias `JWT_SECRET` e `CORS_ORIGINS` e uma `GEMINI_API_KEY` inválida de propósito: nenhum teste chama o Gemini, e nenhum usa a chave real.
+- A suíte cobre as garantias que a demonstração mostra: cadastro mínimo de paciente, e-mail duplicado (409), status inválido (422), a CHECK do status recusando `concluída` no banco e a exclusão de paciente em cascata.
 
 ### Configuração (`backend/.env`)
 

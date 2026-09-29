@@ -98,6 +98,16 @@ alembic upgrade head
 - A revisão `0002` (integridade) **apaga** consultas e receitas sem paciente antes de tornar `paciente_id` obrigatório. Os áudios que ficarem sem `audio_path` no banco não são apagados pela migração.
 - ⚠️ `alembic downgrade` desfaz migrações e pode apagar dados: o da `0001` remove todas as tabelas; o da `0002` reverte o schema, mas as linhas apagadas no upgrade não voltam. Faça um `pg_dump` antes.
 
+## Testes
+
+Com o banco no ar (`docker compose up -d`), dentro de `backend/`:
+
+```bash
+pytest -q
+```
+
+A suíte cria sozinha o banco `medvoice_test` no mesmo container, aplica as migrações e o recria a cada execução. Para usar outro banco, defina `TEST_DATABASE_URL` — o nome **tem** de terminar em `_test`: qualquer outro (inclusive o `medvoice`) é recusado antes de qualquer teste rodar. Detalhes em [`docs/06-stack-tecnologica.md`](../docs/06-stack-tecnologica.md#testes-backendtests).
+
 ## Executando
 
 Com o banco em dia (`alembic upgrade head`):
