@@ -48,20 +48,22 @@ pip install -r requirements.txt
 
 ## Banco de dados (PostgreSQL via Docker)
 
-O banco roda em um container. Na **raiz do projeto**, suba o PostgreSQL:
+O banco roda em um container. A senha dele **não** fica no repositório: na **raiz do projeto**, copie o `.env.example` para `.env` e preencha `POSTGRES_PASSWORD` com uma senha gerada na hora, por exemplo com `python -c "import secrets; print(secrets.token_urlsafe(32))"` (o `.env` da raiz é ignorado pelo git). Depois suba o PostgreSQL:
 
 ```bash
 docker compose up -d
 ```
 
-Cria o container `medvoice-postgres` (porta **5440** no host, para não disputar a 5432 com outro PostgreSQL da máquina; base/usuário/senha `medvoice`) com volume persistente. As tabelas **não** são criadas pelo backend ao iniciar: quem cria e altera o schema são as migrações do Alembic (ver [Migrações](#migrações-alembic)).
+Sem o `POSTGRES_PASSWORD`, o `docker compose` recusa subir e diz o que falta. Cria o container `medvoice-postgres` (base e usuário `medvoice`) com volume persistente, publicado **só em `127.0.0.1:5440`**: a porta 5440 evita disputar a 5432 com outro PostgreSQL da máquina, e o `127.0.0.1` impede que outra máquina da rede alcance o banco. As tabelas **não** são criadas pelo backend ao iniciar: quem cria e altera o schema são as migrações do Alembic (ver [Migrações](#migrações-alembic)).
+
+> O `POSTGRES_PASSWORD` só vale quando o volume é criado pela primeira vez. Para trocar a senha de um banco que já existe, rode `ALTER USER medvoice WITH PASSWORD '...'` dentro do container (sem recriar o volume) e atualize o `.env` da raiz e o `DATABASE_URL` do `backend/.env`.
 
 ## Configuração (`.env`)
 
 Copie o `.env.example` para `.env` dentro de `backend/` e preencha os valores:
 
 ```env
-DATABASE_URL=postgresql://medvoice:medvoice@localhost:5440/medvoice
+DATABASE_URL=postgresql://medvoice:@127.0.0.1:5440/medvoice
 JWT_SECRET=
 CORS_ORIGINS=["http://localhost:4200"]
 GEMINI_API_KEY=
@@ -73,6 +75,7 @@ TIMEZONE=America/Sao_Paulo
 ```
 
 - `DATABASE_URL`, `JWT_SECRET` e `CORS_ORIGINS` são **obrigatórias**: sem elas o backend não sobe, e o erro do Pydantic aponta a chave ausente.
+- No `DATABASE_URL`, a senha vai entre `medvoice:` e `@` — a mesma do `POSTGRES_PASSWORD` do `.env` da raiz. Use `127.0.0.1`, e não `localhost`: no Windows, `localhost` tenta primeiro o endereço IPv6 (`::1`), onde o banco não escuta, e cada conexão nova leva cerca de 2 segundos a mais.
 - Gere o `JWT_SECRET` (mínimo de 32 caracteres) com `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
 - As demais podem ficar vazias: usam o padrão. O que cada chave faz está em [`docs/06-stack-tecnologica.md`](../docs/06-stack-tecnologica.md).
 

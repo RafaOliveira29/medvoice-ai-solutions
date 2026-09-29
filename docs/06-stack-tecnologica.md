@@ -13,7 +13,7 @@
 | **Uvicorn** (`>=0.23`) | Servidor ASGI que roda a aplicação |
 | **SQLAlchemy 2.0** | ORM (mapeia objetos Python ↔ tabelas) |
 | **Alembic** (`>=1.20`) | Migrações versionadas do schema (`backend/alembic/`): o banco evolui só por revisão numerada (`0001_baseline`, …), nunca por `create_all` |
-| **PostgreSQL 16** | Banco de dados relacional (roda em container Docker — ver `docker-compose.yml`), publicado em `localhost:5440` para não disputar a 5432 com outro PostgreSQL da máquina |
+| **PostgreSQL 16** | Banco de dados relacional (roda em container Docker — ver `docker-compose.yml`), publicado **só em `127.0.0.1:5440`**: a porta não disputa a 5432 com outro PostgreSQL da máquina, e nenhuma outra máquina da rede alcança o banco. A senha vem do `POSTGRES_PASSWORD` do `.env` da raiz (ignorado pelo git; modelo em `.env.example`) |
 | **psycopg2** | Driver de conexão Python ↔ PostgreSQL |
 | **Pydantic 2** + **pydantic-settings** | Validação de dados (schemas) e configuração (`.env`) |
 | **python-multipart** | Upload de arquivos (áudio via form-data) |
@@ -25,6 +25,7 @@
 | **PyJWT** (`>=2.15`) | Token de sessão JWT assinado com `HS256` e o `JWT_SECRET` (`utils/security.py`) |
 | **pytest** (`>=9.1`) | Testes automatizados do backend (`backend/tests/`) |
 | **httpx** (`>=0.28`) | Cliente HTTP usado pelo `TestClient` do FastAPI nos testes |
+| **python-dotenv** (`>=1.2`) | Leitura do `backend/.env` pelo `tests/conftest.py` antes de carregar o app (já vinha com o `pydantic-settings`; agora é declarada) |
 
 > ✅ As dependências de IA (`openai-whisper`, `google-generativeai`) **estão no `requirements.txt`**. O **`ffmpeg`** é um pré-requisito de **sistema** (não vem pelo `pip`): instruções de instalação por SO em [`backend/README.md`](../backend/README.md).
 
@@ -33,8 +34,8 @@
 Os testes rodam contra um **PostgreSQL de verdade** — um banco `medvoice_test` no mesmo container da aplicação, e não SQLite em memória: CHECK, índice parcial, `timestamptz` e cascata só existem no PostgreSQL, e um teste verde em outro banco não provaria nada sobre eles. Rodar de dentro de `backend/`: `pytest -q`.
 
 - A cada execução o `tests/conftest.py` **apaga e recria** o `medvoice_test` e aplica as migrações (`alembic upgrade head`) — o banco de teste nasce pelo mesmo caminho do banco real. Entre um teste e outro, as tabelas são esvaziadas.
-- **Trava de segurança:** a URL vem de `TEST_DATABASE_URL` (padrão `localhost:5440/medvoice_test`), e o conftest **recusa qualquer banco cujo nome não termine em `_test`** antes mesmo de carregar o app — a suíte nunca consegue apagar o banco `medvoice`.
-- O ambiente de teste tem as suas próprias `JWT_SECRET` e `CORS_ORIGINS` e uma `GEMINI_API_KEY` inválida de propósito: nenhum teste chama o Gemini, e nenhum usa a chave real.
+- **Trava de segurança:** a URL vem de `TEST_DATABASE_URL` ou, na falta dela, do `DATABASE_URL` (ambiente ou `backend/.env`) com o banco trocado por `medvoice_test` — nenhuma senha fica escrita no código de teste. O conftest **recusa qualquer banco cujo nome não termine em `_test`** antes mesmo de carregar o app — a suíte nunca consegue apagar o banco `medvoice`.
+- O ambiente de teste tem o seu próprio `JWT_SECRET`, **gerado a cada execução** (`secrets.token_urlsafe`), o seu `CORS_ORIGINS` e uma `GEMINI_API_KEY` inválida de propósito: nenhum teste chama o Gemini, e nenhum usa a chave real.
 - A suíte cobre as garantias que a demonstração mostra: cadastro mínimo de paciente, e-mail duplicado (409), status inválido (422), a CHECK do status recusando `concluída` no banco e a exclusão de paciente em cascata. Cobre também a base de segurança: salt da senha, senha acima de 72 bytes recusada (422 na API), token expirado, de outro escopo, de outro segredo ou sem assinatura recusado, e o `CurrentUser` sem o hash da senha em nenhuma serialização.
 
 ### Configuração (`backend/.env`)
@@ -43,7 +44,7 @@ O `config.py` (pydantic-settings) lê o `backend/.env` pelo **caminho absoluto**
 
 | Chave | Obrigatória | Padrão | Para quê |
 |-------|-------------|--------|----------|
-| `DATABASE_URL` | ✅ | — | Conexão com o PostgreSQL |
+| `DATABASE_URL` | ✅ | — | Conexão com o PostgreSQL, em `127.0.0.1:5440`, com a mesma senha do `POSTGRES_PASSWORD` do `.env` da raiz |
 | `JWT_SECRET` | ✅ (mín. 32 caracteres) | — | Assinatura dos tokens de sessão |
 | `CORS_ORIGINS` | ✅ | — | Origens de navegador aceitas, em lista JSON (ex.: `["http://localhost:4200"]`) |
 | `GEMINI_API_KEY` | — | vazio | Chave do Google Gemini (sem ela o laudo não é gerado) |

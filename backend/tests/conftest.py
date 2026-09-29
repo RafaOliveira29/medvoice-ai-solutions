@@ -1,14 +1,22 @@
 import os
+import secrets
 from collections.abc import Iterator
 from pathlib import Path
 import pytest
+from dotenv import dotenv_values
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
-TEST_DATABASE_URL = os.environ.get(
-    "TEST_DATABASE_URL", "postgresql://medvoice:medvoice@localhost:5440/medvoice_test"
-)
+
+def default_test_database_url() -> str:
+    # lê o .env sem importar o app: o settings já nasceria apontando para o banco da demo
+    database_url = os.environ.get("DATABASE_URL") or dotenv_values(BACKEND_DIR / ".env").get("DATABASE_URL")
+    if not database_url:
+        raise RuntimeError("Defina DATABASE_URL no backend/.env (ou TEST_DATABASE_URL) para rodar a suíte.")
+    return make_url(database_url).set(database="medvoice_test").render_as_string(hide_password=False)
+
+TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL") or default_test_database_url()
 
 def ensure_test_database(url: str) -> str:
     name = make_url(url).database or ""
@@ -23,7 +31,7 @@ def ensure_test_database(url: str) -> str:
 TEST_DATABASE_NAME = ensure_test_database(TEST_DATABASE_URL)
 
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
-os.environ.setdefault("JWT_SECRET", "segredo-exclusivo-da-suite-de-testes-medvoice")
+os.environ.setdefault("JWT_SECRET", secrets.token_urlsafe(48))
 os.environ.setdefault("CORS_ORIGINS", '["http://localhost:4200"]')
 os.environ["GEMINI_API_KEY"] = "chave-invalida-da-suite-de-testes"
 
