@@ -3,7 +3,7 @@
 **Última atualização:** 2026-09-29
 **SGBD:** PostgreSQL 16 (container Docker `medvoice-postgres`)
 
-Modelo relacional com **4 tabelas de domínio** (+ **1 tabela de junção**) e **4 relacionamentos** (dois 1:N, um 1:1 opcional e um N:N). Descrito pelos `models/` (SQLAlchemy) e versionado por migrações Alembic em `backend/alembic/versions/`: `0001_baseline` (o schema da parte 1), `0002_integridade` (dono obrigatório, exclusão em cascata, datas com fuso, `created_at`/`updated_at`), `0003_email_unico` (e-mail de paciente único, sem diferenciar maiúsculas), `0004_status_consulta` (status da consulta restrito ao vocabulário do `enums.py` por CHECK) e `0005_users` (as contas de acesso dos três perfis — médico, recepcionista e paciente — e o vínculo opcional entre paciente e conta). Além delas, o banco guarda a tabela técnica `alembic_version`, com uma linha: a revisão aplicada.
+Modelo relacional com **4 tabelas de domínio** (+ **1 tabela de junção**) e **4 relacionamentos** (dois 1:N, um 1:1 opcional e um N:N). Descrito pelos `models/` (SQLAlchemy) e versionado por migrações Alembic em `backend/alembic/versions/`: `0001_baseline` (o schema da parte 1), `0002_integridade` (dono obrigatório, exclusão em cascata, datas com fuso, `created_at`/`updated_at`), `0003_email_unico` (e-mail de paciente único, sem diferenciar maiúsculas), `0004_status_consulta` (status da consulta restrito ao vocabulário do `enums.py` por CHECK) e `0005_users` (as contas de acesso dos três perfis — médico, recepcionista e paciente — e o vínculo opcional entre paciente e conta). Além delas, o banco guarda a tabela técnica `alembic_version`, com uma linha: a revisão aplicada. A DDL abaixo é a do `pg_dump --schema-only` do banco real, e o dicionário de dados separa **o que o banco garante** do **que só a aplicação valida**.
 
 ---
 
@@ -72,6 +72,8 @@ erDiagram
 - **patients** `1 ──< N` **consultations**: um paciente possui várias consultas; **toda** consulta pertence a um paciente (FK `consultations.paciente_id → patients.id`, `NOT NULL`, `ON DELETE CASCADE`).
 - **patients** `1 ──< N` **prescriptions**: um paciente possui várias receitas; **toda** receita pertence a um paciente (FK `prescriptions.paciente_id → patients.id`, `NOT NULL`, `ON DELETE CASCADE`).
 - **consultations** `N >──< N` **prescriptions**: uma receita pode constar em vários laudos e um laudo pode ter várias receitas — sempre do **mesmo paciente** (regra garantida na camada de serviço). O vínculo é materializado pela tabela de junção **consultation_prescriptions** (PK composta + duas FKs com `ON DELETE CASCADE`).
+
+> **Cardinalidade conferida com a DDL:** no diagrama, a barra dupla (`||`) só aparece do lado cuja FK é `NOT NULL` — toda consulta e toda receita têm um paciente, e todo vínculo tem uma consulta e uma receita. O círculo (`o`) marca o lado opcional: a ficha de paciente sem conta, a conta (de médico ou recepcionista) sem ficha, o paciente ainda sem consultas.
 
 ### Integridade garantida pelo banco
 - **Sem prontuário órfão:** `paciente_id` é `NOT NULL` em consultas e receitas — o banco recusa registro clínico sem dono.
@@ -178,67 +180,83 @@ ALTER TABLE ONLY public.consultation_prescriptions
 
 ## Dicionário de dados
 
+Cada tabela separa **duas camadas de regra**:
+- **Banco (PostgreSQL):** o que a DDL acima garante — `NOT NULL`, `CHECK`, índice único, FK, `DEFAULT`. Vale para **qualquer** escrita: API, `psql`, migração, script.
+- **Aplicação (API, serviço, script):** o que só o backend valida — os schemas Pydantic (`backend/app/schemas/`), as regras dos services e o script de bootstrap. Vale só para o que entra por ele: um `INSERT` direto no banco não passa por essa camada.
+
 ### `users`
-| Coluna | Tipo | Regras |
-|--------|------|--------|
-| `id` | integer | PK, auto-incremento |
-| `name` | varchar | obrigatório |
-| `email` | varchar | obrigatório; **único sem diferenciar maiúsculas** (índice `uq_users_email_lower`); é o login |
-| `password_hash` | varchar | opcional: **nulo = conta aguardando o primeiro acesso**; quando há senha, guarda só o hash bcrypt, nunca a senha |
-| `role` | varchar(20) | obrigatório: `medico`, `recepcionista` ou `paciente` (**CHECK `ck_users_role`**, `Papel` do `enums.py`) |
-| `specialty` | varchar(30) | só de médico, e obrigatória para ele: `clinica_geral`, `cardiologia`, `dermatologia`, `ginecologia`, `neurologia`, `ortopedia`, `pediatria` ou `psiquiatria` (**CHECK `ck_users_specialty`**, `Especialidade` do `enums.py`) |
-| `crm` | varchar(20) | só de médico, e obrigatório para ele (**CHECK `ck_users_doctor_fields`**); único entre os médicos (índice parcial `uq_users_crm`) |
-| `is_active` | boolean | conta ativa (default: `true`); desativar bloqueia o acesso sem apagar a conta |
-| `token_version` | integer | versão das sessões da conta (default: `1`); incrementá-la invalida os tokens já emitidos |
-| `password_changed_at` | timestamptz | última troca de senha (opcional) |
-| `failed_attempts` | integer | tentativas de login erradas seguidas (default: `0`) |
-| `locked_until` | timestamptz | bloqueio temporário por excesso de tentativas (opcional) |
-| `created_at` | timestamptz | criação da conta (default: agora) |
-| `updated_at` | timestamptz | última alteração (default: agora; atualizada pelo ORM) |
+> Ainda sem rota de API (o login e o cadastro de contas chegam no Sprint 2): a coluna **Aplicação** descreve o que o `backend/scripts/criar_usuario.py`, o `UserRepository` e o DTO de sessão `CurrentUser` já garantem.
+
+| Coluna | Tipo | Banco (PostgreSQL) | Aplicação (API, serviço, script) |
+|--------|------|--------------------|----------------------------------|
+| `id` | integer | PK, auto-incremento (`users_id_seq`) | — |
+| `name` | varchar | `NOT NULL` | — |
+| `email` | varchar | `NOT NULL`; **único sem diferenciar maiúsculas** (`uq_users_email_lower`) | é o login; a busca ignora maiúsculas e espaços (`UserRepository.get_by_email`); o script grava em minúsculas |
+| `password_hash` | varchar | pode ser nulo: **nulo = conta aguardando o primeiro acesso** | só recebe hash bcrypt (`hash_senha`); senha acima de 72 bytes é recusada, nunca cortada; o script exige no mínimo 8 caracteres; nenhuma resposta o expõe (o `CurrentUser` não tem o campo) |
+| `role` | varchar(20) | `NOT NULL`; **CHECK `ck_users_role`**: `medico`, `recepcionista`, `paciente` | enum `Papel` (`enums.py`) |
+| `specialty` | varchar(30) | **CHECK `ck_users_specialty`**: `clinica_geral`, `cardiologia`, `dermatologia`, `ginecologia`, `neurologia`, `ortopedia`, `pediatria`, `psiquiatria`; obrigatória para médico e proibida nos outros papéis (**CHECK `ck_users_doctor_fields`**) | enum `Especialidade` (`enums.py`) |
+| `crm` | varchar(20) | obrigatório para médico e proibido nos outros papéis (`ck_users_doctor_fields`); único onde houver (`uq_users_crm`, parcial) | — |
+| `is_active` | boolean | `NOT NULL`, `DEFAULT true` | desativar bloqueia o acesso sem apagar a conta (Sprint 2) |
+| `token_version` | integer | `NOT NULL`, `DEFAULT 1` | vai no token de sessão (claim `ver`); incrementá-la invalida os tokens já emitidos (Sprint 2) |
+| `password_changed_at` | timestamptz | pode ser nulo | o script grava `agora()` junto com a senha |
+| `failed_attempts` | integer | `NOT NULL`, `DEFAULT 0` | tentativas de login erradas seguidas (Sprint 2) |
+| `locked_until` | timestamptz | pode ser nulo | bloqueio temporário por excesso de tentativas (Sprint 2) |
+| `created_at` | timestamptz | `NOT NULL`, `DEFAULT now()` | o ORM grava `agora()` |
+| `updated_at` | timestamptz | `NOT NULL`, `DEFAULT now()` **só na inserção** — o banco não a atualiza sozinho | o ORM a atualiza a cada alteração (um `UPDATE` direto no banco não mexe nela) |
 
 ### `patients`
-| Coluna | Tipo | Regras |
-|--------|------|--------|
-| `id` | integer | PK, auto-incremento |
-| `name` | varchar | obrigatório (mín. 2 caracteres na validação da API), indexado |
-| `age` | integer | opcional, 0–150 |
-| `gender` | varchar | opcional |
-| `email` | varchar | opcional, formato de e-mail; **único sem diferenciar maiúsculas** (índice `uq_patients_email_lower`), gravado em minúsculas |
-| `phone` | varchar | opcional |
-| `observations` | varchar | opcional |
-| `user_id` | integer | **FK → `users.id`**, opcional (ficha sem conta), `ON DELETE SET NULL`; única entre as fichas (índice parcial `uq_patients_user_id`) — uma conta, no máximo uma ficha |
-| `created_at` | timestamptz | data de cadastro (default: agora) |
-| `updated_at` | timestamptz | última alteração (default: agora; atualizada pelo ORM a cada alteração) |
+| Coluna | Tipo | Banco (PostgreSQL) | Aplicação (API, serviço, script) |
+|--------|------|--------------------|----------------------------------|
+| `id` | integer | PK, auto-incremento (`patients_id_seq`) | — |
+| `name` | varchar | **pode ser nulo**; indexado (`ix_patients_name`) | **obrigatório**, 2 a 100 caracteres |
+| `age` | integer | pode ser nulo; **sem faixa** | opcional, 0 a 150 |
+| `gender` | varchar | pode ser nulo | opcional, 1 a 30 caracteres; texto em branco vira nulo |
+| `email` | varchar | pode ser nulo; **único sem diferenciar maiúsculas**, só onde há e-mail (`uq_patients_email_lower`, parcial) | opcional; formato `algo@algo.algo`, até 100 caracteres; em branco vira nulo; gravado em minúsculas (`PatientService`); e-mail repetido → **409** |
+| `phone` | varchar | pode ser nulo | opcional, até 20 caracteres; em branco vira nulo |
+| `observations` | varchar | pode ser nulo | opcional, até 1000 caracteres; em branco vira nulo |
+| `user_id` | integer | pode ser nulo (ficha sem conta); **FK → `users.id`**, `ON DELETE SET NULL`; único onde houver (`uq_patients_user_id`, parcial) — uma conta, no máximo uma ficha | não exposto pela API (o vínculo é criado no fluxo de acesso do paciente, Sprint 3) |
+| `created_at` | timestamptz | `DEFAULT now()`; **pode ser nulo** | o ORM grava `agora()`; não é editável pela API |
+| `updated_at` | timestamptz | `NOT NULL`, `DEFAULT now()` **só na inserção** | o ORM a atualiza a cada alteração |
 
 ### `consultations`
-| Coluna | Tipo | Regras |
-|--------|------|--------|
-| `id` | integer | PK, auto-incremento |
-| `paciente_id` | integer | **FK → `patients.id`**, obrigatório, `ON DELETE CASCADE` |
-| `data` | timestamptz | data da consulta (default: agora) |
-| `audio_path` | varchar | caminho do áudio gravado |
-| `transcricao` | text | texto transcrito (Whisper) |
-| `laudo` | text | laudo clínico em Markdown (Gemini) |
-| `status` | varchar(20) | `pendente` → `processando` → `finalizada` / `erro_processamento`; **CHECK `ck_consultations_status`** recusa qualquer outro valor |
-| `updated_at` | timestamptz | última alteração (default: agora; atualizada pelo ORM) |
+| Coluna | Tipo | Banco (PostgreSQL) | Aplicação (API, serviço, script) |
+|--------|------|--------------------|----------------------------------|
+| `id` | integer | PK, auto-incremento (`consultations_id_seq`) | — |
+| `paciente_id` | integer | `NOT NULL`; **FK → `patients.id`**, `ON DELETE CASCADE` | obrigatório; paciente inexistente → **404** (conferido antes de gravar) |
+| `data` | timestamptz | `DEFAULT now()`; pode ser nulo | o ORM grava `agora()`; só aparece na resposta, não é editável |
+| `audio_path` | varchar | pode ser nulo | preenchido pelo upload do áudio |
+| `transcricao` | text | pode ser nulo | preenchida pelo Whisper; editável |
+| `laudo` | text | pode ser nulo | laudo em Markdown gerado pelo Gemini; editável pelo médico |
+| `status` | varchar(20) | **CHECK `ck_consultations_status`**: `pendente`, `processando`, `finalizada`, `erro_processamento`; **sem `DEFAULT` e pode ser nulo** (a CHECK aceita nulo) | enum `StatusConsulta`; valor fora da lista → **422**; o default `pendente` existe **só na aplicação** (schema e ORM) |
+| `updated_at` | timestamptz | `NOT NULL`, `DEFAULT now()` **só na inserção** | o ORM a atualiza a cada alteração |
 
 ### `prescriptions`
-| Coluna | Tipo | Regras |
-|--------|------|--------|
-| `id` | integer | PK, auto-incremento |
-| `paciente_id` | integer | **FK → `patients.id`**, obrigatório, `ON DELETE CASCADE` (a receita pertence a um paciente) |
-| `data` | timestamptz | data de emissão (default: agora) |
-| `titulo` | varchar | obrigatório (mín. 2 caracteres na validação da API) |
-| `conteudo` | text | corpo da prescrição (obrigatório) |
-| `updated_at` | timestamptz | última alteração (default: agora; atualizada pelo ORM) |
+| Coluna | Tipo | Banco (PostgreSQL) | Aplicação (API, serviço, script) |
+|--------|------|--------------------|----------------------------------|
+| `id` | integer | PK, auto-incremento (`prescriptions_id_seq`) | — |
+| `paciente_id` | integer | `NOT NULL`; **FK → `patients.id`**, `ON DELETE CASCADE` | obrigatório; paciente inexistente → **404**; não muda depois de criada |
+| `data` | timestamptz | `DEFAULT now()`; pode ser nulo | o ORM grava `agora()`; só aparece na resposta |
+| `titulo` | varchar | **pode ser nulo** | **obrigatório**, 2 a 120 caracteres |
+| `conteudo` | text | **pode ser nulo** | **obrigatório**, ao menos 1 caractere |
+| `updated_at` | timestamptz | `NOT NULL`, `DEFAULT now()` **só na inserção** | o ORM a atualiza a cada alteração |
 
 ### `consultation_prescriptions` (junção N:N)
-| Coluna | Tipo | Regras |
-|--------|------|--------|
-| `consultation_id` | integer | **PK composta + FK → `consultations.id`**, `ON DELETE CASCADE` |
-| `prescription_id` | integer | **PK composta + FK → `prescriptions.id`**, `ON DELETE CASCADE` |
+| Coluna | Tipo | Banco (PostgreSQL) | Aplicação (API, serviço, script) |
+|--------|------|--------------------|----------------------------------|
+| `consultation_id` | integer | PK composta + **FK → `consultations.id`**, `ON DELETE CASCADE` | consulta inexistente → **404**; consulta de outro paciente → **400** |
+| `prescription_id` | integer | PK composta + **FK → `prescriptions.id`**, `ON DELETE CASCADE` | receita inexistente → **404**; receita de outro paciente → **400** |
 
-> A junção liga laudos e receitas **do mesmo paciente**. Essa restrição não é estrutural (o banco só garante as FKs); ela é aplicada na **camada de serviço** (`PrescriptionService` / `ConsultationService`), que recusa (HTTP 400) vincular um laudo a uma receita de outro paciente.
+> A junção liga laudos e receitas **do mesmo paciente**. Essa restrição não é estrutural (o banco só garante as FKs); ela é aplicada na **camada de serviço** (`PrescriptionService` / `ConsultationService`).
+
+### O que só a aplicação garante
+Um `INSERT` ou `UPDATE` feito direto no banco — fora da API — **não** respeitaria estas regras, porque elas não estão na DDL:
+- **Obrigatoriedade:** `patients.name`, `prescriptions.titulo` e `prescriptions.conteudo` são obrigatórios na API, mas aceitam nulo no banco.
+- **Faixas, tamanhos e formatos:** a idade de 0 a 150, os tamanhos máximos dos textos do paciente e da receita, o formato do e-mail e o e-mail em minúsculas.
+- **Defaults:** o status `pendente` da consulta nova (no banco a coluna não tem `DEFAULT` e aceita nulo) e a atualização de `updated_at` a cada alteração (o `DEFAULT now()` do banco só vale na inserção).
+- **Mesmo paciente:** o vínculo laudo↔receita só entre registros do mesmo paciente.
+- **Senha:** gravada só como hash bcrypt, com o limite de 72 bytes (o banco guarda qualquer texto em `password_hash`).
+
+Qualquer uma delas pode virar constraint numa revisão futura, depois de conferir que os dados existentes já a respeitam.
 
 ---
 
