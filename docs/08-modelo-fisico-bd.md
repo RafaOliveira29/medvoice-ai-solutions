@@ -246,4 +246,4 @@ ALTER TABLE ONLY public.consultation_prescriptions
 
 - Schema vivo: `docker exec medvoice-postgres pg_dump -U medvoice -d medvoice --schema-only`
 - Revisão aplicada: `cd backend; alembic current`
-- Visualmente: conectar o **DBeaver** ou **pgAdmin** em `localhost:5440` (base `medvoice`, usuário/senha `medvoice`) e gerar o diagrama ER.
+- Visualmente: conectar o **DBeaver** ou **pgAdmin** em `127.0.0.1:5440` (base e usuário `medvoice`; a senha é o `POSTGRES_PASSWORD` do `.env` da raiz) e gerar o diagrama ER.

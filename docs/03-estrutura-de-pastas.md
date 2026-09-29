@@ -11,7 +11,8 @@
 ├── backend/                 ← API FastAPI (Python)
 ├── frontend/                ← Aplicação Angular
 ├── docs/                    ← esta documentação (viva)
-└── docker-compose.yml       ← sobe o PostgreSQL em container (banco de dados)
+├── docker-compose.yml       ← sobe o PostgreSQL em container (banco de dados), só em 127.0.0.1
+└── .env.example             ← modelo do .env da raiz (POSTGRES_PASSWORD, vazio); o .env real é ignorado pelo git
 ```
 
 ---

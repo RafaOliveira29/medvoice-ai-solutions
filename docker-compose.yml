@@ -5,10 +5,10 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: medvoice
-      POSTGRES_PASSWORD: medvoice
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no .env da raiz do projeto (modelo em .env.example)}
       POSTGRES_DB: medvoice
     ports:
-      - "5440:5432"
+      - "127.0.0.1:5440:5432"
     volumes:
       - medvoice_pgdata:/var/lib/postgresql/data
     healthcheck:
