@@ -12,9 +12,7 @@ from app.models.enums import Especialidade, Papel
 from app.models.user import User
 from app.repositories.user import UserRepository
 from app.utils.datetime import agora
-from app.utils.security import LIMITE_BCRYPT_BYTES, hash_senha, senha_cabe_no_bcrypt
-
-TAMANHO_MINIMO_SENHA = 8
+from app.utils.security import LIMITE_BCRYPT_BYTES, TAMANHO_MINIMO_SENHA, hash_senha, senha_cabe_no_bcrypt
 
 @dataclass(frozen=True)
 class UsuarioDaDemo:
