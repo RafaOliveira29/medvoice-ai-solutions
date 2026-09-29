@@ -26,8 +26,10 @@ Analogia: uma **fábrica com setores especializados**. Cada pasta tem uma única
 | `main.py` | Bootstrap | O "interruptor geral": liga o app, configura CORS, registra rotas |
 | `config.py` | Configuração | O "painel de controle": lê variáveis de ambiente do `.env` (Pydantic Settings) |
 | `database.py` | Infraestrutura | A "tubulação" até o banco: cria engine, sessão e a `Base` do ORM |
+| `exceptions.py` | Erros de domínio | As "placas de aviso": quatro exceções sem FastAPI (não encontrado, sem acesso, regra de negócio, sessão inválida) que o `main.py` traduz em 404, 403, 409 e 401 |
+| `dependencies/` | Injeção de dependências | O "porteiro": `auth.py` confere o token de cada requisição (`get_current_user`) e o papel de quem chama (`require_role` e os aliases `require_medico`, `require_staff`…) |
 | `routers/` | Apresentação (API) | A "recepção": recebe os pedidos HTTP e os encaminha |
-| `services/` | Regras de Negócio | O "gerente": decide o que fazer, valida, orquestra |
+| `services/` | Regras de Negócio | O "gerente": decide o que fazer, valida, orquestra. O `auth.py` valida a sessão, relendo a conta no banco a cada requisição |
 | `repositories/` | Acesso a Dados | O "almoxarife": só busca e guarda coisas no banco (o `user.py` acha a conta pelo e-mail sem diferenciar maiúsculas) |
 | `models/` | Domínio / ORM | A "planta da tabela": define Usuário (a conta de acesso dos três perfis), Paciente, Consulta e Receita no banco (SQLAlchemy), incluindo a tabela de junção `consultation_prescriptions` (N:N laudo↔receita). O `enums.py` é o "cardápio" de valores permitidos (papel, especialidade, status, origem, tipo e escopo de token) |
 | `schemas/` | DTO / Validação | O "formulário padrão": define o que entra e sai da API (Pydantic). O `auth.py` traz o `CurrentUser` (o usuário da sessão, sem o hash da senha) e o tipo `Senha` (no máximo 72 bytes) |
