@@ -14,12 +14,16 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 |------|-----------|---------|----------|
 | `POST /auth/login` | qualquer um (a **única** rota pública de autenticação) | formulário `application/x-www-form-urlencoded`: `username` (o **e-mail**) e `password` | **200** `{"access_token", "token_type": "bearer", "usuario"}` · **401** · **429** |
 | `GET /auth/me` | quem tem sessão | cabeçalho `Authorization: Bearer <token>` | **200** com o `usuario` (o mesmo do login) · **401** |
+| `POST /auth/logout` | quem tem sessão | cabeçalho `Authorization: Bearer <token>` | **204** (sem corpo) · **401** |
+| `POST /auth/senha` | quem tem sessão | JSON `{"senha_atual", "nova_senha"}` + cabeçalho `Authorization` | **200** com o mesmo formato do login (token novo) · **409** · **422** · **429** · **401** |
 
 - **O token:** o `access_token` é um JWT de 8 horas. Toda chamada protegida o envia no cabeçalho `Authorization: Bearer <token>`. O `usuario` traz `id`, `name`, `email`, `role` (`medico`, `recepcionista`, `paciente`), `specialty` e `patient_id` — nunca o hash da senha nem os controles internos da conta.
 - **No backend:** `routers/auth.py` → `AuthService.login()` → `UserRepository`. O `GET /auth/me` usa a mesma conferência de sessão de toda rota protegida (`get_current_user`), que relê a conta no banco a cada requisição — é a rota que o frontend chama para reidratar a sessão depois de um F5.
 - **Um só "não":** e-mail que não existe, conta sem senha definida, conta desativada e senha errada devolvem a **mesma** resposta — `401 {"detail": "E-mail ou senha inválidos."}`, byte a byte —, e os três primeiros casos também rodam o bcrypt (contra um hash fictício), para o tempo de resposta não revelar quais e-mails são contas da clínica.
 - **Bloqueio por tentativas:** a 10ª senha errada seguida trava a conta por 5 minutos (e ainda devolve 401); enquanto ela estiver travada, o login devolve **429** com o cabeçalho `Retry-After` (segundos até liberar), mesmo com a senha certa. Login certo zera o contador; trava vencida libera a conta com 10 tentativas novas.
-- **Sem cache:** a resposta do login sai com `Cache-Control: no-store` e `Pragma: no-cache`, para nenhum navegador ou proxy guardar o token.
+- **Sair:** o logout invalida **todas** as sessões da conta (incrementa a versão de token dela): o token usado, e qualquer outro emitido antes, passam a receber 401.
+- **Trocar a senha:** a senha atual errada devolve **409** "A senha atual não confere." — e não 401, que o frontend entenderia como sessão vencida e deslogaria o usuário. Esse erro conta no mesmo bloqueio de tentativas do login, para uma sessão roubada não conseguir adivinhar a senha atual. A nova senha precisa ter de 8 caracteres a 72 bytes (senão, **422**). Trocada a senha, a resposta traz um **token novo** — quem trocou continua logado — e todas as outras sessões da conta caem.
+- **Sem cache e sem eco:** as respostas com token (login e troca de senha) saem com `Cache-Control: no-store` e `Pragma: no-cache`, para nenhum navegador ou proxy guardar o token. E nenhum erro 422 da API devolve o valor enviado: a lista de erros traz o campo, o tipo e a mensagem, nunca a senha digitada.
 - **No Swagger (`/docs`):** o botão **Authorize** pede e-mail e senha, chama o `POST /auth/login` e passa a enviar o token em todas as rotas protegidas.
 
 ## Passo 1 — Cadastrar / selecionar o paciente

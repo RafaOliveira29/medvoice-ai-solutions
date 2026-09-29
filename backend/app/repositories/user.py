@@ -43,6 +43,33 @@ class UserRepository:
         )
         self._commit()
 
+    def incrementar_token_version(self, user_id: int) -> None:
+        self.db.execute(
+            update(User)
+            .where(User.id == user_id)
+            .values(token_version=User.token_version + 1)
+            .execution_options(synchronize_session=False)
+        )
+        self._commit()
+
+    def definir_senha(self, user_id: int, password_hash: str, momento: datetime) -> int:
+        # devolve a versão que o próprio UPDATE gravou: um logout simultâneo deixaria a da memória para trás
+        token_version = self.db.execute(
+            update(User)
+            .where(User.id == user_id)
+            .values(
+                password_hash=password_hash,
+                password_changed_at=momento,
+                token_version=User.token_version + 1,
+                failed_attempts=0,
+                locked_until=None,
+            )
+            .returning(User.token_version)
+            .execution_options(synchronize_session=False)
+        ).scalar_one()
+        self._commit()
+        return token_version
+
     def _commit(self) -> None:
         try:
             self.db.commit()

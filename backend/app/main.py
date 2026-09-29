@@ -2,6 +2,8 @@ import os
 import shutil
 from typing import Callable, Optional
 from fastapi import FastAPI, Request, status
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -35,6 +37,11 @@ def _responder_conta_bloqueada(request: Request, exc: AccountLockedError) -> JSO
         headers={"Retry-After": str(exc.retry_after)},
     )
 
+def _responder_validacao(request: Request, exc: RequestValidationError) -> JSONResponse:
+    # o 422 padrão ecoa o valor enviado no campo "input": uma senha fora da política voltaria no corpo do erro
+    erros = [{chave: valor for chave, valor in erro.items() if chave != "input"} for erro in exc.errors()]
+    return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, content={"detail": jsonable_encoder(erros)})
+
 def registrar_handlers_de_dominio(aplicacao: FastAPI) -> None:
     aplicacao.add_exception_handler(NotFoundError, _responder(status.HTTP_404_NOT_FOUND))
     aplicacao.add_exception_handler(ForbiddenError, _responder(status.HTTP_403_FORBIDDEN))
@@ -51,6 +58,7 @@ app = FastAPI(
 )
 
 registrar_handlers_de_dominio(app)
+app.add_exception_handler(RequestValidationError, _responder_validacao)
 
 app.add_middleware(
     CORSMiddleware,

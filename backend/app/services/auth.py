@@ -3,7 +3,7 @@ from datetime import timedelta
 from typing import Optional
 import jwt
 from sqlalchemy.orm import Session
-from app.exceptions import AccountLockedError, AuthenticationError
+from app.exceptions import AccountLockedError, AuthenticationError, BusinessRuleError
 from app.models.user import User
 from app.repositories.user import UserRepository
 from app.schemas.auth import CurrentUser, TokenResponse
@@ -13,6 +13,7 @@ from app.utils.security import criar_access_token, decodificar_token, gerar_toke
 LIMITE_TENTATIVAS = 10
 DURACAO_BLOQUEIO = timedelta(minutes=5)
 MENSAGEM_LOGIN_INVALIDO = "E-mail ou senha inválidos."
+MENSAGEM_SENHA_ATUAL_INVALIDA = "A senha atual não confere."
 
 # conta inexistente, sem senha ou inativa também paga um bcrypt: a resposta instantânea revelaria quais e-mails existem
 HASH_FICTICIO = hash_senha(gerar_token())
@@ -47,6 +48,21 @@ class AuthService:
         if user.failed_attempts:
             self.repository.zerar_falhas(user.id)
         return self._emitir_sessao(user, user.token_version)
+
+    def logout(self, user_id: int) -> None:
+        self.repository.incrementar_token_version(user_id)
+
+    def trocar_senha(self, user_id: int, senha_atual: str, nova_senha: str) -> TokenResponse:
+        user = self.repository.get_by_id(user_id)
+        if user is None:
+            raise AuthenticationError()
+        self._barrar_conta_travada(user)
+        # 409, e não 401: o front trata 401 como sessão vencida; a falha conta no mesmo bloqueio do login
+        if user.password_hash is None or not verificar_senha(senha_atual, user.password_hash):
+            self.repository.registrar_falha(user.id, LIMITE_TENTATIVAS, agora() + DURACAO_BLOQUEIO)
+            raise BusinessRuleError(MENSAGEM_SENHA_ATUAL_INVALIDA)
+        token_version = self.repository.definir_senha(user.id, hash_senha(nova_senha), agora())
+        return self._emitir_sessao(user, token_version)
 
     def _barrar_conta_travada(self, user: User) -> None:
         if user.locked_until is None:

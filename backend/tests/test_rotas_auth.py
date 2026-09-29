@@ -193,6 +193,113 @@ def test_falhas_simultaneas_nao_se_perdem() -> None:
 
     assert estado_da_conta(conta.id).failed_attempts == 8
 
+def token_de(client: TestClient, email: str, senha: str) -> str:
+    return entrar(client, email, senha).json()["access_token"]
+
+def trocar_senha(client: TestClient, token: str, senha_atual: str, nova_senha: str) -> httpx.Response:
+    return client.post(
+        "/auth/senha", json={"senha_atual": senha_atual, "nova_senha": nova_senha}, headers=bearer(token)
+    )
+
+def test_logout_derruba_o_token_da_sessao(client: TestClient) -> None:
+    senha = nova_senha()
+    conta = criar_conta("medica@teste.com", senha)
+    token = token_de(client, "medica@teste.com", senha)
+    antes = client.get("/auth/me", headers=bearer(token))
+
+    logout = client.post("/auth/logout", headers=bearer(token))
+    depois = client.get("/auth/me", headers=bearer(token))
+
+    assert antes.status_code == 200
+    assert logout.status_code == 204
+    assert logout.content == b""
+    assert depois.status_code == 401
+    assert estado_da_conta(conta.id).token_version == 2
+
+def test_logout_sem_sessao_devolve_401(client: TestClient) -> None:
+    assert client.post("/auth/logout").status_code == 401
+
+def test_troca_de_senha_emite_token_novo_derruba_o_antigo_e_nao_usa_cache(client: TestClient) -> None:
+    senha, senha_nova = nova_senha(), nova_senha()
+    conta = criar_conta("medica@teste.com", senha)
+    token_antigo = token_de(client, "medica@teste.com", senha)
+
+    resposta = trocar_senha(client, token_antigo, senha, senha_nova)
+
+    token_novo = resposta.json()["access_token"]
+    assert resposta.status_code == 200
+    assert set(resposta.json()) == {"access_token", "token_type", "usuario"}
+    assert not any(campo in resposta.text for campo in CAMPOS_INTERNOS)
+    assert resposta.headers["Cache-Control"] == "no-store"
+    assert resposta.headers["Pragma"] == "no-cache"
+    assert decodificar_token(token_novo)["ver"] == estado_da_conta(conta.id).token_version
+    assert client.get("/auth/me", headers=bearer(token_novo)).status_code == 200
+    assert client.get("/auth/me", headers=bearer(token_antigo)).status_code == 401
+    assert entrar(client, "medica@teste.com", senha_nova).status_code == 200
+    assert entrar(client, "medica@teste.com", senha).status_code == 401
+    with engine.connect() as connection:
+        assert connection.execute(
+            text("SELECT password_changed_at IS NOT NULL FROM users WHERE id = :id"), {"id": conta.id}
+        ).scalar_one()
+
+def test_senha_atual_errada_devolve_409_conta_no_bloqueio_e_mantem_a_sessao(client: TestClient) -> None:
+    senha = nova_senha()
+    conta = criar_conta("medica@teste.com", senha)
+    token = token_de(client, "medica@teste.com", senha)
+
+    resposta = trocar_senha(client, token, nova_senha(), nova_senha())
+
+    assert resposta.status_code == 409
+    assert resposta.json() == {"detail": "A senha atual não confere."}
+    assert "WWW-Authenticate" not in resposta.headers
+    assert estado_da_conta(conta.id).failed_attempts == 1
+    assert client.get("/auth/me", headers=bearer(token)).status_code == 200
+
+def test_troca_de_senha_respeita_o_bloqueio_do_login(client: TestClient) -> None:
+    senha = nova_senha()
+    conta = criar_conta("medica@teste.com", senha)
+    token = token_de(client, "medica@teste.com", senha)
+    executar("UPDATE users SET failed_attempts = 9 WHERE id = :id", conta.id)
+
+    decima = trocar_senha(client, token, nova_senha(), nova_senha())
+    com_a_senha_certa = trocar_senha(client, token, senha, nova_senha())
+
+    assert decima.status_code == 409
+    assert estado_da_conta(conta.id).locked_until is not None
+    assert com_a_senha_certa.status_code == 429
+    assert 1 <= int(com_a_senha_certa.headers["Retry-After"]) <= 300
+    assert entrar(client, "medica@teste.com", senha).status_code == 429
+
+@pytest.mark.parametrize(
+    ("senha_fora_da_politica", "erro"),
+    [(secrets.token_urlsafe(16)[:7], "string_too_short"), ("ç" * 40, "value_error")],
+    ids=["7-caracteres", "40-acentuados-80-bytes"],
+)
+def test_nova_senha_fora_da_politica_devolve_422_sem_ecoar_a_senha(
+    client: TestClient, senha_fora_da_politica: str, erro: str
+) -> None:
+    senha = nova_senha()
+    conta = criar_conta("medica@teste.com", senha)
+    token = token_de(client, "medica@teste.com", senha)
+
+    resposta = trocar_senha(client, token, senha, senha_fora_da_politica)
+
+    assert resposta.status_code == 422
+    assert resposta.json()["detail"][0]["type"] == erro
+    assert "input" not in resposta.json()["detail"][0]
+    assert senha_fora_da_politica not in resposta.text
+    assert senha not in resposta.text
+    assert estado_da_conta(conta.id).token_version == 1
+
+def test_nenhum_422_da_api_ecoa_o_valor_enviado(client: TestClient) -> None:
+    valor = secrets.token_urlsafe(12)
+
+    resposta = client.post("/patients/", json={"name": "Paciente", "email": valor})
+
+    assert resposta.status_code == 422
+    assert "input" not in resposta.json()["detail"][0]
+    assert valor not in resposta.text
+
 def test_openapi_liga_o_botao_authorize_ao_login(client: TestClient) -> None:
     openapi = client.get("/openapi.json").json()
 
