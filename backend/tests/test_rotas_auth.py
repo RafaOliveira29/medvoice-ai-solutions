@@ -291,10 +291,10 @@ def test_nova_senha_fora_da_politica_devolve_422_sem_ecoar_a_senha(
     assert senha not in resposta.text
     assert estado_da_conta(conta.id).token_version == 1
 
-def test_nenhum_422_da_api_ecoa_o_valor_enviado(client: TestClient) -> None:
+def test_nenhum_422_da_api_ecoa_o_valor_enviado(cliente_medico: TestClient) -> None:
     valor = secrets.token_urlsafe(12)
 
-    resposta = client.post("/patients/", json={"name": "Paciente", "email": valor})
+    resposta = cliente_medico.post("/patients/", json={"name": "Paciente", "email": valor})
 
     assert resposta.status_code == 422
     assert "input" not in resposta.json()["detail"][0]

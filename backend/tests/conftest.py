@@ -38,8 +38,12 @@ os.environ["GEMINI_API_KEY"] = "chave-invalida-da-suite-de-testes"
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from app.database import engine
+from app.database import SessionLocal, engine
 from app.main import app
+from app.models.enums import Especialidade, Papel
+from app.models.user import User
+from app.repositories.user import UserRepository
+from app.utils.security import hash_senha
 
 def recreate_test_database() -> None:
     ensure_test_database(TEST_DATABASE_URL)
@@ -78,4 +82,23 @@ def clean_tables(test_database: None) -> None:
 @pytest.fixture
 def client() -> Iterator[TestClient]:
     with TestClient(app) as test_client:
+        yield test_client
+
+# token de um login de verdade, sem dependency_overrides: sobrescrever get_current_user esconderia a regressão
+@pytest.fixture
+def cliente_medico(client: TestClient) -> Iterator[TestClient]:
+    email, senha = "medico.da.suite@teste.com", secrets.token_urlsafe(16)
+    with SessionLocal() as db:
+        UserRepository(db).create(
+            User(
+                name="Médico da Suíte",
+                email=email,
+                role=Papel.MEDICO,
+                specialty=Especialidade.CLINICA_GERAL,
+                crm="000001-SP",
+                password_hash=hash_senha(senha),
+            )
+        )
+    token = client.post("/auth/login", data={"username": email, "password": senha}).json()["access_token"]
+    with TestClient(app, headers={"Authorization": f"Bearer {token}"}) as test_client:
         yield test_client

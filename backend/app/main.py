@@ -1,13 +1,14 @@
 import os
 import shutil
 from typing import Callable, Optional
-from fastapi import FastAPI, Request, status
+from fastapi import Depends, FastAPI, Request, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from app.config import settings
+from app.dependencies.auth import get_current_user
 from app.exceptions import (
     AccountLockedError,
     AuthenticationError,
@@ -70,10 +71,13 @@ app.add_middleware(
 os.makedirs("uploads/audios", exist_ok=True)
 app.mount("/audios", StaticFiles(directory="uploads/audios"), name="audios")
 
+# fail-closed: router de domínio nasce exigindo sessão; rota pública é ato explícito (tests/test_rotas_protegidas.py)
+SESSAO_OBRIGATORIA = [Depends(get_current_user)]
+
 app.include_router(auth.router)
-app.include_router(patient.router)
-app.include_router(consultation.router)
-app.include_router(prescription.router)
+app.include_router(patient.router, dependencies=SESSAO_OBRIGATORIA)
+app.include_router(consultation.router, dependencies=SESSAO_OBRIGATORIA)
+app.include_router(prescription.router, dependencies=SESSAO_OBRIGATORIA)
 
 @app.get("/")
 def root():
