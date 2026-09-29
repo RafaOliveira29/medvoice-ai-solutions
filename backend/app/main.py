@@ -1,9 +1,12 @@
 import os
 import shutil
-from fastapi import FastAPI
+from typing import Callable, Optional
+from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from app.config import settings
+from app.exceptions import AuthenticationError, BusinessRuleError, ForbiddenError, NotFoundError
 from app.routers import patient, consultation, prescription
 
 if shutil.which("ffmpeg") is None:
@@ -12,11 +15,28 @@ if shutil.which("ffmpeg") is None:
         "até que o ffmpeg seja instalado. Veja as instruções em backend/README.md."
     )
 
+def _responder(
+    status_code: int, headers: Optional[dict[str, str]] = None
+) -> Callable[[Request, Exception], JSONResponse]:
+    def handler(request: Request, exc: Exception) -> JSONResponse:
+        return JSONResponse(status_code=status_code, content={"detail": str(exc)}, headers=headers)
+    return handler
+
+def registrar_handlers_de_dominio(aplicacao: FastAPI) -> None:
+    aplicacao.add_exception_handler(NotFoundError, _responder(status.HTTP_404_NOT_FOUND))
+    aplicacao.add_exception_handler(ForbiddenError, _responder(status.HTTP_403_FORBIDDEN))
+    aplicacao.add_exception_handler(BusinessRuleError, _responder(status.HTTP_409_CONFLICT))
+    aplicacao.add_exception_handler(
+        AuthenticationError, _responder(status.HTTP_401_UNAUTHORIZED, {"WWW-Authenticate": "Bearer"})
+    )
+
 app = FastAPI(
     title="MedVoice AI Solutions",
     description="API para gerenciamento de pacientes com consultas por áudio e IA",
     version="1.0.0"
 )
+
+registrar_handlers_de_dominio(app)
 
 app.add_middleware(
     CORSMiddleware,
