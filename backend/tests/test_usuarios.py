@@ -1,3 +1,4 @@
+import secrets
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
@@ -8,6 +9,8 @@ from app.models.patient import Patient
 from app.models.user import User
 from app.repositories.user import UserRepository
 from app.schemas.auth import CurrentUser
+from app.utils.security import verificar_senha
+from scripts import criar_usuario
 
 def inserir_usuario(**colunas: object) -> int:
     nomes = ", ".join(colunas)
@@ -135,3 +138,48 @@ def test_current_user_do_medico_traz_a_especialidade_e_nenhum_prontuario() -> No
 
         assert sessao.specialty is Especialidade.CARDIOLOGIA
         assert sessao.patient_id is None
+
+def test_script_cria_a_medica_e_a_recepcionista_e_rodado_de_novo_nao_duplica(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    senha = secrets.token_urlsafe(16)
+    pedidos: list[str] = []
+
+    def getpass_simulado(prompt: str) -> str:
+        pedidos.append(prompt)
+        return senha
+
+    monkeypatch.setattr(criar_usuario, "getpass", getpass_simulado)
+
+    criar_usuario.criar_usuarios_da_demo()
+    criar_usuario.criar_usuarios_da_demo()
+
+    with SessionLocal() as db:
+        usuarios = db.query(User).order_by(User.id).all()
+        assert [(u.email, u.role, u.specialty, u.crm) for u in usuarios] == [
+            (u.email, u.role, u.specialty, u.crm) for u in criar_usuario.USUARIOS_DA_DEMO
+        ]
+        assert [u.role for u in usuarios] == [Papel.MEDICO, Papel.RECEPCIONISTA]
+        assert all(verificar_senha(senha, u.password_hash) for u in usuarios)
+        assert all(u.password_changed_at is not None for u in usuarios)
+        hashes = [u.password_hash for u in usuarios]
+    assert len(pedidos) == 4
+    saida = capsys.readouterr().out
+    assert saida.count("já existe: nada alterado") == 2
+    assert senha not in saida
+    assert all(senha_hash not in saida for senha_hash in hashes)
+
+def test_script_pede_de_novo_a_senha_curta_longa_ou_sem_confirmacao(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    senha = secrets.token_urlsafe(16)
+    respostas = iter(["curta", "ç" * 72, senha, senha + "x", senha, senha])
+    monkeypatch.setattr(criar_usuario, "getpass", lambda prompt: next(respostas))
+
+    assert criar_usuario.ler_senha("alguem@x.com") == senha
+
+    saida = capsys.readouterr().out
+    assert "pelo menos 8 caracteres" in saida
+    assert "passa de 72 bytes" in saida
+    assert "não conferem" in saida
+    assert senha not in saida
