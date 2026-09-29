@@ -13,3 +13,10 @@ class BusinessRuleError(Exception):
 class AuthenticationError(Exception):
     def __init__(self, mensagem: str = "Sessão inválida ou expirada. Entre novamente.") -> None:
         super().__init__(mensagem)
+
+class AccountLockedError(Exception):
+    def __init__(
+        self, retry_after: int, mensagem: str = "Muitas tentativas. Tente novamente em alguns minutos."
+    ) -> None:
+        super().__init__(mensagem)
+        self.retry_after = retry_after
