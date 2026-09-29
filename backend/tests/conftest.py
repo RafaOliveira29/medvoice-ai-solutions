@@ -61,7 +61,10 @@ def test_database() -> Iterator[None]:
 def clean_tables(test_database: None) -> None:
     with engine.begin() as connection:
         connection.execute(
-            text("TRUNCATE consultation_prescriptions, consultations, prescriptions, patients RESTART IDENTITY CASCADE")
+            text(
+                "TRUNCATE consultation_prescriptions, consultations, prescriptions, patients, users "
+                "RESTART IDENTITY CASCADE"
+            )
         )
 
 @pytest.fixture

@@ -27,8 +27,8 @@ Analogia: uma **fábrica com setores especializados**. Cada pasta tem uma única
 | `database.py` | Infraestrutura | A "tubulação" até o banco: cria engine, sessão e a `Base` do ORM |
 | `routers/` | Apresentação (API) | A "recepção": recebe os pedidos HTTP e os encaminha |
 | `services/` | Regras de Negócio | O "gerente": decide o que fazer, valida, orquestra |
-| `repositories/` | Acesso a Dados | O "almoxarife": só busca e guarda coisas no banco |
-| `models/` | Domínio / ORM | A "planta da tabela": define Paciente, Consulta e Receita no banco (SQLAlchemy), incluindo a tabela de junção `consultation_prescriptions` (N:N laudo↔receita). O `enums.py` é o "cardápio" de valores permitidos (papel, status, origem, tipo de token) |
+| `repositories/` | Acesso a Dados | O "almoxarife": só busca e guarda coisas no banco (o `user.py` acha a conta pelo e-mail sem diferenciar maiúsculas) |
+| `models/` | Domínio / ORM | A "planta da tabela": define Usuário (a conta de acesso dos três perfis), Paciente, Consulta e Receita no banco (SQLAlchemy), incluindo a tabela de junção `consultation_prescriptions` (N:N laudo↔receita). O `enums.py` é o "cardápio" de valores permitidos (papel, especialidade, status, origem, tipo e escopo de token) |
 | `schemas/` | DTO / Validação | O "formulário padrão": define o que entra e sai da API (Pydantic). O `auth.py` traz o `CurrentUser` (o usuário da sessão, sem o hash da senha) e o tipo `Senha` (no máximo 72 bytes) |
 | `services/transcription/` | Serviço de IA | Converte áudio em texto (Whisper) |
 | `services/report/` | Serviço de IA | Converte texto em laudo (Google Gemini) |

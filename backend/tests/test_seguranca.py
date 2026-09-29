@@ -1,4 +1,5 @@
 import hashlib
+import secrets
 from datetime import timedelta
 from types import SimpleNamespace
 import jwt
@@ -7,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 from app.config import settings
-from app.models.enums import EscopoJwt, Papel
+from app.models.enums import EscopoJwt, Especialidade, Papel
 from app.schemas.auth import CurrentUser, Senha
 from app.utils.datetime import agora
 from app.utils.security import (
@@ -30,7 +31,7 @@ def usuario_do_banco() -> SimpleNamespace:
         name="Dra. Ana Souza",
         email="ana@clinica.com",
         role="medico",
-        specialty="Cardiologia",
+        specialty="cardiologia",
         crm="123456-SP",
         patient_id=None,
         password_hash=HASH_FICTICIO,
@@ -59,13 +60,16 @@ def claims_validos() -> dict[str, object]:
     }
 
 def test_hash_da_senha_muda_a_cada_chamada_pelo_salt() -> None:
-    assert hash_senha("mesma-senha") != hash_senha("mesma-senha")
+    senha = secrets.token_urlsafe(16)
+
+    assert hash_senha(senha) != hash_senha(senha)
 
 def test_verificar_senha_confere_a_certa_e_recusa_a_errada() -> None:
-    senha_hash = hash_senha("senha-certa")
+    senha = secrets.token_urlsafe(16)
+    senha_hash = hash_senha(senha)
 
-    assert verificar_senha("senha-certa", senha_hash) is True
-    assert verificar_senha("senha-errada", senha_hash) is False
+    assert verificar_senha(senha, senha_hash) is True
+    assert verificar_senha(senha + "x", senha_hash) is False
 
 def test_hash_recusa_senha_acima_de_72_bytes_em_vez_de_truncar() -> None:
     senha = "ç" * 72
@@ -102,7 +106,7 @@ def test_token_de_onboarding_nao_vale_como_sessao() -> None:
     assert decodificar_token(token, EscopoJwt.ONBOARDING)["scope"] == EscopoJwt.ONBOARDING.value
 
 def test_token_assinado_com_outro_segredo_e_recusado() -> None:
-    token = jwt.encode(claims_validos(), "outro-segredo-com-mais-de-32-caracteres", algorithm="HS256")
+    token = jwt.encode(claims_validos(), secrets.token_urlsafe(48), algorithm="HS256")
 
     with pytest.raises(jwt.InvalidSignatureError):
         decodificar_token(token)
@@ -171,7 +175,7 @@ def test_resposta_da_api_com_current_user_nao_expoe_o_hash() -> None:
         "name": "Dra. Ana Souza",
         "email": "ana@clinica.com",
         "role": Papel.MEDICO.value,
-        "specialty": "Cardiologia",
+        "specialty": Especialidade.CARDIOLOGIA.value,
         "patient_id": None,
     }
     assert HASH_FICTICIO not in response.text
