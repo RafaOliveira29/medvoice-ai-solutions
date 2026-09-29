@@ -1,9 +1,14 @@
 import hashlib
 from datetime import timedelta
+from types import SimpleNamespace
 import jwt
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from pydantic import BaseModel
 from app.config import settings
-from app.models.enums import EscopoJwt
+from app.models.enums import EscopoJwt, Papel
+from app.schemas.auth import CurrentUser, Senha
 from app.utils.datetime import agora
 from app.utils.security import (
     criar_access_token,
@@ -13,6 +18,35 @@ from app.utils.security import (
     hash_token,
     verificar_senha,
 )
+
+HASH_FICTICIO = "$2b$12$" + "x" * 53
+
+class CorpoComSenha(BaseModel):
+    senha: Senha
+
+def usuario_do_banco() -> SimpleNamespace:
+    return SimpleNamespace(
+        id=1,
+        name="Dra. Ana Souza",
+        email="ana@clinica.com",
+        role="medico",
+        specialty="Cardiologia",
+        crm="123456-SP",
+        patient_id=None,
+        password_hash=HASH_FICTICIO,
+        is_active=True,
+        token_version=1,
+    )
+
+app_de_teste = FastAPI()
+
+@app_de_teste.post("/senha", status_code=204)
+def receber_senha(corpo: CorpoComSenha) -> None:
+    return None
+
+@app_de_teste.get("/me", response_model=CurrentUser)
+def ler_usuario() -> SimpleNamespace:
+    return usuario_do_banco()
 
 def claims_validos() -> dict[str, object]:
     instante = agora()
@@ -99,3 +133,45 @@ def test_hash_do_token_e_sha256_hex_deterministico() -> None:
     assert hash_token(token) == hash_token(token)
     assert hash_token(token) == hashlib.sha256(token.encode("utf-8")).hexdigest()
     assert len(hash_token(token)) == 64
+
+@pytest.mark.parametrize(
+    ("senha", "erro"),
+    [("a" * 80, "string_too_long"), ("ç" * 72, "value_error")],
+    ids=["80-caracteres", "72-acentuados-144-bytes"],
+)
+def test_senha_acima_do_limite_e_rejeitada_com_422(senha: str, erro: str) -> None:
+    response = TestClient(app_de_teste).post("/senha", json={"senha": senha})
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["type"] == erro
+
+@pytest.mark.parametrize("senha", ["a" * 72, "ç" * 36], ids=["72-ascii", "36-acentuados-72-bytes"])
+def test_senha_no_limite_de_72_bytes_e_aceita(senha: str) -> None:
+    response = TestClient(app_de_teste).post("/senha", json={"senha": senha})
+
+    assert response.status_code == 204
+
+def test_current_user_nao_serializa_o_hash_da_senha() -> None:
+    usuario_do_orm = CurrentUser.model_validate(usuario_do_banco())
+    usuario_do_dict = CurrentUser(**vars(usuario_do_banco()))
+
+    for usuario in (usuario_do_orm, usuario_do_dict):
+        assert not hasattr(usuario, "password_hash")
+        for saida in (str(usuario.model_dump()), usuario.model_dump_json(), repr(usuario)):
+            assert "password_hash" not in saida
+            assert HASH_FICTICIO not in saida
+    assert "password_hash" not in CurrentUser.model_json_schema()["properties"]
+
+def test_resposta_da_api_com_current_user_nao_expoe_o_hash() -> None:
+    response = TestClient(app_de_teste).get("/me")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "id": 1,
+        "name": "Dra. Ana Souza",
+        "email": "ana@clinica.com",
+        "role": Papel.MEDICO.value,
+        "specialty": "Cardiologia",
+        "patient_id": None,
+    }
+    assert HASH_FICTICIO not in response.text

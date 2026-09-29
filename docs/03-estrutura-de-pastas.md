@@ -29,7 +29,7 @@ Analogia: uma **fábrica com setores especializados**. Cada pasta tem uma única
 | `services/` | Regras de Negócio | O "gerente": decide o que fazer, valida, orquestra |
 | `repositories/` | Acesso a Dados | O "almoxarife": só busca e guarda coisas no banco |
 | `models/` | Domínio / ORM | A "planta da tabela": define Paciente, Consulta e Receita no banco (SQLAlchemy), incluindo a tabela de junção `consultation_prescriptions` (N:N laudo↔receita). O `enums.py` é o "cardápio" de valores permitidos (papel, status, origem, tipo de token) |
-| `schemas/` | DTO / Validação | O "formulário padrão": define o que entra e sai da API (Pydantic) |
+| `schemas/` | DTO / Validação | O "formulário padrão": define o que entra e sai da API (Pydantic). O `auth.py` traz o `CurrentUser` (o usuário da sessão, sem o hash da senha) e o tipo `Senha` (no máximo 72 bytes) |
 | `services/transcription/` | Serviço de IA | Converte áudio em texto (Whisper) |
 | `services/report/` | Serviço de IA | Converte texto em laudo (Google Gemini) |
 | `utils/` | Utilitários | Ferramentas transversais: salvar arquivo de upload (`file_handler.py`), o "relógio" único do sistema (`datetime.py`: `agora()` em UTC com fuso e `combinar()` de data + hora no fuso local) e a base criptográfica (`security.py`: hash e verificação de senha com bcrypt, criação e leitura do token de sessão JWT, token descartável e seu hash sha256) |

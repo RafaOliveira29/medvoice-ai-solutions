@@ -26,6 +26,8 @@ Concentrar as regras de negócio entre o router e o repositório.
 Separar o "objeto que vive no banco" (Model) do "objeto que trafega na API" (Schema/DTO).
 - **Analogia:** o Model é o funcionário **à vontade em casa**; o DTO é o mesmo funcionário **de uniforme, pronto para atender o público**.
 - **No código:** `schemas/patient.py` define `PatientCreate` (entrada), `PatientUpdate` (parcial), `PatientResponse` (saída). Validações ficam aqui (ex.: idade `ge=0, le=150`). Há um DTO composto, `PatientProfileResponse` (paciente + suas consultas num pacote só).
+- **DTO de sessão:** `schemas/auth.py` define o `CurrentUser` (`id`, `name`, `email`, `role`, `specialty`, `patient_id`). O usuário logado circula pelo sistema como esse DTO imutável (`frozen`), montado a partir do registro do banco (`from_attributes`), em vez de atributos pendurados no objeto do ORM. O hash da senha **não é campo** do DTO: não aparece em `model_dump`, no JSON, no JSON Schema nem na resposta de uma rota — mesmo que o objeto de origem o carregue.
+- **Tipo `Senha`:** toda senha que entra pela API usa `Senha`, que limita a 72 caracteres (`max_length`) **e** a 72 bytes em UTF-8 (validador próprio); as duas violações viram 422, e nada é cortado — ver "Segurança" abaixo.
 
 ### Strategy + Factory + ABC — o coração da flexibilidade da IA
 - **ABC (interface/contrato):** `BaseTranscriptionService` diz "*todo serviço de transcrição DEVE ter `transcribe(audio_path) → str`*". Só diz **o quê**, não **como**.

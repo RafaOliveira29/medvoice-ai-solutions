@@ -35,7 +35,7 @@ Os testes rodam contra um **PostgreSQL de verdade** — um banco `medvoice_test`
 - A cada execução o `tests/conftest.py` **apaga e recria** o `medvoice_test` e aplica as migrações (`alembic upgrade head`) — o banco de teste nasce pelo mesmo caminho do banco real. Entre um teste e outro, as tabelas são esvaziadas.
 - **Trava de segurança:** a URL vem de `TEST_DATABASE_URL` (padrão `localhost:5440/medvoice_test`), e o conftest **recusa qualquer banco cujo nome não termine em `_test`** antes mesmo de carregar o app — a suíte nunca consegue apagar o banco `medvoice`.
 - O ambiente de teste tem as suas próprias `JWT_SECRET` e `CORS_ORIGINS` e uma `GEMINI_API_KEY` inválida de propósito: nenhum teste chama o Gemini, e nenhum usa a chave real.
-- A suíte cobre as garantias que a demonstração mostra: cadastro mínimo de paciente, e-mail duplicado (409), status inválido (422), a CHECK do status recusando `concluída` no banco e a exclusão de paciente em cascata. Cobre também os utilitários de segurança: salt da senha, senha acima de 72 bytes recusada, e token expirado, de outro escopo, de outro segredo ou sem assinatura recusado.
+- A suíte cobre as garantias que a demonstração mostra: cadastro mínimo de paciente, e-mail duplicado (409), status inválido (422), a CHECK do status recusando `concluída` no banco e a exclusão de paciente em cascata. Cobre também a base de segurança: salt da senha, senha acima de 72 bytes recusada (422 na API), token expirado, de outro escopo, de outro segredo ou sem assinatura recusado, e o `CurrentUser` sem o hash da senha em nenhuma serialização.
 
 ### Configuração (`backend/.env`)
 
