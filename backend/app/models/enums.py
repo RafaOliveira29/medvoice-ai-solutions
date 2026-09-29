@@ -1,0 +1,27 @@
+from enum import Enum
+
+class Papel(str, Enum):
+    MEDICO = "medico"
+    RECEPCIONISTA = "recepcionista"
+    PACIENTE = "paciente"
+
+class TipoToken(str, Enum):
+    PRIMEIRO_ACESSO = "primeiro_acesso"
+    RESET_SENHA = "reset_senha"
+
+class StatusConsulta(str, Enum):
+    PENDENTE = "pendente"
+    PROCESSANDO = "processando"
+    FINALIZADA = "finalizada"
+    ERRO_PROCESSAMENTO = "erro_processamento"
+
+class OrigemConsulta(str, Enum):
+    IA_LOCAL = "ia_local"
+    IMPORTADO = "importado"
+
+class StatusAgendamento(str, Enum):
+    AGENDADO = "agendado"
+    CONFIRMADO = "confirmado"
+    REALIZADO = "realizado"
+    CANCELADO = "cancelado"
+    FALTOU = "faltou"

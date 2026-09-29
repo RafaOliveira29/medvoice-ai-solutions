@@ -1,7 +1,8 @@
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Text, func
+from sqlalchemy import Column, Integer, String, DateTime, Enum, ForeignKey, Text, func
 from sqlalchemy.orm import relationship
 from datetime import datetime
 from app.database import Base
+from app.models.enums import StatusConsulta
 from app.models.prescription import consultation_prescriptions
 
 class Consultation(Base):
@@ -13,7 +14,17 @@ class Consultation(Base):
     audio_path = Column(String, nullable=True)
     transcricao = Column(Text, nullable=True)
     laudo = Column(Text, nullable=True)
-    status = Column(String, default="pendente")
+    status = Column(
+        Enum(
+            StatusConsulta,
+            native_enum=False,
+            length=20,
+            create_constraint=True,
+            name="ck_consultations_status",
+            values_callable=lambda enum: [member.value for member in enum],
+        ),
+        default=StatusConsulta.PENDENTE,
+    )
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
 
     paciente = relationship("Patient", back_populates="consultas")
