@@ -1,6 +1,6 @@
 # 07 — Pontos de Atenção (Backlog Técnico)
 
-**Última atualização:** 2026-09-25
+**Última atualização:** 2026-09-29
 
 Itens identificados na análise do código. Marque como ✅ conforme forem resolvidos.
 
@@ -21,7 +21,7 @@ Itens identificados na análise do código. Marque como ✅ conforme forem resol
 
 ## 🟡 Prioridade média — Consistência
 
-- [ ] **Vocabulário de status fragmentado.** O comentário no model diz `"concluido"`, o backend grava `"finalizada"`, o frontend testa `"concluída"` (com acento). Só funciona porque `"finalizada"` casa em todas as pontas. Criar um **Enum compartilhado**. Também: `"processando"` e `"erro_processamento"` não têm estilo no CSS do card.
+- [ ] **Vocabulário de status fragmentado** *(parcial)*. O backend grava `"finalizada"` e o frontend testa `"concluída"` (com acento). Só funciona porque `"finalizada"` casa em todas as pontas. ✅ **2026-09-29 — backend:** vocabulário único em `backend/app/models/enums.py`; o status da consulta é validado pela API (422 fora da lista) e pelo banco (CHECK `ck_consultations_status`, revisão `0004`). **Falta o frontend:** espelhar os tipos do `enums.py` e trocar o `"concluída"` por `"finalizada"`. Também: `"processando"` e `"erro_processamento"` não têm estilo no CSS do card.
 - [x] **2026-06-05 — Dados clínicos MOCK removidos do laudo.** A tela `consultation-report` agora inicia **vazia** e exibe "Laudo não disponível" quando não há laudo real (antes inicializava com texto clínico fictício, que apareceria no caminho de erro / sem laudo).
 - [ ] **Progresso "falso" na tela de processamento.** A animação avança via `Math.random()` (comentado como "mock visual"). Não reflete o estado real da IA.
 - [ ] **Polling sem timeout.** Se o status nunca sair de `"processando"`, o frontend pergunta indefinidamente. Adicionar limite de tentativas/tempo.

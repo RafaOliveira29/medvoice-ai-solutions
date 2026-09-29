@@ -1,5 +1,6 @@
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
+from app.models.enums import StatusConsulta
 from app.repositories.consultation import ConsultationRepository
 from app.schemas.consultation import ConsultationCreate, ConsultationUpdate
 from app.database import SessionLocal
@@ -90,7 +91,7 @@ class ConsultationService:
             update_data = ConsultationUpdate(
                 transcricao=texto_transcrito,
                 laudo=laudo_gerado,
-                status="finalizada"
+                status=StatusConsulta.FINALIZADA
             )
             self.update_consultation(consultation_id, update_data)
 
@@ -98,7 +99,7 @@ class ConsultationService:
             import traceback
             print(f"ERRO NO PROCESSAMENTO DA CONSULTA {consultation_id}:")
             traceback.print_exc()
-            self.update_consultation(consultation_id, ConsultationUpdate(status="erro_processamento"))
+            self.update_consultation(consultation_id, ConsultationUpdate(status=StatusConsulta.ERRO_PROCESSAMENTO))
 
 
 def process_consultation_in_background(consultation_id: int):

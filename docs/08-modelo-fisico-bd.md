@@ -3,7 +3,7 @@
 **Última atualização:** 2026-09-29
 **SGBD:** PostgreSQL 16 (container Docker `medvoice-postgres`)
 
-Modelo relacional com **3 tabelas de domínio** (+ **1 tabela de junção**) e **3 relacionamentos** (dois 1:N e um N:N). Descrito pelos `models/` (SQLAlchemy) e versionado por migrações Alembic em `backend/alembic/versions/`: `0001_baseline` (o schema da parte 1), `0002_integridade` (dono obrigatório, exclusão em cascata, datas com fuso, `created_at`/`updated_at`) e `0003_email_unico` (e-mail de paciente único, sem diferenciar maiúsculas). Além delas, o banco guarda a tabela técnica `alembic_version`, com uma linha: a revisão aplicada.
+Modelo relacional com **3 tabelas de domínio** (+ **1 tabela de junção**) e **3 relacionamentos** (dois 1:N e um N:N). Descrito pelos `models/` (SQLAlchemy) e versionado por migrações Alembic em `backend/alembic/versions/`: `0001_baseline` (o schema da parte 1), `0002_integridade` (dono obrigatório, exclusão em cascata, datas com fuso, `created_at`/`updated_at`) `0003_email_unico` (e-mail de paciente único, sem diferenciar maiúsculas) e `0004_status_consulta` (status da consulta restrito ao vocabulário do `enums.py` por CHECK). Além delas, o banco guarda a tabela técnica `alembic_version`, com uma linha: a revisão aplicada.
 
 ---
 
@@ -58,11 +58,12 @@ erDiagram
 - **Sem prontuário órfão:** `paciente_id` é `NOT NULL` em consultas e receitas — o banco recusa registro clínico sem dono.
 - **Exclusão em cascata:** apagar um paciente apaga, no próprio banco, as consultas, as receitas e os vínculos dele; apagar uma consulta ou uma receita apaga os seus vínculos. No ORM, os relacionamentos de `Patient` usam `cascade="all, delete-orphan"` + `passive_deletes=True`, delegando a exclusão ao banco.
 - **E-mail único:** o índice único parcial `uq_patients_email_lower` (sobre `lower(email)`, só onde há e-mail) impede dois pacientes com o mesmo e-mail, mesmo com maiúsculas diferentes. A API grava o e-mail já normalizado (minúsculas) e traduz a violação em 409.
+- **Status com vocabulário fechado:** a CHECK `ck_consultations_status` só aceita `pendente`, `processando`, `finalizada` e `erro_processamento` (o `StatusConsulta` de `backend/app/models/enums.py`) — um `UPDATE ... SET status='concluída'` é recusado pelo banco.
 - **Datas com fuso:** as colunas de data são `timestamp with time zone` e guardam o instante em UTC; a API as devolve com o fuso explícito (ex.: `2026-06-08T21:58:43Z`) e o frontend as exibe no fuso do navegador.
 
 ---
 
-## DDL real (extraída do PostgreSQL via `pg_dump --schema-only`, revisão `0003`)
+## DDL real (extraída do PostgreSQL via `pg_dump --schema-only`, revisão `0004`)
 
 ```sql
 CREATE TABLE public.patients (
@@ -84,8 +85,9 @@ CREATE TABLE public.consultations (
     audio_path character varying,
     transcricao text,
     laudo text,
-    status character varying,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
+    status character varying(20),
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_consultations_status CHECK (((status)::text = ANY ((ARRAY['pendente'::character varying, 'processando'::character varying, 'finalizada'::character varying, 'erro_processamento'::character varying])::text[])))
 );
 
 CREATE TABLE public.prescriptions (
@@ -149,7 +151,7 @@ ALTER TABLE ONLY public.consultation_prescriptions
 | `audio_path` | varchar | caminho do áudio gravado |
 | `transcricao` | text | texto transcrito (Whisper) |
 | `laudo` | text | laudo clínico em Markdown (Gemini) |
-| `status` | varchar | `pendente` → `processando` → `finalizada` / `erro_processamento` |
+| `status` | varchar(20) | `pendente` → `processando` → `finalizada` / `erro_processamento`; **CHECK `ck_consultations_status`** recusa qualquer outro valor |
 | `updated_at` | timestamptz | última alteração (default: agora; atualizada pelo ORM) |
 
 ### `prescriptions`

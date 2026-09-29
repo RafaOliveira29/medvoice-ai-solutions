@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from typing import List
 
 from app.database import get_db
+from app.models.enums import StatusConsulta
 from app.schemas.consultation import ConsultationResponse, ConsultationCreate, ConsultationUpdate
 from app.schemas.prescription import PrescriptionResponse
 from app.services.consultation import ConsultationService, process_consultation_in_background
@@ -55,7 +56,7 @@ def upload_audio(
 
     update_data = ConsultationUpdate(
         audio_path=file_path,
-        status="processando"
+        status=StatusConsulta.PROCESSANDO
     )
     updated_consultation = service.update_consultation(consultation_id, update_data)
 
