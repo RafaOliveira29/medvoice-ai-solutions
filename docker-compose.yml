@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: medvoice
       POSTGRES_DB: medvoice
     ports:
-      - "5432:5432"
+      - "5440:5432"
     volumes:
       - medvoice_pgdata:/var/lib/postgresql/data
     healthcheck:

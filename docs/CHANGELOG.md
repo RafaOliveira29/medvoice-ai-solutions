@@ -5,6 +5,10 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ---
 
+## 2026-09-29
+
+- 🔌 **PostgreSQL do MedVoice na porta 5440.** O `docker-compose.yml` passou a publicar o banco em `localhost:5440` (`5440:5432`), com o mesmo container `medvoice-postgres` e o mesmo volume `medvoice_pgdata` — os dados da demo ficam intactos. Antes, o banco disputava a 5432 com outro PostgreSQL da máquina e não subia quando os dois estavam de pé. `DATABASE_URL` atualizada em `backend/.env.example` e `backend/README.md`; porta registrada no [06-stack-tecnologica.md](06-stack-tecnologica.md) e no [08-modelo-fisico-bd.md](08-modelo-fisico-bd.md).
+
 ## 2026-09-25
 
 - 🛡️ **Integridade do banco (revisão `0002_integridade`).** Apagados os registros sem dono que o antigo "Excluir paciente" deixava para trás — 13 consultas, 3 receitas e 3 vínculos, com backup completo antes — e os 16 áudios que nenhuma consulta referencia (limpeza feita fora da migração, só de arquivos sem `audio_path`). `paciente_id` passou a ser `NOT NULL`; as 4 FKs foram recriadas com `ON DELETE CASCADE`, e os relacionamentos de `Patient` usam `cascade="all, delete-orphan"` + `passive_deletes=True` — excluir um paciente apaga consultas, receitas e vínculos junto, em vez de deixar prontuário órfão. As datas viraram `timestamptz` (convertidas de UTC, como sempre foram gravadas): a API passa a devolvê-las com fuso (`...Z`) e as telas exibem o horário local correto, 3h antes do que mostravam. `createdAt` virou `created_at` no banco e na API (e no model do frontend); as 3 tabelas ganharam `updated_at`; saíram os índices redundantes sobre as PKs. Revisão ensaiada num banco restaurado do backup (upgrade, `downgrade -1` voltando ao schema anterior idêntico, `DELETE /patients/16` → 204 em cascata) antes de ir para o banco da demo. DDL real no [08-modelo-fisico-bd.md](08-modelo-fisico-bd.md); item em [07-pontos-de-atencao.md](07-pontos-de-atencao.md).

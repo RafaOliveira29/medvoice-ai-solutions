@@ -1,6 +1,6 @@
 # 06 — Stack Tecnológica
 
-**Última atualização:** 2026-09-25
+**Última atualização:** 2026-09-29
 
 ---
 
@@ -13,7 +13,7 @@
 | **Uvicorn** (`>=0.23`) | Servidor ASGI que roda a aplicação |
 | **SQLAlchemy 2.0** | ORM (mapeia objetos Python ↔ tabelas) |
 | **Alembic** (`>=1.20`) | Migrações versionadas do schema (`backend/alembic/`): o banco evolui só por revisão numerada (`0001_baseline`, …), nunca por `create_all` |
-| **PostgreSQL 16** | Banco de dados relacional (roda em container Docker — ver `docker-compose.yml`) |
+| **PostgreSQL 16** | Banco de dados relacional (roda em container Docker — ver `docker-compose.yml`), publicado em `localhost:5440` para não disputar a 5432 com outro PostgreSQL da máquina |
 | **psycopg2** | Driver de conexão Python ↔ PostgreSQL |
 | **Pydantic 2** + **pydantic-settings** | Validação de dados (schemas) e configuração (`.env`) |
 | **python-multipart** | Upload de arquivos (áudio via form-data) |

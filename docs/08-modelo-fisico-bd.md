@@ -1,6 +1,6 @@
 # 08 — Modelo Físico do Banco de Dados
 
-**Última atualização:** 2026-09-25
+**Última atualização:** 2026-09-29
 **SGBD:** PostgreSQL 16 (container Docker `medvoice-postgres`)
 
 Modelo relacional com **3 tabelas de domínio** (+ **1 tabela de junção**) e **3 relacionamentos** (dois 1:N e um N:N). Descrito pelos `models/` (SQLAlchemy) e versionado por migrações Alembic em `backend/alembic/versions/`: `0001_baseline` (o schema da parte 1) e `0002_integridade` (dono obrigatório, exclusão em cascata, datas com fuso, `created_at`/`updated_at`). Além delas, o banco guarda a tabela técnica `alembic_version`, com uma linha: a revisão aplicada.
@@ -174,4 +174,4 @@ ALTER TABLE ONLY public.consultation_prescriptions
 
 - Schema vivo: `docker exec medvoice-postgres pg_dump -U medvoice -d medvoice --schema-only`
 - Revisão aplicada: `cd backend; alembic current`
-- Visualmente: conectar o **DBeaver** ou **pgAdmin** em `localhost:5432` (base `medvoice`, usuário/senha `medvoice`) e gerar o diagrama ER.
+- Visualmente: conectar o **DBeaver** ou **pgAdmin** em `localhost:5440` (base `medvoice`, usuário/senha `medvoice`) e gerar o diagrama ER.
