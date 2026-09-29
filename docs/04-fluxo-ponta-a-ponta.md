@@ -8,7 +8,7 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 
 ## Passo 0 — Entrar no sistema (sessão)
 
-> Backend pronto; as telas de login chegam na próxima entrega, e as rotas dos passos seguintes ainda respondem sem sessão até ganharem os guards de papel.
+> Backend pronto; as telas de login chegam na próxima entrega. **Todas as rotas dos passos seguintes** (`/patients`, `/consultations`, `/prescriptions`) **exigem sessão**: sem token, respondem 401. A restrição por papel em cada rota (o que a recepcionista pode e o que só o médico pode) chega na entrega seguinte; os áudios gravados, servidos em `/audios`, seguem públicos até ganharem rota própria com sessão.
 
 | Rota | Quem chama | Entrada | Resposta |
 |------|-----------|---------|----------|

@@ -19,14 +19,14 @@ def test_agora_devolve_instante_em_utc() -> None:
     assert agora().tzinfo is timezone.utc
 
 def test_nome_do_audio_usa_o_instante_utc_da_consulta(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    cliente_medico: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.setattr(file_handler, "UPLOAD_DIR", str(tmp_path))
     monkeypatch.setattr(consultation_router, "process_consultation_in_background", lambda consultation_id: None)
-    patient = client.post("/patients/", json={"name": "Paciente Audio", "email": "audio@teste.com"}).json()
-    consultation = client.post("/consultations/", json={"paciente_id": patient["id"]}).json()
+    patient = cliente_medico.post("/patients/", json={"name": "Paciente Audio", "email": "audio@teste.com"}).json()
+    consultation = cliente_medico.post("/consultations/", json={"paciente_id": patient["id"]}).json()
 
-    response = client.post(
+    response = cliente_medico.post(
         f"/consultations/{consultation['id']}/audio",
         files={"file": ("gravacao.webm", b"audio falso", "audio/webm")},
     )
