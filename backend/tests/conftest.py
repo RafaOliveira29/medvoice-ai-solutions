@@ -1,0 +1,81 @@
+import os
+import secrets
+from collections.abc import Iterator
+from pathlib import Path
+import pytest
+from dotenv import dotenv_values
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+
+def default_test_database_url() -> str:
+    # lê o .env sem importar o app: o settings já nasceria apontando para o banco da demo
+    database_url = os.environ.get("DATABASE_URL") or dotenv_values(BACKEND_DIR / ".env").get("DATABASE_URL")
+    if not database_url:
+        raise RuntimeError("Defina DATABASE_URL no backend/.env (ou TEST_DATABASE_URL) para rodar a suíte.")
+    return make_url(database_url).set(database="medvoice_test").render_as_string(hide_password=False)
+
+TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL") or default_test_database_url()
+
+def ensure_test_database(url: str) -> str:
+    name = make_url(url).database or ""
+    if not name.endswith("_test"):
+        raise RuntimeError(
+            f"Banco de teste recusado: '{name}' não termina em '_test'. "
+            "A suíte apaga e recria o banco a cada execução; aponte TEST_DATABASE_URL para um banco *_test."
+        )
+    return name
+
+# a trava roda antes de importar o app: nenhum engine do app chega a existir apontando para outro banco
+TEST_DATABASE_NAME = ensure_test_database(TEST_DATABASE_URL)
+
+os.environ["DATABASE_URL"] = TEST_DATABASE_URL
+os.environ.setdefault("JWT_SECRET", secrets.token_urlsafe(48))
+os.environ.setdefault("CORS_ORIGINS", '["http://localhost:4200"]')
+os.environ["GEMINI_API_KEY"] = "chave-invalida-da-suite-de-testes"
+
+from alembic import command
+from alembic.config import Config
+from fastapi.testclient import TestClient
+from app.database import engine
+from app.main import app
+
+def recreate_test_database() -> None:
+    ensure_test_database(TEST_DATABASE_URL)
+    admin_engine = create_engine(
+        make_url(TEST_DATABASE_URL).set(database="postgres"), isolation_level="AUTOCOMMIT"
+    )
+    try:
+        with admin_engine.connect() as connection:
+            connection.execute(text(f'DROP DATABASE IF EXISTS "{TEST_DATABASE_NAME}" WITH (FORCE)'))
+            connection.execute(text(f'CREATE DATABASE "{TEST_DATABASE_NAME}"'))
+    finally:
+        admin_engine.dispose()
+
+def upgrade_to_head() -> None:
+    config = Config()
+    config.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    command.upgrade(config, "head")
+
+@pytest.fixture(scope="session", autouse=True)
+def test_database() -> Iterator[None]:
+    recreate_test_database()
+    upgrade_to_head()
+    yield
+    engine.dispose()
+
+@pytest.fixture(autouse=True)
+def clean_tables(test_database: None) -> None:
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "TRUNCATE consultation_prescriptions, consultations, prescriptions, patients, users "
+                "RESTART IDENTITY CASCADE"
+            )
+        )
+
+@pytest.fixture
+def client() -> Iterator[TestClient]:
+    with TestClient(app) as test_client:
+        yield test_client

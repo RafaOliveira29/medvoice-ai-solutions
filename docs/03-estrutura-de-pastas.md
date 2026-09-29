@@ -1,6 +1,6 @@
 # 03 — Estrutura de Pastas
 
-**Última atualização:** 2026-09-24
+**Última atualização:** 2026-09-29
 
 ---
 
@@ -11,7 +11,8 @@
 ├── backend/                 ← API FastAPI (Python)
 ├── frontend/                ← Aplicação Angular
 ├── docs/                    ← esta documentação (viva)
-└── docker-compose.yml       ← sobe o PostgreSQL em container (banco de dados)
+├── docker-compose.yml       ← sobe o PostgreSQL em container (banco de dados), só em 127.0.0.1
+└── .env.example             ← modelo do .env da raiz (POSTGRES_PASSWORD, vazio); o .env real é ignorado pelo git
 ```
 
 ---
@@ -27,13 +28,21 @@ Analogia: uma **fábrica com setores especializados**. Cada pasta tem uma única
 | `database.py` | Infraestrutura | A "tubulação" até o banco: cria engine, sessão e a `Base` do ORM |
 | `routers/` | Apresentação (API) | A "recepção": recebe os pedidos HTTP e os encaminha |
 | `services/` | Regras de Negócio | O "gerente": decide o que fazer, valida, orquestra |
-| `repositories/` | Acesso a Dados | O "almoxarife": só busca e guarda coisas no banco |
-| `models/` | Domínio / ORM | A "planta da tabela": define Paciente, Consulta e Receita no banco (SQLAlchemy), incluindo a tabela de junção `consultation_prescriptions` (N:N laudo↔receita) |
-| `schemas/` | DTO / Validação | O "formulário padrão": define o que entra e sai da API (Pydantic) |
+| `repositories/` | Acesso a Dados | O "almoxarife": só busca e guarda coisas no banco (o `user.py` acha a conta pelo e-mail sem diferenciar maiúsculas) |
+| `models/` | Domínio / ORM | A "planta da tabela": define Usuário (a conta de acesso dos três perfis), Paciente, Consulta e Receita no banco (SQLAlchemy), incluindo a tabela de junção `consultation_prescriptions` (N:N laudo↔receita). O `enums.py` é o "cardápio" de valores permitidos (papel, especialidade, status, origem, tipo e escopo de token) |
+| `schemas/` | DTO / Validação | O "formulário padrão": define o que entra e sai da API (Pydantic). O `auth.py` traz o `CurrentUser` (o usuário da sessão, sem o hash da senha) e o tipo `Senha` (no máximo 72 bytes) |
 | `services/transcription/` | Serviço de IA | Converte áudio em texto (Whisper) |
 | `services/report/` | Serviço de IA | Converte texto em laudo (Google Gemini) |
-| `utils/` | Utilitários | Ferramentas transversais (ex.: salvar arquivo de upload) |
+| `utils/` | Utilitários | Ferramentas transversais: salvar arquivo de upload (`file_handler.py`), o "relógio" único do sistema (`datetime.py`: `agora()` em UTC com fuso e `combinar()` de data + hora no fuso local) e a base criptográfica (`security.py`: hash e verificação de senha com bcrypt, criação e leitura do token de sessão JWT, token descartável e seu hash sha256) |
 | `uploads/audios/` | Armazenamento | Onde os áudios enviados são gravados em disco |
+
+Fora de `app/`, na própria pasta `backend/`:
+
+| Pasta / Arquivo | Camada | Papel (analogia) |
+|-----------------|--------|------------------|
+| `alembic/` + `alembic.ini` | Migrações | O "livro de obras" do banco: cada arquivo em `alembic/versions/` é uma revisão numerada do schema (a `0001_baseline` reproduz o banco da parte 1), aplicada com `alembic upgrade head` |
+| `scripts/` | Linha de comando | As "chaves de abertura": `criar_usuario.py` cria a médica e a recepcionista da demonstração, pedindo a senha sem mostrá-la (`getpass`) e sem duplicar quem já existe |
+| `tests/` + `pytest.ini` | Testes | O "ensaio geral": `pytest -q` roda a suíte contra um banco `medvoice_test` próprio, recriado a cada execução (`tests/conftest.py`) |
 
 **Por que separar em camadas?** Para que cada pedaço seja **simples, testável e substituível**. Foi exatamente assim que a troca de **SQLite por PostgreSQL** foi feita: mexendo só na configuração da camada de dados (`DATABASE_URL` + driver), sem tocar em models, repositories ou services.
 

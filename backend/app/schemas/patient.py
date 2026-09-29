@@ -1,15 +1,22 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, Field
 from datetime import datetime
-from typing import Optional, List
+from typing import Annotated, Optional, List
 from app.schemas.consultation import ConsultationResponse
+
+def _blank_to_none(value: object) -> object:
+    if isinstance(value, str) and not value.strip():
+        return None
+    return value
+
+OptionalText = Annotated[Optional[str], BeforeValidator(_blank_to_none)]
 
 class PatientBase(BaseModel):
     name: str = Field(..., min_length=2, max_length=100)
-    age: int = Field(..., ge=0, le=150)
-    gender: str = Field(..., min_length=1, max_length=30)
-    email: Optional[str] = Field(None, pattern=r"^\S+@\S+\.\S+$", max_length=100)
-    phone: Optional[str] = Field(None, max_length=20)
-    observations: Optional[str] = Field(None, max_length=1000)
+    age: Optional[int] = Field(None, ge=0, le=150)
+    gender: OptionalText = Field(None, min_length=1, max_length=30)
+    email: OptionalText = Field(None, pattern=r"^\S+@\S+\.\S+$", max_length=100)
+    phone: OptionalText = Field(None, max_length=20)
+    observations: OptionalText = Field(None, max_length=1000)
 
 class PatientCreate(PatientBase):
     pass
@@ -17,14 +24,14 @@ class PatientCreate(PatientBase):
 class PatientUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=2, max_length=100)
     age: Optional[int] = Field(None, ge=0, le=150)
-    gender: Optional[str] = Field(None, min_length=1, max_length=30)
-    email: Optional[str] = Field(None, pattern=r"^\S+@\S+\.\S+$", max_length=100)
-    phone: Optional[str] = Field(None, max_length=20)
-    observations: Optional[str] = Field(None, max_length=1000)
+    gender: OptionalText = Field(None, min_length=1, max_length=30)
+    email: OptionalText = Field(None, pattern=r"^\S+@\S+\.\S+$", max_length=100)
+    phone: OptionalText = Field(None, max_length=20)
+    observations: OptionalText = Field(None, max_length=1000)
 
 class PatientResponse(PatientBase):
     id: int
-    createdAt: datetime
+    created_at: datetime
 
     class Config:
         from_attributes = True

@@ -48,26 +48,82 @@ pip install -r requirements.txt
 
 ## Banco de dados (PostgreSQL via Docker)
 
-O banco roda em um container. Na **raiz do projeto**, suba o PostgreSQL:
+O banco roda em um container. A senha dele **não** fica no repositório: na **raiz do projeto**, copie o `.env.example` para `.env` e preencha `POSTGRES_PASSWORD` com uma senha gerada na hora, por exemplo com `python -c "import secrets; print(secrets.token_urlsafe(32))"` (o `.env` da raiz é ignorado pelo git). Depois suba o PostgreSQL:
 
 ```bash
 docker compose up -d
 ```
 
-Cria o container `medvoice-postgres` (porta 5432; base/usuário/senha `medvoice`) com volume persistente. As tabelas são criadas automaticamente quando o backend inicia.
+Sem o `POSTGRES_PASSWORD`, o `docker compose` recusa subir e diz o que falta. Cria o container `medvoice-postgres` (base e usuário `medvoice`) com volume persistente, publicado **só em `127.0.0.1:5440`**: a porta 5440 evita disputar a 5432 com outro PostgreSQL da máquina, e o `127.0.0.1` impede que outra máquina da rede alcance o banco. As tabelas **não** são criadas pelo backend ao iniciar: quem cria e altera o schema são as migrações do Alembic (ver [Migrações](#migrações-alembic)).
+
+> O `POSTGRES_PASSWORD` só vale quando o volume é criado pela primeira vez. Para trocar a senha de um banco que já existe, rode `ALTER USER medvoice WITH PASSWORD '...'` dentro do container (sem recriar o volume) e atualize o `.env` da raiz e o `DATABASE_URL` do `backend/.env`.
 
 ## Configuração (`.env`)
 
 Copie o `.env.example` para `.env` dentro de `backend/` e preencha os valores:
 
 ```env
-GEMINI_API_KEY=sua_chave_aqui
-DATABASE_URL=postgresql://medvoice:medvoice@localhost:5432/medvoice
+DATABASE_URL=postgresql://medvoice:@127.0.0.1:5440/medvoice
+JWT_SECRET=
+CORS_ORIGINS=["http://localhost:4200"]
+GEMINI_API_KEY=
+FRONTEND_URL=http://localhost:4200
+UPLOAD_DIR=
+UPLOAD_DIR_DOCUMENTOS=
+MAX_UPLOAD_BYTES=26214400
+TIMEZONE=America/Sao_Paulo
 ```
+
+- `DATABASE_URL`, `JWT_SECRET` e `CORS_ORIGINS` são **obrigatórias**: sem elas o backend não sobe, e o erro do Pydantic aponta a chave ausente.
+- No `DATABASE_URL`, a senha vai entre `medvoice:` e `@` — a mesma do `POSTGRES_PASSWORD` do `.env` da raiz. Use `127.0.0.1`, e não `localhost`: no Windows, `localhost` tenta primeiro o endereço IPv6 (`::1`), onde o banco não escuta, e cada conexão nova leva cerca de 2 segundos a mais.
+- Gere o `JWT_SECRET` (mínimo de 32 caracteres) com `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+- As demais podem ficar vazias: usam o padrão. O que cada chave faz está em [`docs/06-stack-tecnologica.md`](../docs/06-stack-tecnologica.md).
 
 > O `.env` **não** é versionado (contém a chave). O `.env.example` (sem segredos) é versionado como modelo.
 
+## Migrações (Alembic)
+
+O schema do banco é versionado em `backend/alembic/versions/` e evolui **só por migração**. Com o `.env` configurado, dentro de `backend/`:
+
+```bash
+alembic upgrade head    # banco novo ou atrasado: aplica as migrações pendentes
+alembic current         # mostra a revisão aplicada
+```
+
+Para mudar o schema: altere o model em `app/models/`, gere a próxima revisão numerada, **confira o arquivo gerado** e aplique:
+
+```bash
+alembic revision --autogenerate -m "descricao" --rev-id 0003   # o próximo número livre
+alembic upgrade head
+```
+
+- A revisão `0001` (baseline) reproduz o schema anterior à adoção do Alembic. Um banco que já tinha essas tabelas recebe só `alembic stamp 0001` (registra a revisão sem recriar nada) e depois `alembic upgrade head`.
+- A revisão `0002` (integridade) **apaga** consultas e receitas sem paciente antes de tornar `paciente_id` obrigatório. Os áudios que ficarem sem `audio_path` no banco não são apagados pela migração.
+- ⚠️ `alembic downgrade` desfaz migrações e pode apagar dados: o da `0001` remove todas as tabelas; o da `0002` reverte o schema, mas as linhas apagadas no upgrade não voltam; o da `0005` remove a tabela `users` (todas as contas de acesso) e o vínculo `patients.user_id`. Faça um `pg_dump` antes.
+
+## Usuários da demonstração
+
+Com o banco em dia (`alembic upgrade head`), crie as contas fictícias da demonstração — a médica **Dra. Helena Martins** (`medica@medvoice.local`, clínica geral, CRM `123456-SP`) e a recepcionista **Carla Souza** (`recepcao@medvoice.local`):
+
+```bash
+python scripts/criar_usuario.py
+```
+
+O script pede a senha de cada conta sem mostrá-la na tela (mínimo de 8 caracteres, no máximo 72 bytes, com confirmação) e grava só o hash bcrypt. A senha nunca vai por argumento nem fica em arquivo. Rodado de novo, ele não duplica nem altera quem já existe — nem pede a senha outra vez.
+
+## Testes
+
+Com o banco no ar (`docker compose up -d`), dentro de `backend/`:
+
+```bash
+pytest -q
+```
+
+A suíte cria sozinha o banco `medvoice_test` no mesmo container, aplica as migrações e o recria a cada execução. Para usar outro banco, defina `TEST_DATABASE_URL` — o nome **tem** de terminar em `_test`: qualquer outro (inclusive o `medvoice`) é recusado antes de qualquer teste rodar. Detalhes em [`docs/06-stack-tecnologica.md`](../docs/06-stack-tecnologica.md#testes-backendtests).
+
 ## Executando
+
+Com o banco em dia (`alembic upgrade head`):
 
 ```bash
 uvicorn app.main:app --reload

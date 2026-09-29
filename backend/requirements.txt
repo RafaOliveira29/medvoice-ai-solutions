@@ -7,8 +7,21 @@ python-multipart>=0.0.6
 
 # Banco de dados (PostgreSQL)
 psycopg2-binary>=2.9.9
+alembic>=1.20.0
+
+# Fuso horário (base IANA para o ZoneInfo; o Windows não a fornece)
+tzdata>=2026.4
+
+# Segurança (hash de senha com bcrypt direto; token de sessão JWT)
+bcrypt>=5.0.0
+PyJWT>=2.15.1
 
 # Serviços de IA
 # openai-whisper requer o binário de sistema 'ffmpeg' instalado no PATH (ver README).
 openai-whisper>=20250625
 google-generativeai>=0.8.6
+
+# Testes
+pytest>=9.1.1
+httpx>=0.28.1
+python-dotenv>=1.2.2

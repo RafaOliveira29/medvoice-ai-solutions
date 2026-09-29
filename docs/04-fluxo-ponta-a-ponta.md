@@ -1,6 +1,6 @@
 # 04 — Fluxo Ponta a Ponta
 
-**Última atualização:** 2026-06-03
+**Última atualização:** 2026-09-29
 
 Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada etapa.
 
@@ -9,9 +9,10 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 ## Passo 1 — Cadastrar / selecionar o paciente
 
 - **Telas:** `patient-list` (lista) e `patient-form` (cadastro/edição).
-- O formulário usa **Reactive Forms** com validações: nome obrigatório (mín. 3 letras), idade entre 0 e 150, e-mail válido.
+- O formulário usa **Reactive Forms**. Só o nome é obrigatório (mín. 3 letras); idade (0 a 150), sexo, telefone, e-mail (formato válido) e observações são opcionais — o **cadastro mínimo** é nome + contato. Campo deixado em branco chega à API como vazio e é gravado como nulo.
 - Ao salvar: `PatientService` faz `POST /patients`.
-- No backend: `routers/patient.py` → `PatientService.create_patient()` → `PatientRepository.create()` → grava no SQLite.
+- No backend: `routers/patient.py` → `PatientService.create_patient()` → `PatientRepository.create()` → grava no PostgreSQL.
+- **E-mail único:** o `PatientService` normaliza o e-mail (sem espaços, em minúsculas) antes de gravar, e o banco garante a unicidade com o índice `uq_patients_email_lower`. Um segundo paciente com o mesmo e-mail — `Joao@X.com` e `joao@x.com` contam como iguais — recebe **409** ("Já existe um paciente com este e-mail."), no cadastro e na edição, e a tela mostra essa mensagem.
 
 ## Passo 2 — Iniciar a consulta
 

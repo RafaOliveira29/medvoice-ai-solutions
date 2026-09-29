@@ -1,6 +1,6 @@
 # 06 — Stack Tecnológica
 
-**Última atualização:** 2026-06-05
+**Última atualização:** 2026-09-29
 
 ---
 
@@ -12,15 +12,49 @@
 | **FastAPI** (`>=0.100`) | Framework web ASGI (API REST) |
 | **Uvicorn** (`>=0.23`) | Servidor ASGI que roda a aplicação |
 | **SQLAlchemy 2.0** | ORM (mapeia objetos Python ↔ tabelas) |
-| **PostgreSQL 16** | Banco de dados relacional (roda em container Docker — ver `docker-compose.yml`) |
+| **Alembic** (`>=1.20`) | Migrações versionadas do schema (`backend/alembic/`): o banco evolui só por revisão numerada (`0001_baseline`, …), nunca por `create_all` |
+| **PostgreSQL 16** | Banco de dados relacional (roda em container Docker — ver `docker-compose.yml`), publicado **só em `127.0.0.1:5440`**: a porta não disputa a 5432 com outro PostgreSQL da máquina, e nenhuma outra máquina da rede alcança o banco. A senha vem do `POSTGRES_PASSWORD` do `.env` da raiz (ignorado pelo git; modelo em `.env.example`) |
 | **psycopg2** | Driver de conexão Python ↔ PostgreSQL |
 | **Pydantic 2** + **pydantic-settings** | Validação de dados (schemas) e configuração (`.env`) |
 | **python-multipart** | Upload de arquivos (áudio via form-data) |
 | **OpenAI Whisper** (modelo `base`) | Transcrição de áudio — roda **localmente** |
 | **Google Generative AI / Gemini** (`gemini-2.5-flash`) | Geração do laudo clínico |
 | **ffmpeg** (binário de sistema) | Pré-requisito do Whisper para ler o áudio — instalado **fora** do `pip` |
+| **tzdata** (`>=2026.4`) | Base de fusos horários IANA para o `zoneinfo` — o Windows não a fornece, e sem ela `ZoneInfo("America/Sao_Paulo")` falha |
+| **bcrypt** (`>=5.0`) | Hash de senha lento e com salt, usado direto (`utils/security.py`); senha acima de 72 bytes é recusada, nunca cortada — ver [05-padroes-de-projeto.md](05-padroes-de-projeto.md) |
+| **PyJWT** (`>=2.15`) | Token de sessão JWT assinado com `HS256` e o `JWT_SECRET` (`utils/security.py`) |
+| **pytest** (`>=9.1`) | Testes automatizados do backend (`backend/tests/`) |
+| **httpx** (`>=0.28`) | Cliente HTTP usado pelo `TestClient` do FastAPI nos testes |
+| **python-dotenv** (`>=1.2`) | Leitura do `backend/.env` pelo `tests/conftest.py` antes de carregar o app (já vinha com o `pydantic-settings`; agora é declarada) |
 
 > ✅ As dependências de IA (`openai-whisper`, `google-generativeai`) **estão no `requirements.txt`**. O **`ffmpeg`** é um pré-requisito de **sistema** (não vem pelo `pip`): instruções de instalação por SO em [`backend/README.md`](../backend/README.md).
+
+### Testes (`backend/tests/`)
+
+Os testes rodam contra um **PostgreSQL de verdade** — um banco `medvoice_test` no mesmo container da aplicação, e não SQLite em memória: CHECK, índice parcial, `timestamptz` e cascata só existem no PostgreSQL, e um teste verde em outro banco não provaria nada sobre eles. Rodar de dentro de `backend/`: `pytest -q`.
+
+- A cada execução o `tests/conftest.py` **apaga e recria** o `medvoice_test` e aplica as migrações (`alembic upgrade head`) — o banco de teste nasce pelo mesmo caminho do banco real. Entre um teste e outro, as tabelas são esvaziadas.
+- **Trava de segurança:** a URL vem de `TEST_DATABASE_URL` ou, na falta dela, do `DATABASE_URL` (ambiente ou `backend/.env`) com o banco trocado por `medvoice_test` — nenhuma senha fica escrita no código de teste. O conftest **recusa qualquer banco cujo nome não termine em `_test`** antes mesmo de carregar o app — a suíte nunca consegue apagar o banco `medvoice`.
+- O ambiente de teste tem o seu próprio `JWT_SECRET`, **gerado a cada execução** (`secrets.token_urlsafe`), o seu `CORS_ORIGINS` e uma `GEMINI_API_KEY` inválida de propósito: nenhum teste chama o Gemini, e nenhum usa a chave real.
+- A suíte cobre as garantias que a demonstração mostra: cadastro mínimo de paciente, e-mail duplicado (409), status inválido (422), a CHECK do status recusando `concluída` no banco e a exclusão de paciente em cascata. Cobre também a base de segurança: salt da senha, senha acima de 72 bytes recusada (422 na API), token expirado, de outro escopo, de outro segredo ou sem assinatura recusado, e o `CurrentUser` sem o hash da senha em nenhuma serialização.
+
+### Configuração (`backend/.env`)
+
+O `config.py` (pydantic-settings) lê o `backend/.env` pelo **caminho absoluto**, então servidor, scripts e migrações acham a configuração a partir de qualquer pasta. Sem uma chave obrigatória o backend **não sobe**: o import falha com o erro do Pydantic apontando a chave ausente — não existe mais banco SQLite "de reserva". O modelo sem segredos é o `backend/.env.example`.
+
+| Chave | Obrigatória | Padrão | Para quê |
+|-------|-------------|--------|----------|
+| `DATABASE_URL` | ✅ | — | Conexão com o PostgreSQL, em `127.0.0.1:5440`, com a mesma senha do `POSTGRES_PASSWORD` do `.env` da raiz |
+| `JWT_SECRET` | ✅ (mín. 32 caracteres) | — | Assinatura dos tokens de sessão |
+| `CORS_ORIGINS` | ✅ | — | Origens de navegador aceitas, em lista JSON (ex.: `["http://localhost:4200"]`) |
+| `GEMINI_API_KEY` | — | vazio | Chave do Google Gemini (sem ela o laudo não é gerado) |
+| `FRONTEND_URL` | — | `http://localhost:4200` | Endereço do frontend, para links enviados ao usuário |
+| `UPLOAD_DIR` | — | `backend/uploads/audios` | Pasta dos áudios das consultas |
+| `UPLOAD_DIR_DOCUMENTOS` | — | `backend/uploads/documentos` | Pasta dos documentos importados |
+| `MAX_UPLOAD_BYTES` | — | `26214400` (25 MB) | Tamanho máximo de upload |
+| `TIMEZONE` | — | `America/Sao_Paulo` | Fuso horário de referência |
+
+Chave vazia no `.env` conta como ausente: a obrigatória falha, a opcional usa o padrão. O `JWT_SECRET` já assina os tokens em `utils/security.py` (as rotas de login chegam nas próximas entregas) e o `TIMEZONE` já é usado pelo relógio `utils/datetime.py`; `FRONTEND_URL`, `UPLOAD_DIR`, `UPLOAD_DIR_DOCUMENTOS` e `MAX_UPLOAD_BYTES` já são lidas e validadas, mas só passam a ser consumidas pelo código nas próximas entregas da parte 2 (primeiro acesso, agenda e endurecimento do upload).
 
 ## Frontend
 
@@ -42,4 +76,5 @@
 
 - Comunicação **Frontend ↔ Backend** via **HTTP/REST** (JSON + upload multipart).
 - URL base configurada em `frontend/src/environments/environment.ts` (`apiUrl: http://localhost:8000`).
+- **CORS restrito:** o backend só atende chamadas de navegador vindas das origens em `CORS_ORIGINS` (localmente, `http://localhost:4200`), com métodos (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`) e cabeçalhos (`Authorization`, `Content-Type`) em lista explícita e sem credenciais de cookie (`allow_credentials` desligado). Uma origem fora da lista recebe `400 Disallowed CORS origin` no preflight.
 - O backend serve os áudios gravados como estáticos na rota `/audios`.

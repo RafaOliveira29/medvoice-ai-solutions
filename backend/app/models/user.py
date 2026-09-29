@@ -1,0 +1,60 @@
+from typing import Optional
+from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, Enum, Index, Integer, String, func, true
+from sqlalchemy.orm import relationship
+from app.database import Base
+from app.models.enums import Especialidade, Papel
+from app.utils.datetime import agora
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String, nullable=False)
+    email = Column(String, nullable=False)
+    password_hash = Column(String, nullable=True)
+    role = Column(
+        Enum(
+            Papel,
+            native_enum=False,
+            length=20,
+            create_constraint=True,
+            name="ck_users_role",
+            values_callable=lambda enum: [member.value for member in enum],
+        ),
+        nullable=False,
+    )
+    specialty = Column(
+        Enum(
+            Especialidade,
+            native_enum=False,
+            length=30,
+            create_constraint=True,
+            name="ck_users_specialty",
+            values_callable=lambda enum: [member.value for member in enum],
+        ),
+        nullable=True,
+    )
+    crm = Column(String(20), nullable=True)
+    is_active = Column(Boolean, nullable=False, default=True, server_default=true())
+    token_version = Column(Integer, nullable=False, default=1, server_default="1")
+    password_changed_at = Column(DateTime(timezone=True), nullable=True)
+    failed_attempts = Column(Integer, nullable=False, default=0, server_default="0")
+    locked_until = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=agora, server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+
+    __table_args__ = (
+        CheckConstraint(
+            "(role = 'medico' AND crm IS NOT NULL AND specialty IS NOT NULL)"
+            " OR (role <> 'medico' AND crm IS NULL AND specialty IS NULL)",
+            name="ck_users_doctor_fields",
+        ),
+        Index("uq_users_email_lower", func.lower(email), unique=True),
+        Index("uq_users_crm", crm, unique=True, postgresql_where=crm.isnot(None)),
+    )
+
+    patient = relationship("Patient", back_populates="user", uselist=False, passive_deletes=True)
+
+    @property
+    def patient_id(self) -> Optional[int]:
+        return self.patient.id if self.patient else None

@@ -36,8 +36,8 @@ export class PatientFormComponent implements OnInit {
   ngOnInit(): void {
     this.patientForm = this.fb.group({
       name: ['', [Validators.required, Validators.minLength(3)]],
-      age: [null, [Validators.required, Validators.min(0), Validators.max(150)]],
-      gender: ['', Validators.required],
+      age: [null, [Validators.min(0), Validators.max(150)]],
+      gender: [''],
       phone: [''],
       email: ['', [Validators.email]],
       observations: ['']
@@ -113,7 +113,7 @@ export class PatientFormComponent implements OnInit {
           if (err.status === 422) {
             this.errorMessage.set('Dados inválidos. Verifique o formato do e-mail ou outros campos.');
           } else if (err.status === 409) {
-            this.errorMessage.set('Já existe um paciente com este E-mail ou Telefone.');
+            this.errorMessage.set('Já existe um paciente com este e-mail.');
           } else {
             this.errorMessage.set('Ocorreu um erro ao tentar salvar o paciente. Verifique sua conexão e tente novamente.');
           }

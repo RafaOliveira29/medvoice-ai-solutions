@@ -32,17 +32,17 @@
           </div>
 
           <div class="form-group">
-            <label for="age">Idade <span class="required">*</span></label>
+            <label for="age">Idade</label>
             <input id="age" type="number" formControlName="age" placeholder="Ex: 34" [class.is-invalid]="isFieldInvalid('age')" />
             <div class="error-message" *ngIf="isFieldInvalid('age')">
-              Idade inválida ou obrigatória (0 a 150).
+              Idade inválida (0 a 150).
             </div>
           </div>
 
           <div class="form-group">
-            <label for="gender">Sexo <span class="required">*</span></label>
+            <label for="gender">Sexo</label>
             <div class="select-wrapper">
-              <select id="gender" formControlName="gender" [class.is-invalid]="isFieldInvalid('gender')">
+              <select id="gender" formControlName="gender">
                 <option value="" disabled selected>Selecione...</option>
                 <option value="Feminino">Feminino</option>
                 <option value="Masculino">Masculino</option>
@@ -50,9 +50,6 @@
                 <option value="Prefiro não informar">Prefiro não informar</option>
               </select>
               <svg class="select-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
-            </div>
-            <div class="error-message" *ngIf="isFieldInvalid('gender')">
-              Sexo é obrigatório.
             </div>
           </div>
         </div>
