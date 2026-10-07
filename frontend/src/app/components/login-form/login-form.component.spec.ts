@@ -59,12 +59,34 @@ describe('LoginFormComponent', () => {
     expect(component.isSubmitting()).toBe(false);
   });
 
-  it('mostra o detail do 401 sem emitir', () => {
+  it('401 mostra "E-mail ou senha inválidos." pelo status, sem emitir', () => {
     enviar();
-    controle.expectOne(`${API}/auth/login`).flush({ detail: 'E-mail ou senha inválidos.' }, { status: 401, statusText: 'Unauthorized' });
+    controle.expectOne(`${API}/auth/login`).flush({ detail: 'texto qualquer do servidor' }, { status: 401, statusText: 'Unauthorized' });
 
     expect(component.errorMessage()).toBe('E-mail ou senha inválidos.');
     expect(emitidos).toEqual([]);
+  });
+
+  it.each([
+    ['240', 'Conta temporariamente bloqueada. Tente novamente em 4 min.'],
+    ['61', 'Conta temporariamente bloqueada. Tente novamente em 2 min.'],
+    ['30', 'Conta temporariamente bloqueada. Tente novamente em 1 min.'],
+    ['abc', 'Conta temporariamente bloqueada. Tente novamente em alguns minutos.'],
+    [null, 'Conta temporariamente bloqueada. Tente novamente em alguns minutos.']
+  ])('429 com Retry-After %s mostra o tempo restante', (retryAfter, mensagem) => {
+    enviar();
+    const headers: Record<string, string> = retryAfter === null ? {} : { 'Retry-After': retryAfter };
+    controle.expectOne(`${API}/auth/login`).flush({ detail: 'Muitas tentativas.' }, { status: 429, statusText: 'Too Many Requests', headers });
+
+    expect(component.errorMessage()).toBe(mensagem);
+    expect(emitidos).toEqual([]);
+  });
+
+  it('outro erro com detail em texto mostra o detail', () => {
+    enviar();
+    controle.expectOne(`${API}/auth/login`).flush({ detail: 'Serviço em manutenção.' }, { status: 503, statusText: 'Service Unavailable' });
+
+    expect(component.errorMessage()).toBe('Serviço em manutenção.');
   });
 
   it('mostra a mensagem de conexão quando o servidor não responde', () => {

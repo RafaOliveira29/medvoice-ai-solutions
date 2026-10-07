@@ -117,6 +117,23 @@ describe('AuthService', () => {
     expect(sessionStorage.getItem(STORAGE_KEY)).toContain('José Conceição Filho');
   });
 
+  it.each([
+    ['medico', '/patients'],
+    ['recepcionista', '/patients'],
+    ['paciente', '/portal']
+  ] as const)('rotaInicial do %s é %s', (role, destino) => {
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ access_token: crypto.randomUUID(), usuario: { ...USUARIO, role } }));
+    const { auth } = configurar();
+
+    expect(auth.rotaInicial()).toBe(destino);
+  });
+
+  it('rotaInicial sem sessão é /login', () => {
+    const { auth } = configurar();
+
+    expect(auth.rotaInicial()).toBe('/login');
+  });
+
   it('limparSessao apaga o signal e o sessionStorage', () => {
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ access_token: crypto.randomUUID(), usuario: USUARIO }));
     const { auth } = configurar();
