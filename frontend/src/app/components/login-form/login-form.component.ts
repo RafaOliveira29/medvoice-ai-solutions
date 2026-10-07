@@ -66,10 +66,24 @@ function mensagemDeErro(err: unknown): string {
     if (err.status === 0) {
       return 'Não foi possível conectar ao servidor. Verifique a conexão e tente novamente.';
     }
+    if (err.status === 401) {
+      return 'E-mail ou senha inválidos.';
+    }
+    if (err.status === 429) {
+      return `Conta temporariamente bloqueada. Tente novamente em ${tempoDeEspera(err.headers.get('Retry-After'))}.`;
+    }
     const corpo: unknown = err.error;
     if (typeof corpo === 'object' && corpo !== null && 'detail' in corpo && typeof corpo.detail === 'string') {
       return corpo.detail;
     }
   }
   return 'Não foi possível entrar agora. Tente novamente.';
+}
+
+function tempoDeEspera(retryAfter: string | null): string {
+  const segundos = Number(retryAfter);
+  if (retryAfter === null || !Number.isFinite(segundos) || segundos <= 0) {
+    return 'alguns minutos';
+  }
+  return `${Math.max(1, Math.ceil(segundos / 60))} min`;
 }

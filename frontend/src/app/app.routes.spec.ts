@@ -34,7 +34,7 @@ async function navegar(url: string, role: Papel | null): Promise<Chegada> {
 describe('rotas por papel', () => {
   afterEach(() => sessionStorage.clear());
 
-  describe('os 6 casos de borda da MED-27', () => {
+  describe('casos de borda', () => {
     it('/ sem sessão leva a /login', async () => {
       expect((await navegar('/', null)).url).toBe('/login');
     });
@@ -54,7 +54,7 @@ describe('rotas por papel', () => {
       expect((await navegar('/patients', null)).url).toBe('/login?returnUrl=%2Fpatients');
     });
 
-    it('/portal como médico mostra o 404 enquanto o portal não existe (MED-38)', async () => {
+    it('/portal como médico mostra o 404 enquanto o portal do paciente não existe', async () => {
       const chegada = await navegar('/portal', 'medico');
 
       expect(chegada.url).toBe('/portal');
@@ -81,7 +81,7 @@ describe('rotas por papel', () => {
     });
   });
 
-  describe('matriz de telas (E21)', () => {
+  describe('matriz de telas por perfil', () => {
     it('/patients como paciente mostra "Seu perfil não tem acesso a esta área"', async () => {
       const chegada = await navegar('/patients', 'paciente');
 
