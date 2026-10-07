@@ -1,6 +1,7 @@
 import os
 import shutil
 from pathlib import Path
+from typing import Optional
 from uuid import uuid4
 from fastapi import UploadFile, HTTPException, status
 from app.config import settings
@@ -46,3 +47,13 @@ def caminho_do_audio(audio_path: str) -> Path:
 
 def tipo_do_audio(caminho: Path) -> str:
     return TIPOS_DE_AUDIO.get(caminho.suffix.lstrip(".").lower(), "application/octet-stream")
+
+def apagar_audio(audio_path: Optional[str]) -> None:
+    if not audio_path:
+        return
+    try:
+        caminho = caminho_do_audio(audio_path)
+    except NotFoundError:
+        return
+    if caminho.is_file():
+        caminho.unlink(missing_ok=True)

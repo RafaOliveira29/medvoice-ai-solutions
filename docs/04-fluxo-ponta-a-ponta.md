@@ -89,6 +89,8 @@ No backend (`routers/consultation.py`), o endpoint `POST /consultations/{id}/aud
 
 **Ouvir a gravação depois:** `GET /consultations/{id}/audio` devolve o arquivo (`audio/webm`, sem cache: `Cache-Control: no-store`). Qualquer médico ouve qualquer gravação, como lê qualquer laudo; o paciente só ouve as do próprio prontuário — a de outro devolve **404**, a mesma resposta de uma consulta que não existe, para ele não descobrir que ela existe. O caminho guardado é resolvido sempre dentro da pasta de áudios: um `audio_path` que tente apontar para fora dela (`../`, caminho absoluto, atalho) devolve 404. As gravações antigas, salvas antes da troca para nome aleatório, continuam tocando pela mesma rota.
 
+**Excluir apaga a gravação:** excluir uma consulta — ou um paciente, com todas as consultas dele — apaga também os arquivos de áudio do disco, depois que o banco confirma a exclusão (se o banco falhar, a gravação continua com a consulta que a referencia). Um arquivo que já não existe não impede a exclusão, e nenhum arquivo fora da pasta de áudios é apagado.
+
 ## Passo 5 — Transcrição (Whisper)
 
 Em segundo plano, o **orquestrador** `process_consultation_data()` (`services/consultation.py`) entra em ação:

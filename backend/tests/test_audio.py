@@ -113,3 +113,48 @@ def test_audio_novo_tem_nome_uuid_e_sem_caminho_do_servidor(cliente_medico: Test
 
     assert re.fullmatch(r"[0-9a-f]{32}\.webm", audio_path)
     assert (audios / audio_path).read_bytes() == BLOB_SINTETICO
+
+def test_excluir_a_consulta_apaga_o_arquivo(cliente_medico: TestClient, audios: Path) -> None:
+    consultation_id, audio_path = consulta_com_audio(cliente_medico, criar_paciente(cliente_medico, "a@teste.com"))
+    antes = (audios / audio_path).exists()
+
+    resposta = cliente_medico.delete(f"/consultations/{consultation_id}")
+
+    assert antes
+    assert resposta.status_code == 204
+    assert not (audios / audio_path).exists()
+
+def test_excluir_o_paciente_apaga_os_arquivos_de_todas_as_consultas(cliente_medico: TestClient, audios: Path) -> None:
+    patient_id = criar_paciente(cliente_medico, "a@teste.com")
+    gravacoes = [consulta_com_audio(cliente_medico, patient_id)[1] for _ in range(2)]
+    antes = sorted(arquivo.name for arquivo in audios.iterdir())
+
+    resposta = cliente_medico.delete(f"/patients/{patient_id}")
+
+    assert antes == sorted(gravacoes)
+    assert resposta.status_code == 204
+    assert list(audios.iterdir()) == []
+
+@pytest.mark.parametrize("rota", ["consulta", "paciente"])
+def test_arquivo_que_ja_sumiu_nao_impede_a_exclusao(cliente_medico: TestClient, audios: Path, rota: str) -> None:
+    patient_id = criar_paciente(cliente_medico, "a@teste.com")
+    consultation_id, audio_path = consulta_com_audio(cliente_medico, patient_id)
+    (audios / audio_path).unlink()
+
+    caminho = f"/consultations/{consultation_id}" if rota == "consulta" else f"/patients/{patient_id}"
+    resposta = cliente_medico.delete(caminho)
+
+    assert resposta.status_code == 204
+
+def test_exclusao_nunca_apaga_arquivo_fora_da_pasta(cliente_medico: TestClient, audios: Path) -> None:
+    fora = audios.parent / "fora"
+    fora.mkdir()
+    segredo = fora / "segredo.webm"
+    segredo.write_bytes(BLOB_SINTETICO)
+    consultation_id, _ = consulta_com_audio(cliente_medico, criar_paciente(cliente_medico, "a@teste.com"))
+    gravar_audio_path(consultation_id, str(segredo))
+
+    resposta = cliente_medico.delete(f"/consultations/{consultation_id}")
+
+    assert resposta.status_code == 204
+    assert segredo.read_bytes() == BLOB_SINTETICO
