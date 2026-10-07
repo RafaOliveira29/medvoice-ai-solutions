@@ -1,6 +1,6 @@
 # 06 — Stack Tecnológica
 
-**Última atualização:** 2026-09-29
+**Última atualização:** 2026-10-07
 
 ---
 
@@ -78,5 +78,5 @@ Chave vazia no `.env` conta como ausente: a obrigatória falha, a opcional usa o
 
 - Comunicação **Frontend ↔ Backend** via **HTTP/REST** (JSON + upload multipart).
 - URL base configurada em `frontend/src/environments/environment.ts` (`apiUrl: http://localhost:8000`).
-- **CORS restrito:** o backend só atende chamadas de navegador vindas das origens em `CORS_ORIGINS` (localmente, `http://localhost:4200`), com métodos (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`) e cabeçalhos (`Authorization`, `Content-Type`) em lista explícita e sem credenciais de cookie (`allow_credentials` desligado). Uma origem fora da lista recebe `400 Disallowed CORS origin` no preflight.
+- **CORS restrito:** o backend só atende chamadas de navegador vindas das origens em `CORS_ORIGINS` (localmente, `http://localhost:4200`), com métodos (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`) e cabeçalhos (`Authorization`, `Content-Type`) em lista explícita e sem credenciais de cookie (`allow_credentials` desligado). Uma origem fora da lista recebe `400 Disallowed CORS origin` no preflight. Dos cabeçalhos da resposta, o navegador só entrega ao JavaScript de outra origem os da lista segura do CORS e os expostos explicitamente: o backend expõe **apenas o `Retry-After`** (`expose_headers`), para a tela de login ler quanto falta para a conta bloqueada liberar (429).
 - O backend serve os áudios gravados como estáticos na rota `/audios`.
