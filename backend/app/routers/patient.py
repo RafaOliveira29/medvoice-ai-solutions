@@ -3,7 +3,9 @@ from sqlalchemy.orm import Session
 from typing import List
 
 from app.database import get_db
-from app.schemas.patient import PatientResponse, PatientCreate, PatientUpdate, PatientProfileResponse, PatientListResponse
+from app.dependencies.auth import logado_required, require_clinico, require_medico, require_staff
+from app.schemas.auth import CurrentUser
+from app.schemas.patient import PatientResponse, PatientCreate, PatientUpdate, PatientListResponse
 from app.schemas.consultation import ConsultationResponse
 from app.schemas.prescription import PrescriptionResponse
 from app.services.patient import PatientService
@@ -12,37 +14,48 @@ from app.services.prescription import PrescriptionService
 router = APIRouter(prefix="/patients", tags=["patients"])
 
 @router.post("/", response_model=PatientResponse, status_code=status.HTTP_201_CREATED)
-def create_patient(patient: PatientCreate, db: Session = Depends(get_db)):
+def create_patient(
+    patient: PatientCreate, usuario: CurrentUser = Depends(require_staff), db: Session = Depends(get_db)
+):
     service = PatientService(db)
     return service.create_patient(patient)
 
 @router.get("/", response_model=List[PatientListResponse])
-def read_patients(db: Session = Depends(get_db)):
+def read_patients(usuario: CurrentUser = Depends(require_staff), db: Session = Depends(get_db)):
     service = PatientService(db)
     return service.get_all_patients()
 
-@router.get("/{patient_id}", response_model=PatientProfileResponse)
-def read_patient(patient_id: int, db: Session = Depends(get_db)):
+@router.get("/{patient_id}", response_model=PatientResponse)
+def read_patient(patient_id: int, usuario: CurrentUser = Depends(logado_required), db: Session = Depends(get_db)):
     service = PatientService(db)
     return service.get_patient_by_id(patient_id)
 
 @router.get("/{patient_id}/consultations", response_model=List[ConsultationResponse])
-def read_patient_consultations(patient_id: int, db: Session = Depends(get_db)):
+def read_patient_consultations(
+    patient_id: int, usuario: CurrentUser = Depends(require_clinico), db: Session = Depends(get_db)
+):
     service = PatientService(db)
     patient = service.get_patient_by_id(patient_id)
     return patient.consultas
 
 @router.get("/{patient_id}/prescriptions", response_model=List[PrescriptionResponse])
-def read_patient_prescriptions(patient_id: int, db: Session = Depends(get_db)):
+def read_patient_prescriptions(
+    patient_id: int, usuario: CurrentUser = Depends(require_clinico), db: Session = Depends(get_db)
+):
     service = PrescriptionService(db)
     return service.get_prescriptions_by_patient(patient_id)
 
 @router.put("/{patient_id}", response_model=PatientResponse)
-def update_patient(patient_id: int, patient: PatientUpdate, db: Session = Depends(get_db)):
+def update_patient(
+    patient_id: int,
+    patient: PatientUpdate,
+    usuario: CurrentUser = Depends(require_staff),
+    db: Session = Depends(get_db),
+):
     service = PatientService(db)
     return service.update_patient(patient_id, patient)
 
 @router.delete("/{patient_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_patient(patient_id: int, db: Session = Depends(get_db)):
+def delete_patient(patient_id: int, usuario: CurrentUser = Depends(require_medico), db: Session = Depends(get_db)):
     service = PatientService(db)
     service.delete_patient(patient_id)
