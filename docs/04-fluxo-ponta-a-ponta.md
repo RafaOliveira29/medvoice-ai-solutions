@@ -1,6 +1,6 @@
 # 04 — Fluxo Ponta a Ponta
 
-**Última atualização:** 2026-09-29
+**Última atualização:** 2026-10-07
 
 Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada etapa.
 
@@ -8,7 +8,7 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 
 ## Passo 0 — Entrar no sistema (sessão)
 
-> Backend pronto; as telas de login chegam na próxima entrega. **Todas as rotas dos passos seguintes** (`/patients`, `/consultations`, `/prescriptions`) **exigem sessão**: sem token, respondem 401. A restrição por papel em cada rota (o que a recepcionista pode e o que só o médico pode) chega na entrega seguinte; os áudios gravados, servidos em `/audios`, seguem públicos até ganharem rota própria com sessão.
+> Backend e tela de entrada (`/login`) prontos; a página completa de login (mensagens de bloqueio, ida para a tela inicial de cada perfil) chega na próxima entrega. **Todas as rotas dos passos seguintes** (`/patients`, `/consultations`, `/prescriptions`) **exigem sessão**: sem token, respondem 401. A restrição por papel em cada rota (o que a recepcionista pode e o que só o médico pode) chega na entrega seguinte; os áudios gravados, servidos em `/audios`, seguem públicos até ganharem rota própria com sessão.
 
 | Rota | Quem chama | Entrada | Resposta |
 |------|-----------|---------|----------|
@@ -19,6 +19,7 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 
 - **O token:** o `access_token` é um JWT de 8 horas. Toda chamada protegida o envia no cabeçalho `Authorization: Bearer <token>`. O `usuario` traz `id`, `name`, `email`, `role` (`medico`, `recepcionista`, `paciente`), `specialty` e `patient_id` — nunca o hash da senha nem os controles internos da conta.
 - **No backend:** `routers/auth.py` → `AuthService.login()` → `UserRepository`. O `GET /auth/me` usa a mesma conferência de sessão de toda rota protegida (`get_current_user`), que relê a conta no banco a cada requisição — é a rota que o frontend chama para reidratar a sessão depois de um F5.
+- **No frontend:** a tela `pages/login` (rota `/login`, só para quem não está logado) usa o formulário reutilizável `components/login-form` (Reactive Forms), que envia o formulário `x-www-form-urlencoded` pelo `AuthService.login()` e mostra a mensagem do `detail` em caso de erro. O token e o `usuario` ficam no `sessionStorage` da aba e num `signal`; daí em diante o interceptor (`interceptors/auth.interceptor.ts`) põe o `Authorization: Bearer` em toda chamada. Quando qualquer tela recebe **401**, a sessão é limpa e a pessoa vai para `/login?returnUrl=<tela onde estava>`; depois de entrar, volta para essa tela (só endereços internos do app, que começam com `/`).
 - **Um só "não":** e-mail que não existe, conta sem senha definida, conta desativada e senha errada devolvem a **mesma** resposta — `401 {"detail": "E-mail ou senha inválidos."}`, byte a byte —, e os três primeiros casos também rodam o bcrypt (contra um hash fictício), para o tempo de resposta não revelar quais e-mails são contas da clínica.
 - **Bloqueio por tentativas:** a 10ª senha errada seguida trava a conta por 5 minutos (e ainda devolve 401); enquanto ela estiver travada, o login devolve **429** com o cabeçalho `Retry-After` (segundos até liberar), mesmo com a senha certa. Login certo zera o contador; trava vencida libera a conta com 10 tentativas novas.
 - **Sair:** o logout invalida **todas** as sessões da conta (incrementa a versão de token dela): o token usado, e qualquer outro emitido antes, passam a receber 401.
@@ -50,20 +51,24 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 
 ## Passo 4 — Finalizar e fazer upload
 
-Quando o médico clica em "Finalizar", acontece um **encadeamento atômico** (em `consultation-recording.component.ts`):
+Quando o médico clica em "Finalizar", acontece um **encadeamento** (em `consultation-recording.component.ts`, método `sendAudio()`):
 
 ```typescript
-this.consultationService.createConsultation({ paciente_id: this.patientId })
+this.resolveConsultationId()   // cria a consulta só na primeira tentativa; depois, reaproveita o ID
   .pipe(
-    switchMap(consultation =>
-      this.consultationService.uploadConsultationAudio(consultation.id!, audioBlob)
+    switchMap(consultationId =>
+      this.consultationService.uploadConsultationAudio(consultationId, audioBlob)
     ),
     takeUntilDestroyed(this.destroyRef)
   )
   .subscribe({ ... });
 ```
 
-Em português: **"primeiro crie a consulta; assim que ela existir e eu tiver o ID, envie o áudio para ela."** O `switchMap` (RxJS) é o operador que faz esse "primeiro isso, depois aquilo".
+Em português: **"primeiro garanta a consulta (crie-a, se ainda não existir); com o ID em mãos, envie o áudio para ela."** O `switchMap` (RxJS) é o operador que faz esse "primeiro isso, depois aquilo".
+
+- **O áudio fica guardado na tela** (`audioBlob`, um `signal`) até o envio dar certo, e o microfone é liberado assim que a gravação termina.
+- **Sessão expirada no envio (401):** a tela não sai do lugar — a gravação só existe na memória do navegador, e navegar a destruiria. As duas chamadas do envio (`POST /consultations/` e `POST /consultations/{id}/audio`) desligam o redirecionamento do interceptor (`REDIRECIONAR_EM_401`), e a tela passa ao estado `SESSION_EXPIRED`: mostra "Sua sessão expirou, entre novamente para enviar." com o formulário de login ali mesmo. Ao entrar de novo, o **mesmo áudio** é reenviado **para a mesma consulta** (o ID guardado na primeira tentativa), sem criar consulta duplicada.
+- **Outra falha no envio** (servidor fora do ar, erro 500): a tela de erro oferece **"Enviar novamente"**, com o mesmo áudio e a mesma consulta.
 
 No backend (`routers/consultation.py`), o endpoint `POST /consultations/{id}/audio`:
 1. Salva o arquivo de áudio em `backend/uploads/audios/`.

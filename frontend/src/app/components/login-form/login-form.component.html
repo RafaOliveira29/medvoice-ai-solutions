@@ -1,0 +1,31 @@
+<form class="login-form" [formGroup]="loginForm" (ngSubmit)="onSubmit()" novalidate>
+
+  <div class="form-group">
+    <label for="login-email">E-mail</label>
+    <input id="login-email" type="email" formControlName="email" autocomplete="username" placeholder="voce@clinica.com" [class.is-invalid]="isFieldInvalid('email')" />
+    <div class="error-message" *ngIf="isFieldInvalid('email')">
+      Informe um e-mail válido.
+    </div>
+  </div>
+
+  <div class="form-group">
+    <label for="login-password">Senha</label>
+    <input id="login-password" type="password" formControlName="password" autocomplete="current-password" [class.is-invalid]="isFieldInvalid('password')" />
+    <div class="error-message" *ngIf="isFieldInvalid('password')">
+      Informe a senha.
+    </div>
+  </div>
+
+  <div class="form-error-alert" role="alert" *ngIf="errorMessage()">
+    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+    {{ errorMessage() }}
+  </div>
+
+  <button type="submit" class="btn-primary" [disabled]="isSubmitting()">
+    <span *ngIf="!isSubmitting()">Entrar</span>
+    <span *ngIf="isSubmitting()" class="loading-content">
+      <div class="spinner-small"></div> Entrando...
+    </span>
+  </button>
+
+</form>

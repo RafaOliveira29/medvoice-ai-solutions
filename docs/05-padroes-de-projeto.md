@@ -99,8 +99,9 @@ Classe-base que centraliza a URL da API e o `HttpClient`; `PatientService`, `Con
 
 ### Outros padrões observados
 - **Container/Presentational** (Smart vs Dumb Components).
-- **Reactive Forms** (validação declarativa no `patient-form`).
+- **Reactive Forms** (validação declarativa no `patient-form` e no `login-form`).
 - **Polling** (acompanhar processamento assíncrono).
-- **State machine** de gravação (`IDLE/RECORDING/PAUSED/FINISHED/ERROR`).
+- **State machine** de gravação (`IDLE/RECORDING/PAUSED/FINISHED/SESSION_EXPIRED/ERROR`). O `SESSION_EXPIRED` é o 401 no envio: a gravação fica guardada e o login acontece na própria tela.
+- **Componente reutilizável com saída por evento:** o `login-form` não sabe para onde ir depois do login — ele emite `autenticado` (`@Output`) e quem o usa decide: a página `/login` volta para a tela de origem; a gravação reenvia o áudio.
 - **`forkJoin` + `catchError`** com **degradação graciosa** no perfil (se as consultas falharem, a tela ainda carrega o paciente).
 - **Facade** sobre APIs do navegador (`AudioRecordingService` encapsula `MediaRecorder`/Web Audio).

@@ -63,7 +63,7 @@ Fora de `app/`, na própria pasta `backend/`:
 | `interceptors/` | O "carimbo" de cada chamada: `auth.interceptor.ts` põe o token Bearer nas chamadas à API e trata o 401 (sessão vencida) num lugar só |
 | `guards/` | Os "porteiros" das rotas: `auth.guard.ts` (`authGuard` exige sessão, `papelGuard` exige um papel, `publicOnlyGuard` deixa entrar só quem não está logado) |
 | `pages/` | Telas "inteligentes" (Smart Components) que buscam dados |
-| `components/` | Componentes reutilizáveis: `consultation-card` (card de consulta, apresentacional) e `sidebar` (navegação lateral retrátil global, com logo, "Pacientes" e "Configurações") |
+| `components/` | Componentes reutilizáveis: `consultation-card` (card de consulta, apresentacional), `sidebar` (navegação lateral retrátil global, com logo, "Pacientes" e "Configurações") e `login-form` (o formulário de entrada, usado na tela `/login` e dentro da gravação quando a sessão expira) |
 | `environments/` | Configuração de ambiente (URL da API) |
 
 ### Smart vs Dumb Components
@@ -76,11 +76,12 @@ Fora de `app/`, na própria pasta `backend/`:
 
 | Página | Rota | Função |
 |--------|------|--------|
+| `login` | `/login` | Entrada no sistema (só para quem não está logado); depois do login, volta para a tela de onde a pessoa veio |
 | `patient-list` | `/patients` | Lista e busca de pacientes |
 | `patient-form` | `/patients/new` e `/patients/edit/:id` | Cadastro e edição (Reactive Forms) |
 | `patient-profile` | `/patients/:id` | Perfil do paciente + histórico de consultas + receituário |
 | `consultation-start` | `.../consultations/new` | Tela de início da consulta |
-| `consultation-recording` | `.../consultations/record` | Gravação de áudio + ondas em tempo real |
+| `consultation-recording` | `.../consultations/record` | Gravação de áudio + ondas em tempo real; se a sessão expirar no envio, pede o login ali mesmo e reenvia o áudio guardado |
 | `consultation-processing` | `.../:consultationId/process` | Tela de "processando" com polling |
 | `consultation-report` | `.../:consultationId/report` | Visualização e edição do laudo + vínculo de receitas (multiselect) |
 | `prescription-form` | `.../prescriptions/new` e `.../prescriptions/:prescriptionId/edit` | Cadastro/edição de receita + vínculo de laudos (multiselect) |

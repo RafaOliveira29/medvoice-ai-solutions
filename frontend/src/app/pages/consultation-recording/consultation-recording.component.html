@@ -13,10 +13,25 @@
     </div>
     <h2>Não foi possível gravar</h2>
     <p>{{ errorMessage() }}</p>
-    <button class="btn-primary mt-4" (click)="cancelRecording()">Voltar ao Perfil</button>
+    <div class="error-actions mt-4">
+      <button class="btn-primary" *ngIf="hasPendingAudio()" (click)="sendAudio()">Enviar novamente</button>
+      <button class="btn-primary" [class.btn-ghost]="hasPendingAudio()" (click)="cancelRecording()">Voltar ao Perfil</button>
+    </div>
   </div>
 
-  <div class="recorder-wrapper" *ngIf="state() !== 'ERROR'">
+  <div class="error-container session-expired" *ngIf="state() === 'SESSION_EXPIRED'">
+    <div class="icon-circle warning">
+      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+    </div>
+    <h2>Sua sessão expirou, entre novamente para enviar.</h2>
+    <p>A gravação de {{ formattedTime() }} continua guardada nesta tela e é enviada assim que você entrar.</p>
+    <div class="login-panel">
+      <app-login-form (autenticado)="sendAudio()"></app-login-form>
+    </div>
+    <button class="btn-ghost mt-4" (click)="cancelRecording()">Descartar gravação</button>
+  </div>
+
+  <div class="recorder-wrapper" *ngIf="state() !== 'ERROR' && state() !== 'SESSION_EXPIRED'">
 
     <div class="status-badge" [ngClass]="state().toLowerCase()">
       <span class="dot" *ngIf="state() === 'RECORDING'"></span>
