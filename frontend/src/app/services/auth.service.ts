@@ -1,0 +1,94 @@
+import { Injectable, DestroyRef, computed, inject, signal } from '@angular/core';
+import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Observable, map, tap } from 'rxjs';
+import { BaseService } from './base.service';
+import { LoginResponse, UsuarioSessao } from '../models/auth.model';
+import { PAPEIS } from '../models/enums';
+
+interface Sessao {
+  access_token: string;
+  usuario: UsuarioSessao;
+}
+
+@Injectable({
+  providedIn: 'root'
+})
+export class AuthService extends BaseService {
+  private static readonly STORAGE_KEY = 'medvoice-sessao';
+
+  private readonly sessao = signal<Sessao | null>(this.lerSessaoGuardada());
+  private destroyRef = inject(DestroyRef);
+
+  readonly usuario = computed(() => this.sessao()?.usuario ?? null);
+  readonly papel = computed(() => this.usuario()?.role ?? null);
+  readonly logado = computed(() => this.sessao() !== null);
+
+  constructor(http: HttpClient) {
+    super(http);
+  }
+
+  token(): string | null {
+    return this.sessao()?.access_token ?? null;
+  }
+
+  login(email: string, senha: string): Observable<UsuarioSessao> {
+    const body = new HttpParams().set('username', email).set('password', senha);
+    const headers = new HttpHeaders({ 'Content-Type': 'application/x-www-form-urlencoded' });
+    return this.http.post<LoginResponse>(`${this.apiUrl}/auth/login`, body, { headers }).pipe(
+      tap(resposta => this.guardarSessao({ access_token: resposta.access_token, usuario: resposta.usuario })),
+      map(resposta => resposta.usuario)
+    );
+  }
+
+  revalidar(): void {
+    const sessaoAtual = this.sessao();
+    if (!sessaoAtual) return;
+
+    this.http.get<UsuarioSessao>(`${this.apiUrl}/auth/me`)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (usuario) => {
+          if (this.sessao()?.access_token === sessaoAtual.access_token) {
+            this.guardarSessao({ access_token: sessaoAtual.access_token, usuario });
+          }
+        },
+        error: () => {}
+      });
+  }
+
+  limparSessao(): void {
+    this.sessao.set(null);
+    try {
+      sessionStorage.removeItem(AuthService.STORAGE_KEY);
+    } catch {
+    }
+  }
+
+  private guardarSessao(sessao: Sessao): void {
+    this.sessao.set(sessao);
+    try {
+      sessionStorage.setItem(AuthService.STORAGE_KEY, JSON.stringify(sessao));
+    } catch {
+    }
+  }
+
+  private lerSessaoGuardada(): Sessao | null {
+    try {
+      const guardada = sessionStorage.getItem(AuthService.STORAGE_KEY);
+      if (!guardada) return null;
+      const valor: unknown = JSON.parse(guardada);
+      return ehSessao(valor) ? valor : null;
+    } catch {
+      return null;
+    }
+  }
+}
+
+function ehSessao(valor: unknown): valor is Sessao {
+  if (typeof valor !== 'object' || valor === null) return false;
+  const { access_token, usuario } = valor as Record<string, unknown>;
+  if (typeof access_token !== 'string' || typeof usuario !== 'object' || usuario === null) return false;
+  const { id, name, role } = usuario as Record<string, unknown>;
+  return typeof id === 'number' && typeof name === 'string' && (PAPEIS as readonly unknown[]).includes(role);
+}

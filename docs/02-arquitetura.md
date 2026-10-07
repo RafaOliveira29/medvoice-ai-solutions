@@ -1,6 +1,6 @@
 # 02 — Arquitetura
 
-**Última atualização:** 2026-06-05
+**Última atualização:** 2026-10-07
 
 ---
 
@@ -73,3 +73,4 @@ A regra de ouro: **cada camada só fala com a camada imediatamente abaixo**. Nen
 
 - O frontend nunca usa `HttpClient` diretamente nas telas: passa por uma **camada de serviço** (`PatientService`, `ConsultationService`) que herda de uma `BaseService` comum (centraliza a URL da API).
 - A URL base fica em `frontend/src/environments/environment.ts` (`apiUrl`).
+- **Sessão:** depois do login, o token fica no `sessionStorage` da aba (fechou a aba, acabou a sessão; cada aba pode ter um perfil diferente). Um **interceptor** HTTP (`interceptors/auth.interceptor.ts`) põe o cabeçalho `Authorization: Bearer <token>` em toda chamada à API, menos no `POST /auth/login`, e nunca o envia para outro endereço. Uma resposta **401** em rota protegida encerra a sessão e leva a pessoa para `/login`, guardando de onde ela veio (`returnUrl`); 403, 409 e falha de conexão voltam para a tela tratar, sem deslogar.

@@ -1,6 +1,6 @@
 # 03 — Estrutura de Pastas
 
-**Última atualização:** 2026-09-29
+**Última atualização:** 2026-10-07
 
 ---
 
@@ -55,11 +55,13 @@ Fora de `app/`, na própria pasta `backend/`:
 | Pasta / Arquivo | Papel |
 |-----------------|-------|
 | `main.ts` | Ponto de entrada: "liga" a aplicação Angular |
-| `app.config.ts` | Configuração global (rotas, HttpClient, máscaras de input) |
+| `app.config.ts` | Configuração global (rotas, HttpClient com o interceptor de sessão, máscaras de input) e a revalidação da sessão ao abrir o app |
 | `app.routes.ts` | Tabela de rotas: mapeia URLs para telas |
 | `app.ts` / `app.html` | Componente raiz (shell do app): hospeda a **sidebar** lateral fixa e o `<router-outlet>` (onde as telas aparecem) |
-| `models/` | Interfaces TypeScript (`Patient`, `Consultation`, `Prescription`) — os contratos de dados |
-| `services/` | Camada de serviço: toda a comunicação HTTP com o backend + gravação de áudio |
+| `models/` | Interfaces TypeScript (`Patient`, `Consultation`, `Prescription`, `UsuarioSessao`) — os contratos de dados. O `enums.ts` espelha o vocabulário do `backend/app/models/enums.py` (papel e especialidade) |
+| `services/` | Camada de serviço: toda a comunicação HTTP com o backend + gravação de áudio. O `auth.service.ts` guarda a sessão (token e usuário) e faz o login |
+| `interceptors/` | O "carimbo" de cada chamada: `auth.interceptor.ts` põe o token Bearer nas chamadas à API e trata o 401 (sessão vencida) num lugar só |
+| `guards/` | Os "porteiros" das rotas: `auth.guard.ts` (`authGuard` exige sessão, `papelGuard` exige um papel, `publicOnlyGuard` deixa entrar só quem não está logado) |
 | `pages/` | Telas "inteligentes" (Smart Components) que buscam dados |
 | `components/` | Componentes reutilizáveis: `consultation-card` (card de consulta, apresentacional) e `sidebar` (navegação lateral retrátil global, com logo, "Pacientes" e "Configurações") |
 | `environments/` | Configuração de ambiente (URL da API) |
