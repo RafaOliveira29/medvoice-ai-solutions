@@ -1,6 +1,6 @@
 # 04 — Fluxo Ponta a Ponta
 
-**Última atualização:** 2026-09-29
+**Última atualização:** 2026-10-07
 
 Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada etapa.
 
@@ -8,7 +8,22 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 
 ## Passo 0 — Entrar no sistema (sessão)
 
-> Backend pronto; as telas de login chegam na próxima entrega. **Todas as rotas dos passos seguintes** (`/patients`, `/consultations`, `/prescriptions`) **exigem sessão**: sem token, respondem 401. A restrição por papel em cada rota (o que a recepcionista pode e o que só o médico pode) chega na entrega seguinte; os áudios gravados, servidos em `/audios`, seguem públicos até ganharem rota própria com sessão.
+> Backend pronto; as telas de login chegam na próxima entrega. **Todas as rotas dos passos seguintes** (`/patients`, `/consultations`, `/prescriptions`) **exigem sessão** (sem token, 401) **e o papel certo** (papel errado, 403 `{"detail": "Seu perfil não tem acesso a este recurso."}`) — ver "Quem acessa cada rota" abaixo. Os áudios gravados, servidos em `/audios`, seguem públicos até ganharem rota própria com sessão.
+
+### Quem acessa cada rota (menor privilégio)
+
+| Rota | Médico | Recepcionista | Paciente |
+|------|:------:|:-------------:|:--------:|
+| `POST /patients/` · `GET /patients/` · `PUT /patients/{id}` (cadastro) | ✅ | ✅ | — |
+| `GET /patients/{id}` (dados cadastrais, sem histórico clínico) | ✅ | ✅ | ✅ |
+| `GET /patients/{id}/consultations` · `GET /patients/{id}/prescriptions` (histórico clínico) | ✅ | **403** | ✅ |
+| `DELETE /patients/{id}` (apaga o prontuário em cascata) | ✅ | — | — |
+| `/consultations/…` (7 rotas: gravar, processar, ler e editar laudo) | ✅ | — | — |
+| `/prescriptions/…` (5 rotas) | ✅ | — | — |
+
+- **A recepcionista** cadastra, lista e edita pacientes, mas não lê conteúdo clínico: o histórico de um paciente devolve 403 para ela — a função dela não exige laudo nem receita. Excluir um paciente também não é dela, porque a exclusão apaga, em cascata, consultas, laudos e receitas.
+- **O paciente** passa nas rotas de histórico porque, a partir do portal dele, vai ler o próprio prontuário. O isolamento — cada paciente só o seu — entra junto com as contas de paciente, numa entrega futura; até lá, nenhuma conta de paciente existe.
+- Uma rota nova nesses routers só passa no teste `tests/test_matriz_de_acesso.py` se ganhar a sua linha nesta tabela.
 
 | Rota | Quem chama | Entrada | Resposta |
 |------|-----------|---------|----------|
@@ -100,18 +115,20 @@ O `LLMReportService` (`services/report/llm_service.py`) envia ao **Google Gemini
 ## Passo 7 — Salvar resultado
 
 ```python
-update_data = ConsultationUpdate(
+update_data = ConsultationInternalUpdate(
     transcricao=texto_transcrito,
     laudo=laudo_gerado,
-    status="finalizada"
+    status=StatusConsulta.FINALIZADA
 )
 self.update_consultation(consultation_id, update_data)
 ```
 
-Se algo falhar em qualquer ponto, um bloco `try/except` grava `status="erro_processamento"`.
+Se algo falhar em qualquer ponto, um bloco `try/except` grava `status="erro_processamento"`. O `ConsultationInternalUpdate` é o DTO **interno** — só o upload do áudio e este processamento o usam para gravar status, áudio e transcrição; a API pública não tem esses campos.
 
 ## Passo 8 — Visualizar e editar o laudo
 
 - A tela `consultation-processing` faz **polling**: a cada 2 segundos chama `GET /consultations/{id}` e checa o `status`.
 - Quando vira `"finalizada"`, navega para `consultation-report`.
 - A tela de laudo "desmonta" o Markdown nas 4 seções (`split('### ')`), permite **editar** cada uma, e salva via `PUT /consultations/{id}` (reconstruindo o Markdown).
+- O `PUT /consultations/{id}` aceita **só** o `laudo` e as receitas vinculadas (`prescription_ids`); qualquer outro campo enviado é ignorado. Status, transcrição e caminho do áudio só mudam pelo upload e pelo processamento (Passos 4 a 7). Do mesmo jeito, `POST /consultations/` aceita só o `paciente_id`: toda consulta nasce `pendente` e sem laudo.
+- O histórico de consultas do perfil vem de `GET /patients/{id}/consultations` (só médico e paciente); `GET /patients/{id}` traz apenas os dados cadastrais, sem laudos nem transcrições, porque também é lido pela recepcionista.
