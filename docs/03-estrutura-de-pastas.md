@@ -36,7 +36,7 @@ Analogia: uma **fábrica com setores especializados**. Cada pasta tem uma única
 | `services/transcription/` | Serviço de IA | Converte áudio em texto (Whisper) |
 | `services/report/` | Serviço de IA | Converte texto em laudo (Google Gemini) |
 | `utils/` | Utilitários | Ferramentas transversais: salvar arquivo de upload (`file_handler.py`), o "relógio" único do sistema (`datetime.py`: `agora()` em UTC com fuso e `combinar()` de data + hora no fuso local) e a base criptográfica (`security.py`: hash e verificação de senha com bcrypt, criação e leitura do token de sessão JWT, token descartável e seu hash sha256) |
-| `uploads/audios/` | Armazenamento | Onde os áudios enviados são gravados em disco |
+| `uploads/audios/` | Armazenamento | Onde os áudios das consultas são gravados em disco (a pasta vem de `UPLOAD_DIR`), com nome aleatório. Não é servida diretamente: cada gravação só sai pela rota `GET /consultations/{id}/audio`, com sessão e regra de prontuário |
 
 Fora de `app/`, na própria pasta `backend/`:
 

@@ -56,7 +56,7 @@ O `config.py` (pydantic-settings) lê o `backend/.env` pelo **caminho absoluto**
 | `MAX_UPLOAD_BYTES` | — | `26214400` (25 MB) | Tamanho máximo de upload |
 | `TIMEZONE` | — | `America/Sao_Paulo` | Fuso horário de referência |
 
-Chave vazia no `.env` conta como ausente: a obrigatória falha, a opcional usa o padrão. O `JWT_SECRET` já assina os tokens em `utils/security.py` (as rotas de login chegam nas próximas entregas) e o `TIMEZONE` já é usado pelo relógio `utils/datetime.py`; `FRONTEND_URL`, `UPLOAD_DIR`, `UPLOAD_DIR_DOCUMENTOS` e `MAX_UPLOAD_BYTES` já são lidas e validadas, mas só passam a ser consumidas pelo código nas próximas entregas da parte 2 (primeiro acesso, agenda e endurecimento do upload).
+Chave vazia no `.env` conta como ausente: a obrigatória falha, a opcional usa o padrão. O `JWT_SECRET` assina os tokens de sessão (`utils/security.py`, usado pelo `/auth`), o `TIMEZONE` é usado pelo relógio `utils/datetime.py` e o `UPLOAD_DIR` é a **fonte única** da pasta de áudios — gravação, leitura pela rota protegida, transcrição e exclusão (`utils/file_handler.py`); `FRONTEND_URL`, `UPLOAD_DIR_DOCUMENTOS` e `MAX_UPLOAD_BYTES` já são lidas e validadas, mas só passam a ser consumidas pelo código nas próximas entregas da parte 2 (primeiro acesso, importação de laudos e endurecimento do upload).
 
 ## Frontend
 
@@ -79,4 +79,4 @@ Chave vazia no `.env` conta como ausente: a obrigatória falha, a opcional usa o
 - Comunicação **Frontend ↔ Backend** via **HTTP/REST** (JSON + upload multipart).
 - URL base configurada em `frontend/src/environments/environment.ts` (`apiUrl: http://localhost:8000`).
 - **CORS restrito:** o backend só atende chamadas de navegador vindas das origens em `CORS_ORIGINS` (localmente, `http://localhost:4200`), com métodos (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`) e cabeçalhos (`Authorization`, `Content-Type`) em lista explícita e sem credenciais de cookie (`allow_credentials` desligado). Uma origem fora da lista recebe `400 Disallowed CORS origin` no preflight. Dos cabeçalhos da resposta, o navegador só entrega ao JavaScript de outra origem os da lista segura do CORS e os expostos explicitamente: o backend expõe **apenas o `Retry-After`** (`expose_headers`), para a tela de login ler quanto falta para a conta bloqueada liberar (429).
-- O backend serve os áudios gravados como estáticos na rota `/audios`.
+- Os áudios gravados **não** são servidos como arquivos estáticos: cada um sai só pela rota `GET /consultations/{id}/audio`, com sessão e regra de prontuário, e sem cache.

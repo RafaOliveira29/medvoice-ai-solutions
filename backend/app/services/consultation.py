@@ -1,10 +1,15 @@
+from pathlib import Path
 from typing import Union
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
+from app.exceptions import NotFoundError
 from app.models.enums import StatusConsulta
 from app.repositories.consultation import ConsultationRepository
+from app.schemas.auth import CurrentUser
 from app.schemas.consultation import ConsultationCreate, ConsultationInternalUpdate, ConsultationUpdate
 from app.database import SessionLocal
+from app.services.policies import MENSAGEM_CONSULTA_NAO_ENCONTRADA, assert_pode_ver_consulta
+from app.utils.file_handler import MENSAGEM_AUDIO_NAO_ENCONTRADO, apagar_audio, caminho_do_audio
 
 class ConsultationService:
     def __init__(self, db: Session):
@@ -66,9 +71,25 @@ class ConsultationService:
             prescriptions.append(prescription)
         return prescriptions
 
+    def arquivo_de_audio(self, consultation_id: int, usuario: CurrentUser) -> Path:
+        consulta = self.repository.get_by_id(consultation_id)
+        if consulta is None:
+            raise NotFoundError(MENSAGEM_CONSULTA_NAO_ENCONTRADA)
+        # a política vem antes do arquivo: a resposta não revela se a consulta de outro prontuário tem áudio
+        assert_pode_ver_consulta(usuario, consulta)
+        if not consulta.audio_path:
+            raise NotFoundError(MENSAGEM_AUDIO_NAO_ENCONTRADO)
+        caminho = caminho_do_audio(consulta.audio_path)
+        if not caminho.is_file():
+            raise NotFoundError(MENSAGEM_AUDIO_NAO_ENCONTRADO)
+        return caminho
+
     def delete_consultation(self, consultation_id: int):
         db_consultation = self.get_consultation_by_id(consultation_id)
+        audio_path = db_consultation.audio_path
         self.repository.delete(db_consultation)
+        # o arquivo só sai depois do commit: se o banco falhar, a gravação continua com a consulta que a referencia
+        apagar_audio(audio_path)
         return {"detail": "Consulta excluída com sucesso"}
 
     def process_consultation_data(self, consultation_id: int):
@@ -85,7 +106,7 @@ class ConsultationService:
             patient = patient_service.get_patient_by_id(consultation.paciente_id)
 
             transcriber = get_transcription_service()
-            texto_transcrito = transcriber.transcribe(consultation.audio_path)
+            texto_transcrito = transcriber.transcribe(str(caminho_do_audio(consultation.audio_path)))
 
             report_generator = get_report_service()
             patient_info = {"name": patient.name}
