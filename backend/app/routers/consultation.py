@@ -4,7 +4,9 @@ from sqlalchemy.orm import Session
 from typing import List
 
 from app.database import get_db
+from app.dependencies.auth import require_medico
 from app.models.enums import StatusConsulta
+from app.schemas.auth import CurrentUser
 from app.schemas.consultation import ConsultationResponse, ConsultationCreate, ConsultationUpdate
 from app.schemas.prescription import PrescriptionResponse
 from app.services.consultation import ConsultationService, process_consultation_in_background
@@ -16,28 +18,39 @@ UPLOAD_DIR = "uploads/audios"
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 @router.post("/", response_model=ConsultationResponse, status_code=status.HTTP_201_CREATED)
-def create_consultation(consultation: ConsultationCreate, db: Session = Depends(get_db)):
+def create_consultation(
+    consultation: ConsultationCreate, usuario: CurrentUser = Depends(require_medico), db: Session = Depends(get_db)
+):
     service = ConsultationService(db)
     return service.create_consultation(consultation)
 
 @router.get("/", response_model=List[ConsultationResponse])
-def read_consultations(db: Session = Depends(get_db)):
+def read_consultations(usuario: CurrentUser = Depends(require_medico), db: Session = Depends(get_db)):
     service = ConsultationService(db)
     return service.get_all_consultations()
 
 @router.get("/{consultation_id}", response_model=ConsultationResponse)
-def read_consultation(consultation_id: int, db: Session = Depends(get_db)):
+def read_consultation(
+    consultation_id: int, usuario: CurrentUser = Depends(require_medico), db: Session = Depends(get_db)
+):
     service = ConsultationService(db)
     return service.get_consultation_by_id(consultation_id)
 
 @router.get("/{consultation_id}/prescriptions", response_model=List[PrescriptionResponse])
-def read_consultation_prescriptions(consultation_id: int, db: Session = Depends(get_db)):
+def read_consultation_prescriptions(
+    consultation_id: int, usuario: CurrentUser = Depends(require_medico), db: Session = Depends(get_db)
+):
     service = ConsultationService(db)
     consultation = service.get_consultation_by_id(consultation_id)
     return consultation.receitas
 
 @router.put("/{consultation_id}", response_model=ConsultationResponse)
-def update_consultation(consultation_id: int, consultation: ConsultationUpdate, db: Session = Depends(get_db)):
+def update_consultation(
+    consultation_id: int,
+    consultation: ConsultationUpdate,
+    usuario: CurrentUser = Depends(require_medico),
+    db: Session = Depends(get_db),
+):
     service = ConsultationService(db)
     return service.update_consultation(consultation_id, consultation)
 
@@ -46,6 +59,7 @@ def upload_audio(
     consultation_id: int,
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
+    usuario: CurrentUser = Depends(require_medico),
     db: Session = Depends(get_db)
 ):
     service = ConsultationService(db)
@@ -65,6 +79,8 @@ def upload_audio(
     return updated_consultation
 
 @router.delete("/{consultation_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_consultation(consultation_id: int, db: Session = Depends(get_db)):
+def delete_consultation(
+    consultation_id: int, usuario: CurrentUser = Depends(require_medico), db: Session = Depends(get_db)
+):
     service = ConsultationService(db)
     service.delete_consultation(consultation_id)

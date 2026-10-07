@@ -1,6 +1,6 @@
 # 04 — Fluxo Ponta a Ponta
 
-**Última atualização:** 2026-09-29
+**Última atualização:** 2026-10-07
 
 Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada etapa.
 
@@ -8,7 +8,22 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 
 ## Passo 0 — Entrar no sistema (sessão)
 
-> Backend pronto; as telas de login chegam na próxima entrega. **Todas as rotas dos passos seguintes** (`/patients`, `/consultations`, `/prescriptions`) **exigem sessão**: sem token, respondem 401. A restrição por papel em cada rota (o que a recepcionista pode e o que só o médico pode) chega na entrega seguinte; os áudios gravados, servidos em `/audios`, seguem públicos até ganharem rota própria com sessão.
+> Backend pronto; as telas de login chegam na próxima entrega. **Todas as rotas dos passos seguintes** (`/patients`, `/consultations`, `/prescriptions`) **exigem sessão** (sem token, 401) **e o papel certo** (papel errado, 403 `{"detail": "Seu perfil não tem acesso a este recurso."}`) — ver "Quem acessa cada rota" abaixo. Os áudios gravados, servidos em `/audios`, seguem públicos até ganharem rota própria com sessão.
+
+### Quem acessa cada rota (menor privilégio)
+
+| Rota | Médico | Recepcionista | Paciente |
+|------|:------:|:-------------:|:--------:|
+| `POST /patients/` · `GET /patients/` · `PUT /patients/{id}` (cadastro) | ✅ | ✅ | — |
+| `GET /patients/{id}` (dados cadastrais, sem histórico clínico) | ✅ | ✅ | ✅ |
+| `GET /patients/{id}/consultations` · `GET /patients/{id}/prescriptions` (histórico clínico) | ✅ | **403** | ✅ |
+| `DELETE /patients/{id}` (apaga o prontuário em cascata) | ✅ | — | — |
+| `/consultations/…` (7 rotas: gravar, processar, ler e editar laudo) | ✅ | — | — |
+| `/prescriptions/…` (5 rotas) | ✅ | — | — |
+
+- **A recepcionista** cadastra, lista e edita pacientes, mas não lê conteúdo clínico: o histórico de um paciente devolve 403 para ela — a função dela não exige laudo nem receita. Excluir um paciente também não é dela, porque a exclusão apaga, em cascata, consultas, laudos e receitas.
+- **O paciente** passa nas rotas de histórico porque, a partir do portal dele, vai ler o próprio prontuário. O isolamento — cada paciente só o seu — entra junto com as contas de paciente, numa entrega futura; até lá, nenhuma conta de paciente existe.
+- Uma rota nova nesses routers só passa no teste `tests/test_matriz_de_acesso.py` se ganhar a sua linha nesta tabela.
 
 | Rota | Quem chama | Entrada | Resposta |
 |------|-----------|---------|----------|

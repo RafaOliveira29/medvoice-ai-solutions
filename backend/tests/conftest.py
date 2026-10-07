@@ -85,20 +85,33 @@ def client() -> Iterator[TestClient]:
         yield test_client
 
 # token de um login de verdade, sem dependency_overrides: sobrescrever get_current_user esconderia a regressão
-@pytest.fixture
-def cliente_medico(client: TestClient) -> Iterator[TestClient]:
-    email, senha = "medico.da.suite@teste.com", secrets.token_urlsafe(16)
+def cliente_logado(client: TestClient, papel: Papel) -> TestClient:
+    email, senha = f"{papel.value}.da.suite@teste.com", secrets.token_urlsafe(16)
+    dados_de_medico = {"specialty": Especialidade.CLINICA_GERAL, "crm": "000001-SP"} if papel is Papel.MEDICO else {}
     with SessionLocal() as db:
         UserRepository(db).create(
             User(
-                name="Médico da Suíte",
+                name=f"Conta {papel.value} da suíte",
                 email=email,
-                role=Papel.MEDICO,
-                specialty=Especialidade.CLINICA_GERAL,
-                crm="000001-SP",
+                role=papel,
                 password_hash=hash_senha(senha),
+                **dados_de_medico,
             )
         )
     token = client.post("/auth/login", data={"username": email, "password": senha}).json()["access_token"]
-    with TestClient(app, headers={"Authorization": f"Bearer {token}"}) as test_client:
+    return TestClient(app, headers={"Authorization": f"Bearer {token}"})
+
+@pytest.fixture
+def cliente_medico(client: TestClient) -> Iterator[TestClient]:
+    with cliente_logado(client, Papel.MEDICO) as test_client:
+        yield test_client
+
+@pytest.fixture
+def cliente_recepcionista(client: TestClient) -> Iterator[TestClient]:
+    with cliente_logado(client, Papel.RECEPCIONISTA) as test_client:
+        yield test_client
+
+@pytest.fixture
+def cliente_paciente(client: TestClient) -> Iterator[TestClient]:
+    with cliente_logado(client, Papel.PACIENTE) as test_client:
         yield test_client
