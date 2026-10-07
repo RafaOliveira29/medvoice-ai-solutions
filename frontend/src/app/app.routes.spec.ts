@@ -1,0 +1,107 @@
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { provideEnvironmentNgxMask } from 'ngx-mask';
+import { routes } from './app.routes';
+import { UsuarioSessao } from './models/auth.model';
+import { Papel } from './models/enums';
+
+interface Chegada {
+  url: string;
+  tela: string;
+  harness: RouterTestingHarness;
+}
+
+async function navegar(url: string, role: Papel | null): Promise<Chegada> {
+  if (role !== null) {
+    const usuario: UsuarioSessao = { id: 1, name: 'Teste', email: 'teste@medvoice.local', role, specialty: null, patient_id: null };
+    sessionStorage.setItem('medvoice-sessao', JSON.stringify({ access_token: crypto.randomUUID(), usuario }));
+  }
+  TestBed.configureTestingModule({
+    providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting(), provideEnvironmentNgxMask()]
+  });
+  const harness = await RouterTestingHarness.create();
+  await harness.navigateByUrl(url);
+  return {
+    url: TestBed.inject(Router).url,
+    tela: harness.routeNativeElement?.textContent ?? '',
+    harness
+  };
+}
+
+describe('rotas por papel', () => {
+  afterEach(() => sessionStorage.clear());
+
+  describe('os 6 casos de borda da MED-27', () => {
+    it('/ sem sessão leva a /login', async () => {
+      expect((await navegar('/', null)).url).toBe('/login');
+    });
+
+    it('/login com sessão leva à rota inicial do papel', async () => {
+      expect((await navegar('/login', 'medico')).url).toBe('/patients');
+    });
+
+    it('/login sem sessão mostra a tela de entrada', async () => {
+      const chegada = await navegar('/login', null);
+
+      expect(chegada.url).toBe('/login');
+      expect(chegada.harness.routeNativeElement?.querySelector('app-login-form')).toBeTruthy();
+    });
+
+    it('/patients sem sessão leva a /login com returnUrl', async () => {
+      expect((await navegar('/patients', null)).url).toBe('/login?returnUrl=%2Fpatients');
+    });
+
+    it('/portal como médico mostra o 404 enquanto o portal não existe (MED-38)', async () => {
+      const chegada = await navegar('/portal', 'medico');
+
+      expect(chegada.url).toBe('/portal');
+      expect(chegada.tela).toContain('Página não encontrada');
+    });
+
+    it('/url-invalida mostra o 404 com o botão de voltar ao início', async () => {
+      const chegada = await navegar('/url-invalida', 'medico');
+      const voltar = chegada.harness.routeNativeElement?.querySelector('a.btn-primary');
+
+      expect(chegada.tela).toContain('Página não encontrada');
+      expect(voltar?.textContent).toContain('Voltar ao início');
+      expect(voltar?.getAttribute('href')).toBe('/');
+    });
+  });
+
+  describe('raiz por papel', () => {
+    it.each([
+      ['medico', '/patients'],
+      ['recepcionista', '/patients'],
+      ['paciente', '/portal']
+    ] as const)('/ como %s leva a %s', async (role, destino) => {
+      expect((await navegar('/', role)).url).toBe(destino);
+    });
+  });
+
+  describe('matriz de telas (E21)', () => {
+    it('/patients como paciente mostra "Seu perfil não tem acesso a esta área"', async () => {
+      const chegada = await navegar('/patients', 'paciente');
+
+      expect(chegada.url).toBe('/sem-acesso');
+      expect(chegada.tela).toContain('Seu perfil não tem acesso a esta área');
+    });
+
+    it.each([
+      ['/patients', 'recepcionista', '/patients'],
+      ['/patients/new', 'recepcionista', '/patients/new'],
+      ['/patients/edit/5', 'recepcionista', '/patients/edit/5'],
+      ['/patients/5', 'recepcionista', '/patients/edit/5'],
+      ['/patients/5', 'medico', '/patients/5'],
+      ['/patients/5/consultations/new', 'recepcionista', '/sem-acesso'],
+      ['/patients/5/consultations/9/report', 'recepcionista', '/sem-acesso'],
+      ['/patients/5/prescriptions/new', 'recepcionista', '/sem-acesso'],
+      ['/patients/5/consultations/new', 'medico', '/patients/5/consultations/new'],
+      ['/sem-acesso', null, '/login?returnUrl=%2Fsem-acesso']
+    ] as const)('%s como %s chega em %s', async (url, role, destino) => {
+      expect((await navegar(url, role)).url).toBe(destino);
+    });
+  });
+});

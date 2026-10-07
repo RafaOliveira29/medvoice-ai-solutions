@@ -4,12 +4,18 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable, map, tap } from 'rxjs';
 import { BaseService } from './base.service';
 import { LoginResponse, UsuarioSessao } from '../models/auth.model';
-import { PAPEIS } from '../models/enums';
+import { PAPEIS, Papel } from '../models/enums';
 
 interface Sessao {
   access_token: string;
   usuario: UsuarioSessao;
 }
+
+const ROTA_INICIAL_POR_PAPEL: Record<Papel, string> = {
+  medico: '/patients',
+  recepcionista: '/patients',
+  paciente: '/portal'
+};
 
 @Injectable({
   providedIn: 'root'
@@ -30,6 +36,11 @@ export class AuthService extends BaseService {
 
   token(): string | null {
     return this.sessao()?.access_token ?? null;
+  }
+
+  rotaInicial(): string {
+    const papel = this.papel();
+    return papel === null ? '/login' : ROTA_INICIAL_POR_PAPEL[papel];
   }
 
   login(email: string, senha: string): Observable<UsuarioSessao> {

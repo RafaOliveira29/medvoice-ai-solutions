@@ -1,6 +1,7 @@
 import { Component, ChangeDetectionStrategy, inject } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { LoginFormComponent } from '../../components/login-form/login-form.component';
+import { AuthService } from '../../services/auth.service';
 
 @Component({
   selector: 'app-login',
@@ -13,12 +14,14 @@ import { LoginFormComponent } from '../../components/login-form/login-form.compo
 export class LoginComponent {
   private router = inject(Router);
   private route = inject(ActivatedRoute);
+  private auth = inject(AuthService);
 
   entrar(): void {
-    this.router.navigateByUrl(destinoSeguro(this.route.snapshot.queryParamMap.get('returnUrl')));
+    const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
+    this.router.navigateByUrl(enderecoInterno(returnUrl) ? returnUrl : this.auth.rotaInicial());
   }
 }
 
-function destinoSeguro(returnUrl: string | null): string {
-  return returnUrl !== null && /^\/(?![/\\])/.test(returnUrl) ? returnUrl : '/';
+function enderecoInterno(returnUrl: string | null): returnUrl is string {
+  return returnUrl !== null && /^\/(?![/\\])/.test(returnUrl);
 }

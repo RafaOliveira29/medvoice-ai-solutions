@@ -26,6 +26,22 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 - **O paciente** passa nas rotas de histórico porque, a partir do portal dele, vai ler o próprio prontuário. O isolamento — cada paciente só o seu — entra junto com as contas de paciente, numa entrega futura; até lá, nenhuma conta de paciente existe.
 - Uma rota nova nesses routers só passa no teste `tests/test_matriz_de_acesso.py` se ganhar a sua linha nesta tabela.
 
+### Quais telas cada perfil abre (frontend)
+
+As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`). Quem não está logado vai para `/login`, guardando a tela pedida.
+
+| Tela | Médico | Recepcionista | Paciente |
+|------|:------:|:-------------:|:--------:|
+| `/` (início) | vai para `/patients` | vai para `/patients` | vai para `/portal`¹ |
+| Lista, cadastro e edição de paciente (`/patients`, `/patients/new`, `/patients/edit/:id`) | ✅ | ✅ | sem acesso |
+| Perfil do paciente (`/patients/:id`, com histórico clínico) | ✅ | vai para a **edição do cadastro** (`/patients/edit/:id`) | sem acesso |
+| Consulta (iniciar, gravar, processar, laudo) e receita | ✅ | sem acesso | sem acesso |
+
+- **"Sem acesso"** é a tela `/sem-acesso`: "Seu perfil não tem acesso a esta área", com "Voltar ao início" — em vez de uma tela em branco ou de dados de outro perfil.
+- **A recepcionista** clica num paciente da lista e cai direto no formulário de cadastro: ela edita os dados do paciente, mas não vê laudos nem receitas.
+- **Endereço que não existe** cai na página 404, com "Voltar ao início".
+- ¹ O portal do paciente ainda não existe (chega numa entrega futura, junto com as contas de paciente): por enquanto, `/portal` cai na página 404.
+
 | Rota | Quem chama | Entrada | Resposta |
 |------|-----------|---------|----------|
 | `POST /auth/login` | qualquer um (a **única** rota pública de autenticação) | formulário `application/x-www-form-urlencoded`: `username` (o **e-mail**) e `password` | **200** `{"access_token", "token_type": "bearer", "usuario"}` · **401** · **429** |
@@ -35,7 +51,7 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 
 - **O token:** o `access_token` é um JWT de 8 horas. Toda chamada protegida o envia no cabeçalho `Authorization: Bearer <token>`. O `usuario` traz `id`, `name`, `email`, `role` (`medico`, `recepcionista`, `paciente`), `specialty` e `patient_id` — nunca o hash da senha nem os controles internos da conta.
 - **No backend:** `routers/auth.py` → `AuthService.login()` → `UserRepository`. O `GET /auth/me` usa a mesma conferência de sessão de toda rota protegida (`get_current_user`), que relê a conta no banco a cada requisição — é a rota que o frontend chama para reidratar a sessão depois de um F5.
-- **No frontend:** a tela `pages/login` (rota `/login`, só para quem não está logado) usa o formulário reutilizável `components/login-form` (Reactive Forms), que envia o formulário `x-www-form-urlencoded` pelo `AuthService.login()` e mostra a mensagem do `detail` em caso de erro. O token e o `usuario` ficam no `sessionStorage` da aba e num `signal`; daí em diante o interceptor (`interceptors/auth.interceptor.ts`) põe o `Authorization: Bearer` em toda chamada. Quando qualquer tela recebe **401**, a sessão é limpa e a pessoa vai para `/login?returnUrl=<tela onde estava>`; depois de entrar, volta para essa tela (só endereços internos do app, que começam com `/`).
+- **No frontend:** a tela `pages/login` (rota `/login`, só para quem não está logado) usa o formulário reutilizável `components/login-form` (Reactive Forms), que envia o formulário `x-www-form-urlencoded` pelo `AuthService.login()` e mostra a mensagem do `detail` em caso de erro. O token e o `usuario` ficam no `sessionStorage` da aba e num `signal`; daí em diante o interceptor (`interceptors/auth.interceptor.ts`) põe o `Authorization: Bearer` em toda chamada. Quando qualquer tela recebe **401**, a sessão é limpa e a pessoa vai para `/login?returnUrl=<tela onde estava>`; depois de entrar, volta para essa tela (só endereços internos do app, que começam com `/`); sem tela de origem, vai para a **tela inicial do perfil** (`AuthService.rotaInicial()`).
 - **Um só "não":** e-mail que não existe, conta sem senha definida, conta desativada e senha errada devolvem a **mesma** resposta — `401 {"detail": "E-mail ou senha inválidos."}`, byte a byte —, e os três primeiros casos também rodam o bcrypt (contra um hash fictício), para o tempo de resposta não revelar quais e-mails são contas da clínica.
 - **Bloqueio por tentativas:** a 10ª senha errada seguida trava a conta por 5 minutos (e ainda devolve 401); enquanto ela estiver travada, o login devolve **429** com o cabeçalho `Retry-After` (segundos até liberar), mesmo com a senha certa. Login certo zera o contador; trava vencida libera a conta com 10 tentativas novas.
 - **Sair:** o logout invalida **todas** as sessões da conta (incrementa a versão de token dela): o token usado, e qualquer outro emitido antes, passam a receber 401.

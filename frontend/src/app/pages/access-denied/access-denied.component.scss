@@ -1,0 +1,18 @@
+$warning: #d97706;
+
+.icon-circle {
+  width: 4rem;
+  height: 4rem;
+  border-radius: 50%;
+  background: rgba($warning, 0.12);
+  color: $warning;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 1.5rem auto;
+
+  svg {
+    width: 2rem;
+    height: 2rem;
+  }
+}
