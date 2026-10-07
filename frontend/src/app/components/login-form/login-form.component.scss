@@ -1,0 +1,106 @@
+$primary: #0284c7;
+$primary-hover: #0369a1;
+$surface: #ffffff;
+$border: #e2e8f0;
+$text-main: #0f172a;
+$danger: #ef4444;
+$danger-bg: #fef2f2;
+
+:host {
+  display: block;
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  text-align: left;
+
+  .form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+
+    label {
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: #334155;
+    }
+
+    input {
+      padding: 0.625rem 1rem;
+      border: 1px solid $border;
+      border-radius: 0.5rem;
+      font-size: 0.875rem;
+      outline: none;
+      transition: all 0.2s;
+      color: $text-main;
+      background: $surface;
+      font-family: inherit;
+
+      &::placeholder {
+        color: #94a3b8;
+      }
+
+      &:focus {
+        border-color: $primary;
+        box-shadow: 0 0 0 3px rgba($primary, 0.1);
+      }
+
+      &.is-invalid {
+        border-color: $danger;
+        &:focus {
+          box-shadow: 0 0 0 3px rgba($danger, 0.1);
+        }
+      }
+    }
+
+    .error-message {
+      font-size: 0.75rem;
+      color: $danger;
+    }
+  }
+
+  .form-error-alert {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    background-color: $danger-bg;
+    color: #b91c1c;
+    border-radius: 0.5rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+
+    svg {
+      width: 1.25rem;
+      height: 1.25rem;
+      flex-shrink: 0;
+    }
+  }
+
+  .btn-primary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    padding: 0.75rem 1.5rem;
+    border: 1px solid transparent;
+    border-radius: 0.5rem;
+    background: $primary;
+    color: white;
+    font-weight: 500;
+    font-size: 0.875rem;
+    cursor: pointer;
+    transition: all 0.2s;
+
+    &:hover:not(:disabled) {
+      background: $primary-hover;
+    }
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+  }
+}

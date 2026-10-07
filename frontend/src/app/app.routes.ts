@@ -7,8 +7,11 @@ import { ConsultationRecordingComponent } from './pages/consultation-recording/c
 import { ConsultationProcessingComponent } from './pages/consultation-processing/consultation-processing.component';
 import { ConsultationReportComponent } from './pages/consultation-report/consultation-report.component';
 import { PrescriptionFormComponent } from './pages/prescription-form/prescription-form.component';
+import { LoginComponent } from './pages/login/login.component';
+import { publicOnlyGuard } from './guards/auth.guard';
 
 export const routes: Routes = [
+  { path: 'login', component: LoginComponent, canActivate: [publicOnlyGuard] },
   { path: 'patients', component: PatientListComponent },
   { path: 'patients/new', component: PatientFormComponent },
   { path: 'patients/edit/:id', component: PatientFormComponent },

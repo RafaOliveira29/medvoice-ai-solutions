@@ -92,12 +92,19 @@ Cancela automaticamente as subscriptions quando o componente morre.
 - **Qualidade real:** presente em **100% dos `subscribe`** do projeto.
 
 ### BaseService (herança)
-Classe-base que centraliza a URL da API e o `HttpClient`; `PatientService` e `ConsultationService` herdam dela (`extends BaseService`).
+Classe-base que centraliza a URL da API e o `HttpClient`; `PatientService`, `ConsultationService` e `AuthService` herdam dela (`extends BaseService`).
+
+### Sessão: signal hidratado, interceptor e guards
+- **Estado da sessão em signal (`AuthService`):** o token e o usuário vivem num `signal`, lido do `sessionStorage` **no momento em que o serviço nasce**, de forma síncrona. É isso que faz o F5 não derrubar ninguém: o guard de rota roda antes de qualquer resposta HTTP chegar, e a sessão já está lá. `usuario`, `papel` e `logado` são `computed` sobre esse signal — como o app não usa zone.js, só estado em signal repinta a tela. Ao abrir o app, um inicializador que não bloqueia (`provideAppInitializer`) confere a sessão em `GET /auth/me`, só se houver token guardado. O nome do usuário vem do JSON do login, nunca de decodificar o JWT (que é base64url: `atob` estragaria os acentos).
+- **Interceptor funcional (Chain of Responsibility):** toda chamada HTTP passa por `authInterceptor` antes de sair. Ele carimba o `Authorization: Bearer` só nas chamadas à API e deixa de fora uma **lista explícita** de rotas públicas (método + caminho; hoje, só `POST /auth/login`). O 401 é tratado num lugar só: limpa a sessão e leva a `/login?returnUrl=`.
+- **Exceção declarada no ponto de chamada (`HttpContextToken`):** uma chamada pode desligar o redirecionamento do 401 com `REDIRECIONAR_EM_401 = false`. O interceptor ainda limpa a sessão, mas não navega — a tela decide o que fazer, sem perder o que tem em memória.
+- **Guards funcionais (`CanActivateFn`):** `authGuard`, a factory `papelGuard(...papeis)` — o mesmo desenho da `require_role` do backend — e `publicOnlyGuard`. Devolvem `true` ou a rota de destino (`UrlTree`), sem navegar por conta própria.
 
 ### Outros padrões observados
 - **Container/Presentational** (Smart vs Dumb Components).
-- **Reactive Forms** (validação declarativa no `patient-form`).
-- **Polling** (acompanhar processamento assíncrono).
-- **State machine** de gravação (`IDLE/RECORDING/PAUSED/FINISHED/ERROR`).
+- **Reactive Forms** (validação declarativa no `patient-form` e no `login-form`).
+- **Polling** (acompanhar processamento assíncrono), com teto de tentativas e o erro da tela num union type (`REPORT_FAILED`, `TIMED_OUT`, `CONNECTION`) em vez de um booleano — cada falha tem a sua mensagem.
+- **State machine** de gravação (`IDLE/RECORDING/PAUSED/FINISHED/SESSION_EXPIRED/ERROR`). O `SESSION_EXPIRED` é o 401 no envio: a gravação fica guardada e o login acontece na própria tela.
+- **Componente reutilizável com saída por evento:** o `login-form` não sabe para onde ir depois do login — ele emite `autenticado` (`@Output`) e quem o usa decide: a página `/login` volta para a tela de origem; a gravação reenvia o áudio.
 - **`forkJoin` + `catchError`** com **degradação graciosa** no perfil (se as consultas falharem, a tela ainda carrega o paciente).
 - **Facade** sobre APIs do navegador (`AudioRecordingService` encapsula `MediaRecorder`/Web Audio).
