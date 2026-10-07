@@ -7,7 +7,12 @@ from app.database import get_db
 from app.dependencies.auth import require_medico
 from app.models.enums import StatusConsulta
 from app.schemas.auth import CurrentUser
-from app.schemas.consultation import ConsultationResponse, ConsultationCreate, ConsultationUpdate
+from app.schemas.consultation import (
+    ConsultationCreate,
+    ConsultationInternalUpdate,
+    ConsultationResponse,
+    ConsultationUpdate,
+)
 from app.schemas.prescription import PrescriptionResponse
 from app.services.consultation import ConsultationService, process_consultation_in_background
 from app.utils.file_handler import save_upload_file
@@ -68,7 +73,7 @@ def upload_audio(
 
     file_path = save_upload_file(file, prefix=f"consultation_{consultation_id}", moment=consultation.data)
 
-    update_data = ConsultationUpdate(
+    update_data = ConsultationInternalUpdate(
         audio_path=file_path,
         status=StatusConsulta.PROCESSANDO
     )

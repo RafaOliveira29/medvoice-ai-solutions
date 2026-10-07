@@ -5,7 +5,7 @@ from typing import List
 from app.database import get_db
 from app.dependencies.auth import logado_required, require_clinico, require_medico, require_staff
 from app.schemas.auth import CurrentUser
-from app.schemas.patient import PatientResponse, PatientCreate, PatientUpdate, PatientProfileResponse, PatientListResponse
+from app.schemas.patient import PatientResponse, PatientCreate, PatientUpdate, PatientListResponse
 from app.schemas.consultation import ConsultationResponse
 from app.schemas.prescription import PrescriptionResponse
 from app.services.patient import PatientService
@@ -25,7 +25,7 @@ def read_patients(usuario: CurrentUser = Depends(require_staff), db: Session = D
     service = PatientService(db)
     return service.get_all_patients()
 
-@router.get("/{patient_id}", response_model=PatientProfileResponse)
+@router.get("/{patient_id}", response_model=PatientResponse)
 def read_patient(patient_id: int, usuario: CurrentUser = Depends(logado_required), db: Session = Depends(get_db)):
     service = PatientService(db)
     return service.get_patient_by_id(patient_id)

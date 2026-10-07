@@ -115,18 +115,20 @@ O `LLMReportService` (`services/report/llm_service.py`) envia ao **Google Gemini
 ## Passo 7 — Salvar resultado
 
 ```python
-update_data = ConsultationUpdate(
+update_data = ConsultationInternalUpdate(
     transcricao=texto_transcrito,
     laudo=laudo_gerado,
-    status="finalizada"
+    status=StatusConsulta.FINALIZADA
 )
 self.update_consultation(consultation_id, update_data)
 ```
 
-Se algo falhar em qualquer ponto, um bloco `try/except` grava `status="erro_processamento"`.
+Se algo falhar em qualquer ponto, um bloco `try/except` grava `status="erro_processamento"`. O `ConsultationInternalUpdate` é o DTO **interno** — só o upload do áudio e este processamento o usam para gravar status, áudio e transcrição; a API pública não tem esses campos.
 
 ## Passo 8 — Visualizar e editar o laudo
 
 - A tela `consultation-processing` faz **polling**: a cada 2 segundos chama `GET /consultations/{id}` e checa o `status`.
 - Quando vira `"finalizada"`, navega para `consultation-report`.
 - A tela de laudo "desmonta" o Markdown nas 4 seções (`split('### ')`), permite **editar** cada uma, e salva via `PUT /consultations/{id}` (reconstruindo o Markdown).
+- O `PUT /consultations/{id}` aceita **só** o `laudo` e as receitas vinculadas (`prescription_ids`); qualquer outro campo enviado é ignorado. Status, transcrição e caminho do áudio só mudam pelo upload e pelo processamento (Passos 4 a 7). Do mesmo jeito, `POST /consultations/` aceita só o `paciente_id`: toda consulta nasce `pendente` e sem laudo.
+- O histórico de consultas do perfil vem de `GET /patients/{id}/consultations` (só médico e paciente); `GET /patients/{id}` traz apenas os dados cadastrais, sem laudos nem transcrições, porque também é lido pela recepcionista.

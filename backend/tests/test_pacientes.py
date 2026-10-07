@@ -11,6 +11,22 @@ def create_patient(cliente_medico: TestClient, name: str, email: str) -> int:
     assert response.status_code == 201
     return response.json()["id"]
 
+def test_perfil_nao_embute_o_historico_clinico_em_nenhum_papel(
+    cliente_medico: TestClient, cliente_recepcionista: TestClient, cliente_paciente: TestClient
+) -> None:
+    patient_id = create_patient(cliente_medico, "Paciente Perfil", "perfil@teste.com")
+    consultation_id = cliente_medico.post("/consultations/", json={"paciente_id": patient_id}).json()["id"]
+    cliente_medico.put(f"/consultations/{consultation_id}", json={"laudo": "laudo-sigiloso"})
+
+    perfis = [cliente.get(f"/patients/{patient_id}") for cliente in (cliente_medico, cliente_recepcionista, cliente_paciente)]
+    historico = cliente_medico.get(f"/patients/{patient_id}/consultations")
+
+    assert [perfil.status_code for perfil in perfis] == [200, 200, 200]
+    assert all("consultas" not in perfil.json() for perfil in perfis)
+    assert all("laudo-sigiloso" not in perfil.text for perfil in perfis)
+    assert historico.status_code == 200
+    assert [consulta["laudo"] for consulta in historico.json()] == ["laudo-sigiloso"]
+
 def test_lista_de_pacientes_responde(cliente_medico: TestClient) -> None:
     response = cliente_medico.get("/patients/")
 

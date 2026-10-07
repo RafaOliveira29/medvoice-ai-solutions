@@ -1,8 +1,9 @@
+from typing import Union
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 from app.models.enums import StatusConsulta
 from app.repositories.consultation import ConsultationRepository
-from app.schemas.consultation import ConsultationCreate, ConsultationUpdate
+from app.schemas.consultation import ConsultationCreate, ConsultationInternalUpdate, ConsultationUpdate
 from app.database import SessionLocal
 
 class ConsultationService:
@@ -29,7 +30,9 @@ class ConsultationService:
 
         return self.repository.create(consultation)
 
-    def update_consultation(self, consultation_id: int, consultation_update: ConsultationUpdate):
+    def update_consultation(
+        self, consultation_id: int, consultation_update: Union[ConsultationUpdate, ConsultationInternalUpdate]
+    ):
         db_consultation = self.get_consultation_by_id(consultation_id)
         update_data = consultation_update.model_dump(exclude_unset=True)
         prescription_ids = update_data.pop("prescription_ids", None)
@@ -88,7 +91,7 @@ class ConsultationService:
             patient_info = {"name": patient.name}
             laudo_gerado = report_generator.generate_report(texto_transcrito, patient_info)
 
-            update_data = ConsultationUpdate(
+            update_data = ConsultationInternalUpdate(
                 transcricao=texto_transcrito,
                 laudo=laudo_gerado,
                 status=StatusConsulta.FINALIZADA
@@ -99,7 +102,9 @@ class ConsultationService:
             import traceback
             print(f"ERRO NO PROCESSAMENTO DA CONSULTA {consultation_id}:")
             traceback.print_exc()
-            self.update_consultation(consultation_id, ConsultationUpdate(status=StatusConsulta.ERRO_PROCESSAMENTO))
+            self.update_consultation(
+                consultation_id, ConsultationInternalUpdate(status=StatusConsulta.ERRO_PROCESSAMENTO)
+            )
 
 
 def process_consultation_in_background(consultation_id: int):

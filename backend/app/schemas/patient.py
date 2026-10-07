@@ -1,7 +1,6 @@
 from pydantic import BaseModel, BeforeValidator, Field
 from datetime import datetime
-from typing import Annotated, Optional, List
-from app.schemas.consultation import ConsultationResponse
+from typing import Annotated, Optional
 
 def _blank_to_none(value: object) -> object:
     if isinstance(value, str) and not value.strip():
@@ -39,6 +38,3 @@ class PatientResponse(PatientBase):
 class PatientListResponse(PatientResponse):
     consultation_count: int = 0
     last_consultation_date: Optional[datetime] = None
-
-class PatientProfileResponse(PatientResponse):
-    consultas: List[ConsultationResponse] = []
