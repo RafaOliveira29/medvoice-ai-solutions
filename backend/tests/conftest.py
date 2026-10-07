@@ -38,6 +38,7 @@ os.environ["GEMINI_API_KEY"] = "chave-invalida-da-suite-de-testes"
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
+from app.config import settings
 from app.database import SessionLocal, engine
 from app.main import app
 from app.models.enums import Especialidade, Papel
@@ -83,6 +84,20 @@ def clean_tables(test_database: None) -> None:
 def client() -> Iterator[TestClient]:
     with TestClient(app) as test_client:
         yield test_client
+
+PASTA_REAL_DE_AUDIOS = BACKEND_DIR / "uploads" / "audios"
+
+def arquivos_na_pasta_real_de_audios() -> set[str]:
+    return {arquivo.name for arquivo in PASTA_REAL_DE_AUDIOS.iterdir()} if PASTA_REAL_DE_AUDIOS.exists() else set()
+
+# a pasta real guarda gravações de consulta: o teste escreve só na temporária, e o teardown prova que a real não mudou
+@pytest.fixture
+def pasta_de_audios(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Path]:
+    antes = arquivos_na_pasta_real_de_audios()
+    pasta = tmp_path / "audios"
+    monkeypatch.setattr(settings, "UPLOAD_DIR", pasta)
+    yield pasta
+    assert arquivos_na_pasta_real_de_audios() == antes
 
 # token de um login de verdade, sem dependency_overrides: sobrescrever get_current_user esconderia a regressão
 def cliente_logado(client: TestClient, papel: Papel) -> TestClient:

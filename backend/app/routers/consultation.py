@@ -1,10 +1,10 @@
-import os
 from fastapi import APIRouter, Depends, status, UploadFile, File, BackgroundTasks
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from typing import List
 
 from app.database import get_db
-from app.dependencies.auth import require_medico
+from app.dependencies.auth import require_clinico, require_medico
 from app.models.enums import StatusConsulta
 from app.schemas.auth import CurrentUser
 from app.schemas.consultation import (
@@ -15,12 +15,9 @@ from app.schemas.consultation import (
 )
 from app.schemas.prescription import PrescriptionResponse
 from app.services.consultation import ConsultationService, process_consultation_in_background
-from app.utils.file_handler import save_upload_file
+from app.utils.file_handler import save_upload_file, tipo_do_audio
 
 router = APIRouter(prefix="/consultations", tags=["consultations"])
-
-UPLOAD_DIR = "uploads/audios"
-os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 @router.post("/", response_model=ConsultationResponse, status_code=status.HTTP_201_CREATED)
 def create_consultation(
@@ -69,12 +66,12 @@ def upload_audio(
 ):
     service = ConsultationService(db)
 
-    consultation = service.get_consultation_by_id(consultation_id)
+    service.get_consultation_by_id(consultation_id)
 
-    file_path = save_upload_file(file, prefix=f"consultation_{consultation_id}", moment=consultation.data)
+    nome_do_arquivo = save_upload_file(file)
 
     update_data = ConsultationInternalUpdate(
-        audio_path=file_path,
+        audio_path=nome_do_arquivo,
         status=StatusConsulta.PROCESSANDO
     )
     updated_consultation = service.update_consultation(consultation_id, update_data)
@@ -82,6 +79,14 @@ def upload_audio(
     background_tasks.add_task(process_consultation_in_background, consultation_id)
 
     return updated_consultation
+
+@router.get("/{consultation_id}/audio", response_class=FileResponse)
+def read_audio(
+    consultation_id: int, usuario: CurrentUser = Depends(require_clinico), db: Session = Depends(get_db)
+) -> FileResponse:
+    caminho = ConsultationService(db).arquivo_de_audio(consultation_id, usuario)
+    # gravação de consulta: nenhum cache de navegador ou de proxy pode guardar
+    return FileResponse(caminho, media_type=tipo_do_audio(caminho), headers={"Cache-Control": "no-store"})
 
 @router.delete("/{consultation_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_consultation(

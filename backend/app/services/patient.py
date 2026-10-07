@@ -4,6 +4,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.repositories.patient import PatientRepository
 from app.schemas.patient import PatientCreate, PatientUpdate
+from app.utils.file_handler import apagar_audio
 
 class PatientService:
     def __init__(self, db: Session):
@@ -40,7 +41,11 @@ class PatientService:
 
     def delete_patient(self, patient_id: int):
         db_patient = self.get_patient_by_id(patient_id)
+        audios = [consulta.audio_path for consulta in db_patient.consultas if consulta.audio_path]
         self.repository.delete(db_patient)
+        # a cascata apaga as consultas no banco; as gravações delas saem do disco só depois do commit
+        for audio_path in audios:
+            apagar_audio(audio_path)
         return {"detail": "Paciente excluído com sucesso"}
 
     @staticmethod

@@ -20,11 +20,6 @@ ROTAS_DE_DOCUMENTACAO = {
     ("Route", "/redoc"),
 }
 
-# temporária: a MED-24 fecha o áudio e remove esta entrada junto com o mount
-MONTAGENS_PUBLICAS_TEMPORARIAS = {
-    ("Mount", "/audios"),
-}
-
 def depende_de(dependant: Dependant, alvo: Callable[..., object]) -> bool:
     return any(sub.call is alvo or depende_de(sub, alvo) for sub in dependant.dependencies)
 
@@ -41,7 +36,7 @@ def test_toda_rota_da_api_exige_sessao_ou_esta_na_allowlist() -> None:
 def test_nada_fora_da_api_escapa_da_varredura() -> None:
     fora_da_api = {(type(rota).__name__, rota.path) for rota in app.routes if not isinstance(rota, APIRoute)}
 
-    assert fora_da_api == ROTAS_DE_DOCUMENTACAO | MONTAGENS_PUBLICAS_TEMPORARIAS
+    assert fora_da_api == ROTAS_DE_DOCUMENTACAO
 
 @pytest.mark.parametrize("path", ["/patients/", "/consultations/", "/prescriptions/"])
 def test_router_de_dominio_sem_token_devolve_401(client: TestClient, path: str) -> None:
