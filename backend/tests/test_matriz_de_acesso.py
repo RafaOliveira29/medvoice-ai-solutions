@@ -25,6 +25,7 @@ MATRIZ = {
     ("GET", "/consultations/{consultation_id}/prescriptions"): MEDICO,
     ("PUT", "/consultations/{consultation_id}"): MEDICO,
     ("POST", "/consultations/{consultation_id}/audio"): MEDICO,
+    ("GET", "/consultations/{consultation_id}/audio"): CLINICO,
     ("DELETE", "/consultations/{consultation_id}"): MEDICO,
     ("POST", "/prescriptions/"): MEDICO,
     ("GET", "/prescriptions/"): MEDICO,

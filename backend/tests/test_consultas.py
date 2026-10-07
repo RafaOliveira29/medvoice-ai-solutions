@@ -12,10 +12,8 @@ from app.database import SessionLocal, engine
 from app.models.enums import StatusConsulta
 from app.schemas.consultation import ConsultationInternalUpdate
 from app.services.consultation import ConsultationService
-from app.utils import file_handler
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
-PASTA_REAL_DE_AUDIOS = BACKEND_DIR / "uploads" / "audios"
 TEXTO_TRANSCRITO = "Paciente relata dor de cabeça há três dias."
 BLOB_SINTETICO = b"nao-e-audio"
 
@@ -29,9 +27,6 @@ def status_no_banco(consultation_id: int) -> Optional[str]:
             text("SELECT status FROM consultations WHERE id = :id"), {"id": consultation_id}
         ).scalar_one()
 
-def arquivos_na_pasta_real() -> set[str]:
-    return {arquivo.name for arquivo in PASTA_REAL_DE_AUDIOS.iterdir()} if PASTA_REAL_DE_AUDIOS.exists() else set()
-
 def pacote_substituto(monkeypatch: pytest.MonkeyPatch, pacote: str) -> types.ModuleType:
     # o __init__ real importa whisper/genai no topo: o substituto reaproveita a pasta e carrega só o base.py (as ABCs)
     substituto = types.ModuleType(f"app.services.{pacote}")
@@ -40,9 +35,8 @@ def pacote_substituto(monkeypatch: pytest.MonkeyPatch, pacote: str) -> types.Mod
     return substituto
 
 def preparar_pipeline_sem_ia(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, falhar_na_transcricao: bool = False
+    monkeypatch: pytest.MonkeyPatch, pasta_de_audios: Path, falhar_na_transcricao: bool = False
 ) -> None:
-    monkeypatch.setattr(file_handler, "UPLOAD_DIR", str(tmp_path))
     transcricao = pacote_substituto(monkeypatch, "transcription")
     laudo = pacote_substituto(monkeypatch, "report")
     base_da_transcricao = importlib.import_module("app.services.transcription.base")
@@ -52,6 +46,8 @@ def preparar_pipeline_sem_ia(
         def transcribe(self, audio_path: str) -> str:
             if falhar_na_transcricao:
                 raise RuntimeError("falha simulada na transcrição")
+            if not (Path(audio_path).is_file() and Path(audio_path).parent == pasta_de_audios.resolve()):
+                raise RuntimeError("a transcrição não recebeu o arquivo gravado na pasta de áudios")
             return TEXTO_TRANSCRITO
 
     class LaudoFalso(base_do_laudo.BaseReportService):
@@ -117,10 +113,9 @@ def test_criar_consulta_ignora_status_e_laudo_enviados(cliente_medico: TestClien
     assert status_no_banco(response.json()["id"]) == StatusConsulta.PENDENTE.value
 
 def test_upload_e_pipeline_gravam_status_transcricao_e_laudo_sem_ia_real(
-    cliente_medico: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    cliente_medico: TestClient, monkeypatch: pytest.MonkeyPatch, pasta_de_audios: Path
 ) -> None:
-    pasta_real_antes = arquivos_na_pasta_real()
-    preparar_pipeline_sem_ia(monkeypatch, tmp_path)
+    preparar_pipeline_sem_ia(monkeypatch, pasta_de_audios)
     consultation_id = create_consultation(cliente_medico)
 
     upload = enviar_audio(cliente_medico, consultation_id)
@@ -132,21 +127,18 @@ def test_upload_e_pipeline_gravam_status_transcricao_e_laudo_sem_ia_real(
     assert final["transcricao"] == TEXTO_TRANSCRITO
     assert final["laudo"] == f"### Conduta\n{TEXTO_TRANSCRITO}"
     assert status_no_banco(consultation_id) == "finalizada"
-    assert [arquivo.read_bytes() for arquivo in tmp_path.iterdir()] == [BLOB_SINTETICO]
-    assert arquivos_na_pasta_real() == pasta_real_antes
+    assert [arquivo.read_bytes() for arquivo in pasta_de_audios.iterdir()] == [BLOB_SINTETICO]
     assert "whisper" not in sys.modules
     assert "google.generativeai" not in sys.modules
 
 def test_falha_no_pipeline_grava_erro_de_processamento(
-    cliente_medico: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    cliente_medico: TestClient, monkeypatch: pytest.MonkeyPatch, pasta_de_audios: Path
 ) -> None:
-    pasta_real_antes = arquivos_na_pasta_real()
-    preparar_pipeline_sem_ia(monkeypatch, tmp_path, falhar_na_transcricao=True)
+    preparar_pipeline_sem_ia(monkeypatch, pasta_de_audios, falhar_na_transcricao=True)
     consultation_id = create_consultation(cliente_medico)
 
     enviar_audio(cliente_medico, consultation_id)
 
     assert status_no_banco(consultation_id) == StatusConsulta.ERRO_PROCESSAMENTO.value
-    assert arquivos_na_pasta_real() == pasta_real_antes
     assert "whisper" not in sys.modules
     assert "google.generativeai" not in sys.modules

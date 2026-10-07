@@ -8,7 +8,7 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 
 ## Passo 0 — Entrar no sistema (sessão)
 
-> Backend pronto; as telas de login chegam na próxima entrega. **Todas as rotas dos passos seguintes** (`/patients`, `/consultations`, `/prescriptions`) **exigem sessão** (sem token, 401) **e o papel certo** (papel errado, 403 `{"detail": "Seu perfil não tem acesso a este recurso."}`) — ver "Quem acessa cada rota" abaixo. Os áudios gravados, servidos em `/audios`, seguem públicos até ganharem rota própria com sessão.
+> Backend pronto; as telas de login chegam na próxima entrega. **Todas as rotas dos passos seguintes** (`/patients`, `/consultations`, `/prescriptions`) **exigem sessão** (sem token, 401) **e o papel certo** (papel errado, 403 `{"detail": "Seu perfil não tem acesso a este recurso."}`) — ver "Quem acessa cada rota" abaixo. Os áudios gravados não têm endereço público: só saem pela rota `GET /consultations/{id}/audio`, com sessão e regra de prontuário (Passo 4).
 
 ### Quem acessa cada rota (menor privilégio)
 
@@ -19,6 +19,7 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 | `GET /patients/{id}/consultations` · `GET /patients/{id}/prescriptions` (histórico clínico) | ✅ | **403** | ✅ |
 | `DELETE /patients/{id}` (apaga o prontuário em cascata) | ✅ | — | — |
 | `/consultations/…` (7 rotas: gravar, processar, ler e editar laudo) | ✅ | — | — |
+| `GET /consultations/{id}/audio` (ouvir a gravação) | ✅ | — | só a do próprio prontuário |
 | `/prescriptions/…` (5 rotas) | ✅ | — | — |
 
 - **A recepcionista** cadastra, lista e edita pacientes, mas não lê conteúdo clínico: o histórico de um paciente devolve 403 para ela — a função dela não exige laudo nem receita. Excluir um paciente também não é dela, porque a exclusão apaga, em cascata, consultas, laudos e receitas.
@@ -81,10 +82,12 @@ this.consultationService.createConsultation({ paciente_id: this.patientId })
 Em português: **"primeiro crie a consulta; assim que ela existir e eu tiver o ID, envie o áudio para ela."** O `switchMap` (RxJS) é o operador que faz esse "primeiro isso, depois aquilo".
 
 No backend (`routers/consultation.py`), o endpoint `POST /consultations/{id}/audio`:
-1. Salva o arquivo de áudio em `backend/uploads/audios/`.
+1. Salva o arquivo de áudio na pasta configurada em `UPLOAD_DIR` (padrão: `backend/uploads/audios/`), com um **nome aleatório** (`uuid4`, ex.: `3f2a…9c.webm`) — o nome não revela de quem é nem quando foi gravado, e não dá para adivinhar o de outra consulta. A consulta guarda só esse nome (`audio_path`), não o caminho do servidor.
 2. Marca a consulta como `status="processando"`.
 3. **Dispara o processamento em segundo plano** com `background_tasks.add_task(...)`.
 4. **Responde imediatamente** ao frontend (não espera a IA).
+
+**Ouvir a gravação depois:** `GET /consultations/{id}/audio` devolve o arquivo (`audio/webm`, sem cache: `Cache-Control: no-store`). Qualquer médico ouve qualquer gravação, como lê qualquer laudo; o paciente só ouve as do próprio prontuário — a de outro devolve **404**, a mesma resposta de uma consulta que não existe, para ele não descobrir que ela existe. O caminho guardado é resolvido sempre dentro da pasta de áudios: um `audio_path` que tente apontar para fora dela (`../`, caminho absoluto, atalho) devolve 404. As gravações antigas, salvas antes da troca para nome aleatório, continuam tocando pela mesma rota.
 
 ## Passo 5 — Transcrição (Whisper)
 

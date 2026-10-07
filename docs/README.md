@@ -4,7 +4,7 @@
 > Documentação viva — **deve ser atualizada conforme o projeto evolui**.
 
 **Última atualização:** 2026-10-07
-**Versão do documento:** 1.21
+**Versão do documento:** 1.22
 
 ---
 
