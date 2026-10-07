@@ -20,5 +20,5 @@ export class LoginComponent {
 }
 
 function destinoSeguro(returnUrl: string | null): string {
-  return returnUrl && returnUrl.startsWith('/') && !returnUrl.startsWith('//') ? returnUrl : '/';
+  return returnUrl !== null && /^\/(?![/\\])/.test(returnUrl) ? returnUrl : '/';
 }

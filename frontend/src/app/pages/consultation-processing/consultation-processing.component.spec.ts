@@ -1,0 +1,110 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { HttpErrorResponse } from '@angular/common/http';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { Observable, of, throwError } from 'rxjs';
+import { ConsultationProcessingComponent } from './consultation-processing.component';
+import { ConsultationService } from '../../services/consultation.service';
+import { Consultation } from '../../models/consultation.model';
+
+const INTERVALO_MS = 2000;
+const TENTATIVAS = 90;
+
+function consulta(status: string): Observable<Consultation> {
+  return of({ id: 9, paciente_id: 3, data: '2026-10-07T10:00:00Z', status });
+}
+
+function falha(status: number): Observable<Consultation> {
+  return throwError(() => new HttpErrorResponse({ status, statusText: 'erro' }));
+}
+
+describe('ConsultationProcessingComponent', () => {
+  let getConsultation: ReturnType<typeof vi.fn>;
+  let router: Router;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    getConsultation = vi.fn(() => consulta('processando'));
+    TestBed.configureTestingModule({
+      imports: [ConsultationProcessingComponent],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: '3', consultationId: '9' }) } } },
+        { provide: ConsultationService, useValue: { getConsultation } }
+      ]
+    });
+    router = TestBed.inject(Router);
+    vi.spyOn(router, 'navigate').mockResolvedValue(true);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function iniciar(): ComponentFixture<ConsultationProcessingComponent> {
+    const fixture = TestBed.createComponent(ConsultationProcessingComponent);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  it('desiste depois de 90 consultas (3 minutos) com a mensagem própria', () => {
+    const fixture = iniciar();
+
+    vi.advanceTimersByTime(INTERVALO_MS * TENTATIVAS);
+    expect(getConsultation).toHaveBeenCalledTimes(TENTATIVAS);
+    expect(fixture.componentInstance.error()).toBeNull();
+
+    vi.advanceTimersByTime(INTERVALO_MS);
+    expect(fixture.componentInstance.error()).toBe('TIMED_OUT');
+
+    vi.advanceTimersByTime(INTERVALO_MS * 10);
+    expect(getConsultation).toHaveBeenCalledTimes(TENTATIVAS);
+  });
+
+  it('"Continuar aguardando" recomeça a contagem', () => {
+    const fixture = iniciar();
+    vi.advanceTimersByTime(INTERVALO_MS * (TENTATIVAS + 1));
+
+    fixture.componentInstance.retry();
+    vi.advanceTimersByTime(INTERVALO_MS);
+
+    expect(fixture.componentInstance.error()).toBeNull();
+    expect(getConsultation).toHaveBeenCalledTimes(TENTATIVAS + 1);
+  });
+
+  it('401 para o polling sem mostrar falha do laudo', () => {
+    getConsultation.mockReturnValue(falha(401));
+    const fixture = iniciar();
+
+    vi.advanceTimersByTime(INTERVALO_MS * 5);
+
+    expect(getConsultation).toHaveBeenCalledTimes(1);
+    expect(fixture.componentInstance.error()).toBeNull();
+  });
+
+  it('erro de conexão mostra a mensagem de conexão, não a de falha do laudo', () => {
+    getConsultation.mockReturnValue(falha(0));
+    const fixture = iniciar();
+
+    vi.advanceTimersByTime(INTERVALO_MS);
+
+    expect(fixture.componentInstance.error()).toBe('CONNECTION');
+  });
+
+  it('status erro_processamento mostra a falha do laudo', () => {
+    getConsultation.mockReturnValue(consulta('erro_processamento'));
+    const fixture = iniciar();
+
+    vi.advanceTimersByTime(INTERVALO_MS);
+
+    expect(fixture.componentInstance.error()).toBe('REPORT_FAILED');
+  });
+
+  it('status finalizada leva ao laudo', () => {
+    getConsultation.mockReturnValue(consulta('finalizada'));
+    iniciar();
+
+    vi.advanceTimersByTime(INTERVALO_MS + 800);
+
+    expect(router.navigate).toHaveBeenCalledWith(['/patients', 3, 'consultations', 9, 'report']);
+  });
+});

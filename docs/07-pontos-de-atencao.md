@@ -25,7 +25,7 @@ Itens identificados na análise do código. Marque como ✅ conforme forem resol
 - [ ] **Vocabulário de status fragmentado** *(parcial)*. O backend grava `"finalizada"` e o frontend testa `"concluída"` (com acento). Só funciona porque `"finalizada"` casa em todas as pontas. ✅ **2026-09-29 — backend:** vocabulário único em `backend/app/models/enums.py`; o status da consulta é validado pela API (422 fora da lista) e pelo banco (CHECK `ck_consultations_status`, revisão `0004`). **Falta o frontend:** espelhar os tipos do `enums.py` e trocar o `"concluída"` por `"finalizada"`. Também: `"processando"` e `"erro_processamento"` não têm estilo no CSS do card.
 - [x] **2026-06-05 — Dados clínicos MOCK removidos do laudo.** A tela `consultation-report` agora inicia **vazia** e exibe "Laudo não disponível" quando não há laudo real (antes inicializava com texto clínico fictício, que apareceria no caminho de erro / sem laudo).
 - [ ] **Progresso "falso" na tela de processamento.** A animação avança via `Math.random()` (comentado como "mock visual"). Não reflete o estado real da IA.
-- [ ] **Polling sem timeout.** Se o status nunca sair de `"processando"`, o frontend pergunta indefinidamente. Adicionar limite de tentativas/tempo.
+- [x] **2026-10-07 — Polling com limite.** A tela de processamento pergunta o status no máximo 90 vezes (2 s cada, cerca de 3 minutos) e depois mostra "O laudo está demorando mais que o esperado", com "Continuar aguardando" e "Voltar ao perfil" — o laudo segue sendo gerado no servidor. Sessão vencida (401) não é mais confundida com falha da IA, e falha de conexão tem mensagem própria. Ver [04-fluxo-ponta-a-ponta.md](04-fluxo-ponta-a-ponta.md).
 - [ ] **Idioma misto nos models.** `Patient` usa campos em inglês (`name`, `age`); `Consultation` em PT-BR (`paciente_id`, `transcricao`, `laudo`). Padronizar.
 
 ## 🟡 Prioridade média — Arquitetura / Qualidade
@@ -37,7 +37,7 @@ Itens identificados na análise do código. Marque como ✅ conforme forem resol
 
 ## ⚪ Prioridade baixa — Dívidas menores
 
-- [ ] Teste `app.spec.ts` quebrado (espera um `<h1>` que não existe).
+- [x] **2026-10-07 —** Teste `app.spec.ts` corrigido (esperava um `<h1>` que não existe e não tinha o roteador); `ng test` roda verde, com os testes de sessão, login, gravação e processamento.
 - [ ] Sem `environment.prod.ts` (a URL `localhost` vaza para builds de produção).
 - [ ] Import não usado de `Consultation` em `patient.service.ts`.
 - [ ] `return report` inalcançável no `report/mock_service.py`.

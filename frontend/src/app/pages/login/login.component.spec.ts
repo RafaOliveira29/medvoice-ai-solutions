@@ -8,6 +8,7 @@ describe('LoginComponent', () => {
     ['/patients/3/consultations/9/process', '/patients/3/consultations/9/process'],
     [null, '/'],
     ['//exemplo.com', '/'],
+    ['/\\exemplo.com', '/'],
     ['https://exemplo.com', '/']
   ])('depois do login, returnUrl %s leva a %s', (returnUrl, destino) => {
     const queryParams = returnUrl === null ? {} : { returnUrl };
