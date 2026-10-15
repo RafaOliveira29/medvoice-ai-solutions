@@ -13,8 +13,8 @@ class PrescriptionService:
         self.repository = PrescriptionRepository(db)
         self.consultation_repository = ConsultationRepository(db)
 
-    def get_all_prescriptions(self):
-        return self.repository.get_all()
+    def get_prescriptions_by_medico(self, usuario: CurrentUser, limit: int, offset: int) -> list[Prescription]:
+        return self.repository.get_by_medico(usuario.id, limit, offset)
 
     def get_prescription_by_id(self, prescription_id: int, usuario: CurrentUser) -> Prescription:
         prescription = self.repository.get_by_id(prescription_id)

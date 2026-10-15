@@ -27,7 +27,7 @@ Analogia: uma **fábrica com setores especializados**. Cada pasta tem uma única
 | `config.py` | Configuração | O "painel de controle": lê variáveis de ambiente do `.env` (Pydantic Settings) |
 | `database.py` | Infraestrutura | A "tubulação" até o banco: cria engine, sessão e a `Base` do ORM |
 | `exceptions.py` | Erros de domínio | As "placas de aviso": quatro exceções sem FastAPI (não encontrado, sem acesso, regra de negócio, sessão inválida) que o `main.py` traduz em 404, 403, 409 e 401 |
-| `dependencies/` | Injeção de dependências | O "porteiro": `auth.py` confere o token de cada requisição (`get_current_user`) e o papel de quem chama (`require_role` e os aliases `require_medico`, `require_staff`…) |
+| `dependencies/` | Injeção de dependências | O "porteiro": `auth.py` confere o token de cada requisição (`get_current_user`) e o papel de quem chama (`require_role` e os aliases `require_medico`, `require_staff`…); `paginacao.py` lê e valida o `limit` e o `offset` das listagens |
 | `routers/` | Apresentação (API) | A "recepção": recebe os pedidos HTTP e os encaminha. O `auth.py` cuida da sessão (`/auth/login`, a única rota pública de autenticação, e `/auth/me`) |
 | `services/` | Regras de Negócio | O "gerente": decide o que fazer, valida, orquestra. O `auth.py` valida a sessão, relendo a conta no banco a cada requisição; o `policies.py` guarda as regras de quem pode abrir cada registro (sem FastAPI) |
 | `repositories/` | Acesso a Dados | O "almoxarife": só busca e guarda coisas no banco (o `user.py` acha a conta pelo e-mail sem diferenciar maiúsculas) |

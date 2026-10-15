@@ -5,6 +5,7 @@ from typing import List
 
 from app.database import get_db
 from app.dependencies.auth import require_clinico, require_medico
+from app.dependencies.paginacao import Paginacao, paginacao
 from app.models.enums import StatusConsulta
 from app.schemas.auth import CurrentUser
 from app.schemas.consultation import (
@@ -27,9 +28,13 @@ def create_consultation(
     return service.create_consultation(consultation, usuario)
 
 @router.get("/", response_model=List[ConsultationResponse])
-def read_consultations(usuario: CurrentUser = Depends(require_medico), db: Session = Depends(get_db)):
+def read_consultations(
+    pagina: Paginacao = Depends(paginacao),
+    usuario: CurrentUser = Depends(require_medico),
+    db: Session = Depends(get_db),
+):
     service = ConsultationService(db)
-    return service.get_all_consultations()
+    return service.get_consultations_by_medico(usuario, pagina.limit, pagina.offset)
 
 @router.get("/{consultation_id}", response_model=ConsultationResponse)
 def read_consultation(

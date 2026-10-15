@@ -4,6 +4,7 @@ from typing import List
 
 from app.database import get_db
 from app.dependencies.auth import require_medico
+from app.dependencies.paginacao import Paginacao, paginacao
 from app.schemas.auth import CurrentUser
 from app.schemas.prescription import (
     PrescriptionResponse,
@@ -23,9 +24,13 @@ def create_prescription(
     return service.create_prescription(prescription, usuario)
 
 @router.get("/", response_model=List[PrescriptionResponse])
-def read_prescriptions(usuario: CurrentUser = Depends(require_medico), db: Session = Depends(get_db)):
+def read_prescriptions(
+    pagina: Paginacao = Depends(paginacao),
+    usuario: CurrentUser = Depends(require_medico),
+    db: Session = Depends(get_db),
+):
     service = PrescriptionService(db)
-    return service.get_all_prescriptions()
+    return service.get_prescriptions_by_medico(usuario, pagina.limit, pagina.offset)
 
 @router.get("/{prescription_id}", response_model=PrescriptionDetailResponse)
 def read_prescription(

@@ -6,9 +6,16 @@ class ConsultationRepository:
     def __init__(self, db: Session):
         self.db = db
         
-    def get_all(self):
-        return self.db.query(Consultation).all()
-        
+    def get_by_medico(self, medico_id: int, limit: int, offset: int) -> list[Consultation]:
+        return (
+            self.db.query(Consultation)
+            .filter(Consultation.medico_id == medico_id)
+            .order_by(Consultation.data.desc(), Consultation.id.desc())
+            .limit(limit)
+            .offset(offset)
+            .all()
+        )
+
     def get_by_paciente_id(self, paciente_id: int):
         return self.db.query(Consultation).filter(Consultation.paciente_id == paciente_id).all()
         

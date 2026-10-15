@@ -6,8 +6,15 @@ class PrescriptionRepository:
     def __init__(self, db: Session):
         self.db = db
 
-    def get_all(self):
-        return self.db.query(Prescription).all()
+    def get_by_medico(self, medico_id: int, limit: int, offset: int) -> list[Prescription]:
+        return (
+            self.db.query(Prescription)
+            .filter(Prescription.medico_id == medico_id)
+            .order_by(Prescription.data.desc(), Prescription.id.desc())
+            .limit(limit)
+            .offset(offset)
+            .all()
+        )
 
     def get_by_id(self, prescription_id: int):
         return self.db.query(Prescription).filter(Prescription.id == prescription_id).first()

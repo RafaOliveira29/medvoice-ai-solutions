@@ -50,6 +50,7 @@ O SMTP é a única dependência **externa** do sistema que não é a IA — e um
 ### Dependency Injection
 Em vez de uma classe criar suas dependências, ela as **recebe de fora**.
 - **No código:** o FastAPI injeta a sessão do banco via `db: Session = Depends(get_db)` em cada endpoint. O `get_db` abre a sessão, entrega (`yield`) e fecha no `finally`.
+- **Paginação como dependency:** `dependencies/paginacao.py` lê e valida `limit` (padrão 50, de 1 a 100) e `offset` (≥ 0) num lugar só, e as duas listagens a recebem com `pagina: Paginacao = Depends(paginacao)` — os limites não têm como divergir entre uma rota e outra. O router repassa só os dois números ao service, que não conhece o FastAPI.
 
 ### Background Task ("atire e esqueça")
 Disparar trabalho pesado sem bloquear a resposta.

@@ -20,8 +20,8 @@ class ConsultationService:
     def __init__(self, db: Session):
         self.repository = ConsultationRepository(db)
 
-    def get_all_consultations(self):
-        return self.repository.get_all()
+    def get_consultations_by_medico(self, usuario: CurrentUser, limit: int, offset: int) -> list[Consultation]:
+        return self.repository.get_by_medico(usuario.id, limit, offset)
 
     # o ator é obrigatório nos dois guards: esquecê-lo quebra a chamada em vez de pular a checagem
     def get_consultation_by_id(self, consultation_id: int, usuario: CurrentUser) -> Consultation:

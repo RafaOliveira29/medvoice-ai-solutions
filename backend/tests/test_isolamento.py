@@ -1,5 +1,5 @@
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
@@ -137,6 +137,40 @@ def test_paciente_le_o_proprio_cadastro_e_historico(cliente_medico: TestClient, 
     assert cadastro.json()["id"] == proprio
     assert [consulta["id"] for consulta in consultas.json()] == [consulta_id]
     assert [receita["id"] for receita in receitas.json()] == [receita_id]
+
+LISTAGENS = pytest.mark.parametrize(
+    ("rota", "criar"),
+    [("/consultations/", criar_consulta), ("/prescriptions/", criar_receita)],
+    ids=["consultas", "receitas"],
+)
+
+def ids_da_listagem(cliente: TestClient, rota: str, **params: int) -> list[int]:
+    resposta = cliente.get(rota, params=params)
+    assert resposta.status_code == 200
+    return [registro["id"] for registro in resposta.json()]
+
+@LISTAGENS
+def test_listagem_traz_so_os_registros_do_medico_logado_do_mais_novo_ao_mais_antigo(
+    cliente_medico: TestClient, cliente_outro_medico: TestClient, rota: str, criar: Callable[[TestClient, int], int]
+) -> None:
+    paciente_id = criar_paciente(cliente_medico, "a@teste.com")
+    meus = [criar(cliente_medico, paciente_id) for _ in range(3)]
+    do_outro = criar(cliente_outro_medico, paciente_id)
+    mais_novo_primeiro = list(reversed(meus))
+
+    assert ids_da_listagem(cliente_medico, rota) == mais_novo_primeiro
+    assert ids_da_listagem(cliente_medico, rota, limit=2) == mais_novo_primeiro[:2]
+    assert ids_da_listagem(cliente_medico, rota, limit=2, offset=2) == mais_novo_primeiro[2:]
+    assert ids_da_listagem(cliente_outro_medico, rota) == [do_outro]
+
+@LISTAGENS
+@pytest.mark.parametrize(
+    "params", [{"limit": 0}, {"limit": 101}, {"offset": -1}], ids=["limit-0", "limit-101", "offset-negativo"]
+)
+def test_paginacao_fora_da_faixa_devolve_422(
+    cliente_medico: TestClient, rota: str, criar: Callable[[TestClient, int], int], params: dict[str, int]
+) -> None:
+    assert cliente_medico.get(rota, params=params).status_code == 422
 
 def test_pipeline_de_consulta_que_sumiu_termina_sem_erro_e_sem_carregar_a_ia() -> None:
     assert process_consultation_in_background(ID_INEXISTENTE) is None
