@@ -79,8 +79,16 @@ As chaves de e-mail escolhem a estratégia de envio (`services/email/`, ver [05-
 | **ngx-mask** | Máscaras de input (ex.: telefone) |
 | **Web APIs nativas** | `MediaRecorder`, `getUserMedia`, `AudioContext`/`AnalyserNode`, `Canvas` |
 | **SCSS** | Estilos |
-| **Vitest** + **jsdom** | Testes |
-| **@angular/build** (esbuild/Vite) | Build e serve |
+| **Vitest** (`^4.0`) + **jsdom** (`^28`) | Testes unitários, rodados pelo `ng test` |
+| **@angular/build** (esbuild/Vite) | Build, serve e o runner de testes (`@angular/build:unit-test`) |
+
+### Testes (`frontend/src`)
+
+Rodam no Node, com o jsdom fazendo o papel do navegador: de dentro de `frontend/`, `npx ng test --watch=false`. Cada `*.spec.ts` fica ao lado do arquivo que testa.
+
+- **Nenhum teste chama a API:** o HTTP passa pelo `HttpTestingController` (`provideHttpClientTesting`), que confere cada pedido — método, cabeçalho `Authorization`, contexto do 401 — e devolve a resposta que o teste escolher, inclusive 401, 429 com `Retry-After` e falta de conexão.
+- **As peças de segurança rodam de verdade:** os testes de sessão usam o `AuthService` e o interceptor reais, e os de rota usam a tabela real do `app.routes.ts` (`RouterTestingHarness`), com os guards. O polling usa relógio falso (`vi.useFakeTimers()`) para percorrer as 90 tentativas sem esperar 3 minutos. Senhas e tokens dos testes saem de `crypto.randomUUID()`, nunca de um valor fixo.
+- **O que cobrem:** a sessão (F5, acentos, revalidação, logout), o interceptor (token só para a API, 401 num lugar só), os guards e a matriz de telas por papel, as mensagens do login (401 e 429), a gravação com a sessão vencida, o polling com teto, o menu por papel com o Sair, e o rótulo e a cor de cada status da consulta.
 
 ## Integração
 

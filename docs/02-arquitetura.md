@@ -69,7 +69,62 @@ Requisição HTTP
 
 A regra de ouro: **cada camada só fala com a camada imediatamente abaixo**. Nenhuma query SQL aparece nos routers; nenhuma regra de negócio aparece nos repositórios.
 
-## Quem vê e quem altera o prontuário
+## Comunicação Frontend ↔ Backend
+
+- O frontend nunca usa `HttpClient` diretamente nas telas: passa por uma **camada de serviço** (`PatientService`, `ConsultationService`, `PrescriptionService` e `AuthService`) que herda de uma `BaseService` comum (centraliza a URL da API).
+- A URL base fica em `frontend/src/environments/environment.ts` (`apiUrl`).
+- **Sessão:** depois do login, o token fica no `sessionStorage` da aba (fechou a aba, acabou a sessão; cada aba pode ter um perfil diferente). Um **interceptor** HTTP (`interceptors/auth.interceptor.ts`) põe o cabeçalho `Authorization: Bearer <token>` em toda chamada à API, menos no `POST /auth/login`, e nunca o envia para outro endereço. Uma resposta **401** em rota protegida encerra a sessão e leva a pessoa para `/login`, guardando de onde ela veio (`returnUrl`); 403, 409 e falha de conexão voltam para a tela tratar, sem deslogar.
+
+## Autenticação e autorização
+
+O sistema guarda dado de saúde, então ninguém entra sem se identificar, e cada pessoa só alcança o que a sua função exige. Cada requisição passa por **três fechaduras**, nesta ordem — quem é (sessão), em que ala entra (papel) e qual prontuário abre (registro):
+
+```
+NAVEGADOR (Angular)                         BACKEND (FastAPI)
+
+login-form ──── POST /auth/login ─────────► AuthService.login
+                (e-mail + senha)             • bcrypt confere a senha
+                                             • 10 erros seguidos → 429 por 5 min
+           ◄─── token JWT (8 h) + usuario ── • JWT HS256 com sub, ver e scope
+
+AuthService guarda o token e o usuario num
+signal (e no sessionStorage da aba); guards
+de rota e menu leem o papel dali.
+
+interceptor ─── Authorization: Bearer ────► 1. Sessão    get_current_user ............ 401
+                                               relê a conta no banco: ativa? versão?
+                                            2. Papel     require_role(...) na rota ... 403
+                                            3. Registro  política do prontuário .. 404/403
+                                            4. Service → Repository → banco
+           ◄─── 401 ───────────────────────
+limpa a sessão e leva a /login?returnUrl
+```
+
+- **1. Sessão:** o token é conferido **a cada requisição**, e a conta é relida no banco: conta desativada, ou com a versão de token trocada por um logout ou troca de senha, cai na hora — sem tabela de sessões. Toda falha devolve o mesmo 401, sem dizer qual checagem falhou.
+- **2. Papel:** cada rota declara os papéis que passam (`require_medico`, `require_staff`…), e os routers de domínio já nascem exigindo sessão: uma rota nova esquecida fica **fechada**, e um teste de varredura falha se alguma escapar.
+- **3. Registro:** a política (`services/policies.py`) decide **qual** registro a pessoa abre — e **altera** — dentro da ala dela: o paciente só o próprio prontuário; o médico lê o de qualquer um, mas só altera o que ele mesmo criou. O que não é da pessoa devolve 404 (e não 403), a mesma resposta de um registro que não existe. Ver [Quem vê e quem altera o prontuário](#quem-vê-e-quem-altera-o-prontuário).
+- **No navegador**, os mesmos papéis escolhem as telas (guards de rota) e o menu lateral, mas isso é só conforto: quem garante o acesso é o backend.
+
+### Quem acessa cada recurso
+
+| Recurso | Médico | Recepcionista | Paciente |
+|---------|:------:|:-------------:|:--------:|
+| Cadastro de pacientes (criar, listar, editar) | ✅ | ✅ | — |
+| Dados cadastrais de um paciente | ✅ | ✅ | só o próprio¹ |
+| Histórico clínico (consultas, laudos e receitas do paciente) | ✅ | **403** | só o próprio¹ |
+| Consulta: ler o laudo | ✅ de qualquer médico | — | — |
+| Consulta: gravar, enviar o áudio, editar o laudo, excluir | ✅ só as suas² | — | — |
+| Receitas: ler | ✅ de qualquer médico | — | — |
+| Receitas: criar, editar, excluir | ✅ só as suas² | — | — |
+| Áudio da consulta | ✅ de qualquer médico | — | só o do próprio prontuário |
+| Excluir paciente (apaga o prontuário em cascata) | ✅ | — | — |
+
+- ¹ A conta do paciente é ligada a uma ficha (`patients.user_id`); o cadastro e o histórico de qualquer outro paciente devolvem 404. As contas de paciente nascem no fluxo de primeiro acesso, numa próxima entrega, junto com o portal dele.
+- ² Toda consulta e toda receita registram o médico que as criou (`medico_id`), tirado da **sessão**, nunca do corpo da requisição — e só ele as altera.
+- A tabela rota a rota (com os códigos de resposta) e a de telas e menu do frontend estão no [04-fluxo-ponta-a-ponta.md](04-fluxo-ponta-a-ponta.md); os padrões por trás, no [05-padroes-de-projeto.md](05-padroes-de-projeto.md).
+- **A exceção nomeada:** o processamento da IA roda em segundo plano, fora de qualquer requisição — portanto **sem usuário**. A autorização é conferida uma vez, na rota que o dispara (`POST /consultations/{id}/audio`, só o médico dono da consulta); a tarefa recebe só o id da consulta e grava só o que a IA produz (status, transcrição e laudo), por um caminho próprio, fora das checagens de dono. Detalhe no [05-padroes-de-projeto.md](05-padroes-de-projeto.md).
+
+### Quem vê e quem altera o prontuário
 
 Decisão de produto: **o prontuário é da clínica, e a autoria é de quem atendeu.**
 
@@ -79,12 +134,6 @@ Decisão de produto: **o prontuário é da clínica, e a autoria é de quem aten
 | **Recepcionista** | o cadastro de qualquer paciente — **nunca** o conteúdo clínico (403) | o cadastro (cadastrar e editar) |
 | **Paciente** | **só o próprio** prontuário | — |
 
-- **Por que todo médico lê tudo:** se cada médico visse só o que é seu, o paciente atendido por outro médico da clínica — e o recém-cadastrado pela recepção, que ainda não tem consulta — ficaria invisível para quem o atende hoje, e a importação de laudos externos perderia o sentido. A **autoria** (`medico_id`, gravado da sessão de quem criou o registro) é o que restringe: a escrita e, nas próximas entregas, o escopo da busca.
+- **Por que todo médico lê tudo:** se cada médico visse só o que é seu, o paciente atendido por outro médico da clínica — e o recém-cadastrado pela recepção, que ainda não tem consulta — ficaria invisível para quem o atende hoje, e a importação de laudos externos perderia o sentido. A **autoria** (`medico_id`, gravado da sessão de quem criou o registro) é o que restringe: a escrita, as listagens gerais (`GET /consultations/` e `/prescriptions/` trazem só os registros do médico logado) e, nas próximas entregas, o escopo da busca.
 - **"Não é seu" é igual a "não existe":** o médico que tenta alterar o registro de outro médico, e o paciente que tenta abrir o prontuário de outro, recebem **404** — a mesma resposta de um id que não existe. Um 403 confirmaria que o registro está lá.
 - **Onde a regra mora:** o **papel** é conferido na rota (`require_medico`, `require_staff`…); o **dono**, nos services, por políticas puras (`backend/app/services/policies.py`) chamadas dentro dos guards que carregam cada registro. O processamento da IA, que roda em segundo plano e sem usuário, grava por um caminho próprio, fora dessas checagens — ver [05-padroes-de-projeto.md](05-padroes-de-projeto.md).
-
-## Comunicação Frontend ↔ Backend
-
-- O frontend nunca usa `HttpClient` diretamente nas telas: passa por uma **camada de serviço** (`PatientService`, `ConsultationService`) que herda de uma `BaseService` comum (centraliza a URL da API).
-- A URL base fica em `frontend/src/environments/environment.ts` (`apiUrl`).
-- **Sessão:** depois do login, o token fica no `sessionStorage` da aba (fechou a aba, acabou a sessão; cada aba pode ter um perfil diferente). Um **interceptor** HTTP (`interceptors/auth.interceptor.ts`) põe o cabeçalho `Authorization: Bearer <token>` em toda chamada à API, menos no `POST /auth/login`, e nunca o envia para outro endereço. Uma resposta **401** em rota protegida encerra a sessão e leva a pessoa para `/login`, guardando de onde ela veio (`returnUrl`); 403, 409 e falha de conexão voltam para a tela tratar, sem deslogar.
