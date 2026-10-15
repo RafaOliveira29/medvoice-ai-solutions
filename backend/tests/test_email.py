@@ -13,6 +13,7 @@ from app.config import Settings, settings
 from app.services.email import get_email_service
 from app.services.email.console_service import ConsoleEmailService
 from app.services.email.smtp_service import SmtpEmailService
+from scripts import enviar_email_teste
 
 DESTINATARIO = "maria.silva@exemplo.com"
 DESTINATARIO_MASCARADO = "m***@exemplo.com"
@@ -221,3 +222,45 @@ def test_config_com_smtp_exige_as_credenciais_sem_repetir_os_valores_no_erro() -
     assert "EMAIL_PROVIDER=smtp exige EMAIL_FROM no backend/.env" in mensagem
     for segredo in (usuario, senha, settings.JWT_SECRET, settings.DATABASE_URL):
         assert segredo not in mensagem
+
+def test_script_de_teste_com_console_imprime_o_e_mail_e_termina_com_zero(capsys: pytest.CaptureFixture[str]) -> None:
+    assert enviar_email_teste.main([DESTINATARIO]) == 0
+
+    saida = capsys.readouterr().out
+    assert f"Para: {DESTINATARIO}" in saida
+    assert f"Assunto: {enviar_email_teste.ASSUNTO}" in saida
+    assert "Provider console" in saida
+
+def test_script_de_teste_sem_destinatario_mostra_o_uso(capsys: pytest.CaptureFixture[str]) -> None:
+    assert enviar_email_teste.main([]) == 2
+
+    assert enviar_email_teste.USO in capsys.readouterr().out
+
+@pytest.mark.parametrize(
+    ("erro_no_login", "codigo_de_saida", "resultado"),
+    [
+        (None, 0, "Entregue ao servidor SMTP"),
+        (smtplib.SMTPAuthenticationError(535, b"5.7.8 Authentication failed"), 1, "Falhou"),
+    ],
+    ids=["entregue", "credencial-recusada"],
+)
+def test_script_de_teste_com_smtp_mostra_o_resultado_sem_expor_credencial_nem_destinatario(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+    credenciais_smtp: CredenciaisSmtp,
+    erro_no_login: Optional[OSError],
+    codigo_de_saida: int,
+    resultado: str,
+) -> None:
+    monkeypatch.setattr(settings, "EMAIL_PROVIDER", "smtp")
+    smtp_falso(monkeypatch, erro_no_login=erro_no_login)
+
+    with caplog.at_level(logging.ERROR):
+        assert enviar_email_teste.main([DESTINATARIO]) == codigo_de_saida
+
+    saida = capsys.readouterr()
+    assert f"smtp.exemplo.com:587) para {DESTINATARIO_MASCARADO}" in saida.out
+    assert resultado in saida.out
+    for segredo in (credenciais_smtp.usuario, credenciais_smtp.senha, DESTINATARIO):
+        assert segredo not in saida.out + saida.err + caplog.text
