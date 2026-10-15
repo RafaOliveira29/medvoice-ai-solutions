@@ -10,7 +10,8 @@ STAFF = frozenset({Papel.MEDICO, Papel.RECEPCIONISTA})
 CLINICO = frozenset({Papel.MEDICO, Papel.PACIENTE})
 LOGADO = frozenset(Papel)
 
-# quem passa em cada rota de domínio (E19); rota nova sem linha aqui faz o teste falhar
+# quem passa em cada rota de domínio pelo papel (o dono do registro é conferido depois, nos services);
+# rota nova sem linha aqui faz o teste falhar
 MATRIZ = {
     ("POST", "/patients/"): STAFF,
     ("GET", "/patients/"): STAFF,

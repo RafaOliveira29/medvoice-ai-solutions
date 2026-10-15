@@ -1,20 +1,30 @@
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Union
 import pytest
 from app.exceptions import ForbiddenError, NotFoundError
 from app.models.consultation import Consultation
 from app.models.enums import Especialidade, Papel
+from app.models.prescription import Prescription
 from app.schemas.auth import CurrentUser
-from app.services.policies import assert_pode_ver_consulta
+from app.services.policies import (
+    assert_pode_editar_consulta,
+    assert_pode_editar_receita,
+    assert_pode_ver_consulta,
+    assert_pode_ver_paciente,
+    assert_pode_ver_receita,
+)
 
 PRONTUARIO_DO_PACIENTE = 16
 OUTRO_PRONTUARIO = 17
+MEDICO_DONO = 1
+OUTRO_MEDICO = 2
 
-def usuario(papel: Papel, patient_id: Optional[int] = None) -> CurrentUser:
+def usuario(papel: Papel, patient_id: Optional[int] = None, user_id: int = MEDICO_DONO) -> CurrentUser:
     return CurrentUser(
-        id=1,
+        id=user_id,
         name=f"Conta {papel.value}",
         email=f"{papel.value}@teste.com",
         role=papel,
@@ -45,6 +55,68 @@ def test_paciente_recebe_404_para_consulta_que_nao_e_dele(patient_id: Optional[i
 def test_recepcionista_recebe_403_para_conteudo_clinico() -> None:
     with pytest.raises(ForbiddenError):
         assert_pode_ver_consulta(usuario(Papel.RECEPCIONISTA), consulta_do_prontuario(PRONTUARIO_DO_PACIENTE))
+
+def receita_do_prontuario(paciente_id: int) -> Prescription:
+    return Prescription(paciente_id=paciente_id, medico_id=MEDICO_DONO)
+
+def test_receita_segue_a_regra_de_leitura_da_consulta() -> None:
+    receita = receita_do_prontuario(PRONTUARIO_DO_PACIENTE)
+
+    assert assert_pode_ver_receita(usuario(Papel.MEDICO, user_id=OUTRO_MEDICO), receita) is None
+    assert assert_pode_ver_receita(usuario(Papel.PACIENTE, patient_id=PRONTUARIO_DO_PACIENTE), receita) is None
+    with pytest.raises(NotFoundError, match="Receita não encontrada"):
+        assert_pode_ver_receita(usuario(Papel.PACIENTE, patient_id=OUTRO_PRONTUARIO), receita)
+    with pytest.raises(ForbiddenError):
+        assert_pode_ver_receita(usuario(Papel.RECEPCIONISTA), receita)
+
+REGISTROS_EDITAVEIS = pytest.mark.parametrize(
+    ("assert_pode_editar", "registro", "mensagem"),
+    [
+        (assert_pode_editar_consulta, Consultation(paciente_id=PRONTUARIO_DO_PACIENTE, medico_id=MEDICO_DONO), "Consulta"),
+        (assert_pode_editar_receita, Prescription(paciente_id=PRONTUARIO_DO_PACIENTE, medico_id=MEDICO_DONO), "Receita"),
+    ],
+    ids=["consulta", "receita"],
+)
+
+@REGISTROS_EDITAVEIS
+def test_so_o_medico_dono_edita(
+    assert_pode_editar: Callable[[CurrentUser, Union[Consultation, Prescription]], None],
+    registro: Union[Consultation, Prescription],
+    mensagem: str,
+) -> None:
+    assert assert_pode_editar(usuario(Papel.MEDICO, user_id=MEDICO_DONO), registro) is None
+
+@REGISTROS_EDITAVEIS
+def test_outro_medico_recebe_404_para_editar_o_que_nao_e_dele(
+    assert_pode_editar: Callable[[CurrentUser, Union[Consultation, Prescription]], None],
+    registro: Union[Consultation, Prescription],
+    mensagem: str,
+) -> None:
+    with pytest.raises(NotFoundError, match=f"{mensagem} não encontrada"):
+        assert_pode_editar(usuario(Papel.MEDICO, user_id=OUTRO_MEDICO), registro)
+
+@REGISTROS_EDITAVEIS
+@pytest.mark.parametrize("papel", [Papel.RECEPCIONISTA, Papel.PACIENTE])
+def test_quem_nao_e_medico_nunca_edita_registro_clinico(
+    assert_pode_editar: Callable[[CurrentUser, Union[Consultation, Prescription]], None],
+    registro: Union[Consultation, Prescription],
+    mensagem: str,
+    papel: Papel,
+) -> None:
+    with pytest.raises(ForbiddenError):
+        assert_pode_editar(usuario(papel, patient_id=PRONTUARIO_DO_PACIENTE, user_id=MEDICO_DONO), registro)
+
+@pytest.mark.parametrize("papel", [Papel.MEDICO, Papel.RECEPCIONISTA])
+def test_medico_e_recepcionista_veem_o_cadastro_de_qualquer_paciente(papel: Papel) -> None:
+    assert assert_pode_ver_paciente(usuario(papel), OUTRO_PRONTUARIO) is None
+
+def test_paciente_ve_so_o_proprio_cadastro() -> None:
+    paciente = usuario(Papel.PACIENTE, patient_id=PRONTUARIO_DO_PACIENTE)
+
+    assert assert_pode_ver_paciente(paciente, PRONTUARIO_DO_PACIENTE) is None
+    for patient_id in (OUTRO_PRONTUARIO, None):
+        with pytest.raises(NotFoundError, match="Paciente não encontrado"):
+            assert_pode_ver_paciente(usuario(Papel.PACIENTE, patient_id=patient_id), PRONTUARIO_DO_PACIENTE)
 
 def test_politica_nao_carrega_o_fastapi() -> None:
     codigo = "import sys, app.services.policies; print('fastapi' in sys.modules)"
