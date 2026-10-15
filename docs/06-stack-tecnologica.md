@@ -1,6 +1,6 @@
 # 06 — Stack Tecnológica
 
-**Última atualização:** 2026-10-07
+**Última atualização:** 2026-10-15
 
 ---
 
@@ -35,7 +35,7 @@ Os testes rodam contra um **PostgreSQL de verdade** — um banco `medvoice_test`
 
 - A cada execução o `tests/conftest.py` **apaga e recria** o `medvoice_test` e aplica as migrações (`alembic upgrade head`) — o banco de teste nasce pelo mesmo caminho do banco real. Entre um teste e outro, as tabelas são esvaziadas.
 - **Trava de segurança:** a URL vem de `TEST_DATABASE_URL` ou, na falta dela, do `DATABASE_URL` (ambiente ou `backend/.env`) com o banco trocado por `medvoice_test` — nenhuma senha fica escrita no código de teste. O conftest **recusa qualquer banco cujo nome não termine em `_test`** antes mesmo de carregar o app — a suíte nunca consegue apagar o banco `medvoice`.
-- O ambiente de teste tem o seu próprio `JWT_SECRET`, **gerado a cada execução** (`secrets.token_urlsafe`), o seu `CORS_ORIGINS` e uma `GEMINI_API_KEY` inválida de propósito: nenhum teste chama o Gemini, e nenhum usa a chave real.
+- O ambiente de teste tem o seu próprio `JWT_SECRET`, **gerado a cada execução** (`secrets.token_urlsafe`), o seu `CORS_ORIGINS` e uma `GEMINI_API_KEY` inválida de propósito: nenhum teste chama o Gemini, e nenhum usa a chave real. Pelo mesmo motivo, força `EMAIL_PROVIDER=console`, `SMTP_HOST=smtp.invalid` e usuário e senha SMTP gerados na hora: mesmo com a conta real no `backend/.env`, nenhum teste a usa nem abre conexão — o envio SMTP é testado com um `smtplib.SMTP` falso.
 - A suíte cobre as garantias que a demonstração mostra: cadastro mínimo de paciente, e-mail duplicado (409), status inválido (422), a CHECK do status recusando `concluída` no banco e a exclusão de paciente em cascata. Cobre também a base de segurança: salt da senha, senha acima de 72 bytes recusada (422 na API), token expirado, de outro escopo, de outro segredo ou sem assinatura recusado, e o `CurrentUser` sem o hash da senha em nenhuma serialização.
 - **Varredura das rotas (`tests/test_rotas_protegidas.py`):** percorre `app.routes` e falha se alguma rota da API não exigir sessão e não estiver na lista nomeada de rotas públicas — ou se algo fora da API (documentação, arquivos estáticos) não estiver na sua própria lista. É o que impede uma rota nova de nascer aberta por esquecimento.
 - **Cliente autenticado de verdade:** os testes das rotas de domínio usam a fixture `cliente_medico`, que cria um médico no banco de teste com senha gerada na hora e faz login pelo `POST /auth/login` real. Nenhum teste troca a conferência de sessão por um dublê (`dependency_overrides`): isso esconderia justamente a regressão que a varredura existe para pegar.
@@ -55,8 +55,16 @@ O `config.py` (pydantic-settings) lê o `backend/.env` pelo **caminho absoluto**
 | `UPLOAD_DIR_DOCUMENTOS` | — | `backend/uploads/documentos` | Pasta dos documentos importados |
 | `MAX_UPLOAD_BYTES` | — | `26214400` (25 MB) | Tamanho máximo de upload |
 | `TIMEZONE` | — | `America/Sao_Paulo` | Fuso horário de referência |
+| `EMAIL_PROVIDER` | — | `console` | Como o e-mail sai: `console` (impresso no terminal do backend, sem rede) ou `smtp` (envio real) |
+| `EMAIL_FROM` | com `smtp` | vazio | Remetente, já verificado no provedor (ex.: `MedVoice <endereco@provedor.com>`) |
+| `SMTP_HOST` | com `smtp` | vazio | Servidor SMTP do provedor |
+| `SMTP_PORT` | — | `587` | Porta do SMTP com STARTTLS: `587`, ou `2525` em rede que bloqueia a 587 |
+| `SMTP_USER` | com `smtp` | vazio | Login SMTP do provedor |
+| `SMTP_PASSWORD` | com `smtp` | vazio | Senha (chave) SMTP do provedor — segredo |
 
 Chave vazia no `.env` conta como ausente: a obrigatória falha, a opcional usa o padrão. O `JWT_SECRET` assina os tokens de sessão (`utils/security.py`, usado pelo `/auth`), o `TIMEZONE` é usado pelo relógio `utils/datetime.py` e o `UPLOAD_DIR` é a **fonte única** da pasta de áudios — gravação, leitura pela rota protegida, transcrição e exclusão (`utils/file_handler.py`); `FRONTEND_URL`, `UPLOAD_DIR_DOCUMENTOS` e `MAX_UPLOAD_BYTES` já são lidas e validadas, mas só passam a ser consumidas pelo código nas próximas entregas da parte 2 (primeiro acesso, importação de laudos e endurecimento do upload).
+
+As chaves de e-mail escolhem a estratégia de envio (`services/email/`, ver [05-padroes-de-projeto.md](05-padroes-de-projeto.md)). Com `EMAIL_PROVIDER=smtp`, as quatro marcadas "com `smtp`" passam a ser obrigatórias: sem elas o backend não sobe, e o erro diz só **quais** faltam — nenhum erro de configuração repete os valores lidos do `.env` (`hide_input_in_errors`). A `SMTP_PASSWORD` é um `SecretStr`, que não aparece em `repr`, log nem traceback. O envio usa só a biblioteca padrão do Python (`smtplib`, `email` e `ssl`): nenhuma dependência nova. Para conferir a configuração, `python scripts/enviar_email_teste.py <destinatario>` manda um e-mail de teste (passo a passo do provedor no [`backend/README.md`](../backend/README.md#e-mail-envio-real)).
 
 ## Frontend
 
@@ -80,3 +88,4 @@ Chave vazia no `.env` conta como ausente: a obrigatória falha, a opcional usa o
 - URL base configurada em `frontend/src/environments/environment.ts` (`apiUrl: http://localhost:8000`).
 - **CORS restrito:** o backend só atende chamadas de navegador vindas das origens em `CORS_ORIGINS` (localmente, `http://localhost:4200`), com métodos (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`) e cabeçalhos (`Authorization`, `Content-Type`) em lista explícita e sem credenciais de cookie (`allow_credentials` desligado). Uma origem fora da lista recebe `400 Disallowed CORS origin` no preflight. Dos cabeçalhos da resposta, o navegador só entrega ao JavaScript de outra origem os da lista segura do CORS e os expostos explicitamente: o backend expõe **apenas o `Retry-After`** (`expose_headers`), para a tela de login ler quanto falta para a conta bloqueada liberar (429).
 - Os áudios gravados **não** são servidos como arquivos estáticos: cada um sai só pela rota `GET /consultations/{id}/audio`, com sessão e regra de prontuário, e sem cache.
+- **E-mail:** com `EMAIL_PROVIDER=smtp`, o backend envia por SMTP com STARTTLS (porta `587` ou `2525`) a um provedor externo — o recomendado é o relay SMTP da **Brevo**, que entrega a qualquer destinatário no plano gratuito sem exigir domínio próprio. A conexão confere o certificado do servidor antes de mandar a senha e desiste em 10 segundos se o servidor não responder ([05-padroes-de-projeto.md](05-padroes-de-projeto.md)).
