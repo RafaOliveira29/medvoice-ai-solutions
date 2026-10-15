@@ -1,8 +1,8 @@
 import { Injectable } from '@angular/core';
-import { HttpClient, HttpContext } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { BaseService } from './base.service';
 import { Consultation } from '../models/consultation.model';
-import { REDIRECIONAR_EM_401 } from '../interceptors/contexto-http';
+import { semRedirecionarEm401 } from '../interceptors/contexto-http';
 import { Observable } from 'rxjs';
 
 @Injectable({
@@ -18,13 +18,13 @@ export class ConsultationService extends BaseService {
   }
 
   createConsultation(consultation: Partial<Consultation>): Observable<Consultation> {
-    return this.http.post<Consultation>(`${this.apiUrl}/consultations/`, consultation, { context: this.envioDoAudio() });
+    return this.http.post<Consultation>(`${this.apiUrl}/consultations/`, consultation, { context: semRedirecionarEm401() });
   }
 
   uploadConsultationAudio(consultationId: number, audioBlob: Blob): Observable<Consultation> {
     const formData = new FormData();
     formData.append('file', audioBlob, 'audio.webm');
-    return this.http.post<Consultation>(`${this.apiUrl}/consultations/${consultationId}/audio`, formData, { context: this.envioDoAudio() });
+    return this.http.post<Consultation>(`${this.apiUrl}/consultations/${consultationId}/audio`, formData, { context: semRedirecionarEm401() });
   }
 
   getConsultation(id: number): Observable<Consultation> {
@@ -32,11 +32,6 @@ export class ConsultationService extends BaseService {
   }
 
   updateConsultation(id: number, data: Partial<Consultation> & { prescription_ids?: number[] }): Observable<Consultation> {
-    return this.http.put<Consultation>(`${this.apiUrl}/consultations/${id}`, data);
-  }
-
-  // A gravação só existe em memória: um 401 no envio não pode navegar para fora da tela e destruir o áudio.
-  private envioDoAudio(): HttpContext {
-    return new HttpContext().set(REDIRECIONAR_EM_401, false);
+    return this.http.put<Consultation>(`${this.apiUrl}/consultations/${id}`, data, { context: semRedirecionarEm401() });
   }
 }

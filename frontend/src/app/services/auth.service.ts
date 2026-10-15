@@ -1,11 +1,11 @@
 import { Injectable, DestroyRef, computed, inject, signal } from '@angular/core';
-import { HttpClient, HttpContext, HttpHeaders, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable, catchError, map, of, tap } from 'rxjs';
 import { BaseService } from './base.service';
 import { LoginResponse, UsuarioSessao } from '../models/auth.model';
 import { PAPEIS, Papel } from '../models/enums';
-import { REDIRECIONAR_EM_401 } from '../interceptors/contexto-http';
+import { semRedirecionarEm401 } from '../interceptors/contexto-http';
 
 interface Sessao {
   access_token: string;
@@ -54,8 +54,7 @@ export class AuthService extends BaseService {
   }
 
   logout(): Observable<void> {
-    const context = new HttpContext().set(REDIRECIONAR_EM_401, false);
-    return this.http.post<void>(`${this.apiUrl}/auth/logout`, null, { context }).pipe(
+    return this.http.post<void>(`${this.apiUrl}/auth/logout`, null, { context: semRedirecionarEm401() }).pipe(
       // Quem clicou em Sair sai desta aba mesmo se o servidor não confirmar (sessão já vencida ou sem conexão).
       catchError(() => of(undefined)),
       map(() => this.limparSessao())

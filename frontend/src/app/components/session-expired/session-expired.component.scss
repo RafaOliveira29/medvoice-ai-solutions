@@ -1,0 +1,67 @@
+$text-main: #0f172a;
+$text-muted: #64748b;
+$warning: #d97706;
+
+:host {
+  display: block;
+  max-width: 900px;
+  margin: 0 auto 2rem auto;
+}
+
+.session-expired {
+  display: flex;
+  gap: 1.25rem;
+  padding: 1.5rem;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 0.75rem;
+}
+
+.session-expired__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  background: #fef3c7;
+  color: $warning;
+
+  svg {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+}
+
+.session-expired__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.session-expired__title {
+  margin: 0 0 0.25rem;
+  color: $text-main;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.session-expired__message {
+  margin: 0;
+  color: $text-muted;
+  font-size: 0.9rem;
+}
+
+.session-expired__login {
+  max-width: 400px;
+  margin-top: 1.25rem;
+  padding: 1.5rem;
+  background: white;
+  border-radius: 0.75rem;
+}
+
+@media (max-width: 768px) {
+  .session-expired {
+    flex-direction: column;
+  }
+}
