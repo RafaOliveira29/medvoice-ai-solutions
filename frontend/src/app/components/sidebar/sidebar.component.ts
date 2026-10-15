@@ -1,6 +1,10 @@
-import { Component, ChangeDetectionStrategy, signal } from '@angular/core';
+import { Component, ChangeDetectionStrategy, DestroyRef, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterModule } from '@angular/router';
+import { NavigationEnd, Router, RouterModule } from '@angular/router';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { filter, map } from 'rxjs';
+import { AuthService } from '../../services/auth.service';
+import { ItemMenu, MENU_POR_PAPEL, ROTULO_PAPEL } from './menu-por-papel';
 
 @Component({
   selector: 'app-sidebar',
@@ -14,7 +18,42 @@ import { RouterModule } from '@angular/router';
 export class SidebarComponent {
   private static readonly STORAGE_KEY = 'medvoice-sidebar-collapsed';
 
+  private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
+
   collapsed = signal<boolean>(this.readInitialState());
+  saindo = signal<boolean>(false);
+
+  readonly usuario = this.auth.usuario;
+  readonly inicio = computed(() => this.auth.rotaInicial());
+
+  readonly itens = computed<readonly ItemMenu[]>(() => {
+    const papel = this.auth.papel();
+    return papel === null ? [] : MENU_POR_PAPEL[papel];
+  });
+
+  readonly rotuloPapel = computed(() => {
+    const papel = this.auth.papel();
+    return papel === null ? '' : ROTULO_PAPEL[papel];
+  });
+
+  private readonly url = toSignal(
+    this.router.events.pipe(
+      filter(evento => evento instanceof NavigationEnd),
+      map(() => this.router.url)
+    ),
+    { initialValue: this.router.url }
+  );
+
+  // Vence a rota mais longa que contém a URL: em /patients/new acende só "Novo paciente", e "Pacientes" segue aceso no perfil e nas consultas.
+  readonly rotaAtiva = computed(() => {
+    const caminho = this.url().split(/[?#]/)[0];
+    return this.itens()
+      .map(item => item.rota)
+      .filter((rota): rota is string => rota !== null && (caminho === rota || caminho.startsWith(`${rota}/`)))
+      .reduce<string | null>((maisLonga, rota) => (maisLonga === null || rota.length > maisLonga.length ? rota : maisLonga), null);
+  });
 
   toggle(): void {
     const next = !this.collapsed();
@@ -23,6 +62,14 @@ export class SidebarComponent {
       localStorage.setItem(SidebarComponent.STORAGE_KEY, next ? '1' : '0');
     } catch {
     }
+  }
+
+  sair(): void {
+    if (this.saindo()) return;
+    this.saindo.set(true);
+    this.auth.logout()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.router.navigateByUrl('/login'));
   }
 
   private readInitialState(): boolean {

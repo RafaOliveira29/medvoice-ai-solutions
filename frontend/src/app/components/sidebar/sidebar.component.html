@@ -1,7 +1,7 @@
 <aside class="sidebar">
 
   <div class="sidebar__header">
-    <a routerLink="/patients" class="sidebar__brand" *ngIf="!collapsed()">
+    <a [routerLink]="inicio()" class="sidebar__brand" *ngIf="!collapsed()">
       <img class="sidebar__logo" src="logo.svg" alt="MedVoice AI Solutions" />
     </a>
     <button
@@ -17,28 +17,52 @@
   </div>
 
   <nav class="sidebar__nav">
-    <a
-      routerLink="/patients"
-      routerLinkActive="is-active"
-      class="sidebar__item"
-      [attr.title]="collapsed() ? 'Pacientes' : null">
-      <svg class="sidebar__icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-1.13a4 4 0 10-4-4 4 4 0 004 4zm6 0a4 4 0 10-3.87-3"></path>
-      </svg>
-      <span class="sidebar__label" *ngIf="!collapsed()">Pacientes</span>
-    </a>
+    <ng-container *ngFor="let item of itens()">
+      <a
+        *ngIf="item.rota; else emBreve"
+        [routerLink]="item.rota"
+        class="sidebar__item"
+        [class.is-active]="item.rota === rotaAtiva()"
+        [attr.aria-current]="item.rota === rotaAtiva() ? 'page' : null"
+        [attr.title]="collapsed() ? item.rotulo : null">
+        <svg class="sidebar__icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" [attr.d]="item.icone"></path>
+        </svg>
+        <span class="sidebar__label" *ngIf="!collapsed()">{{ item.rotulo }}</span>
+      </a>
 
-    <span
-      class="sidebar__item is-disabled"
-      aria-disabled="true"
-      [attr.title]="collapsed() ? 'Configurações (em breve)' : null">
-      <svg class="sidebar__icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
-      </svg>
-      <span class="sidebar__label" *ngIf="!collapsed()">Configurações</span>
-      <span class="sidebar__soon" *ngIf="!collapsed()">em breve</span>
-    </span>
+      <ng-template #emBreve>
+        <span
+          class="sidebar__item is-disabled"
+          aria-disabled="true"
+          [attr.title]="collapsed() ? item.rotulo + ' (em breve)' : null">
+          <svg class="sidebar__icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" [attr.d]="item.icone"></path>
+          </svg>
+          <span class="sidebar__label" *ngIf="!collapsed()">{{ item.rotulo }}</span>
+          <span class="sidebar__soon" *ngIf="!collapsed()">em breve</span>
+        </span>
+      </ng-template>
+    </ng-container>
   </nav>
+
+  <div class="sidebar__footer">
+    <div class="sidebar__user" *ngIf="!collapsed()">
+      <span class="sidebar__user-name">{{ usuario()?.name }}</span>
+      <span class="sidebar__user-role">{{ rotuloPapel() }}</span>
+    </div>
+    <button
+      type="button"
+      class="sidebar__item sidebar__logout"
+      (click)="sair()"
+      [disabled]="saindo()"
+      aria-label="Sair"
+      [attr.title]="collapsed() ? 'Sair' : null">
+      <svg class="sidebar__icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path>
+      </svg>
+      <span class="sidebar__label" *ngIf="!collapsed()">Sair</span>
+    </button>
+  </div>
 
 </aside>
