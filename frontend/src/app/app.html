@@ -1,5 +1,7 @@
 <div class="app-shell">
-  <app-sidebar></app-sidebar>
+  @if (auth.logado()) {
+    <app-sidebar></app-sidebar>
+  }
   <main class="app-shell__main">
     <router-outlet></router-outlet>
   </main>

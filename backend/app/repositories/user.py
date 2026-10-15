@@ -1,5 +1,6 @@
+from datetime import datetime
 from typing import Optional
-from sqlalchemy import func
+from sqlalchemy import case, func, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.models.user import User
@@ -19,6 +20,55 @@ class UserRepository:
         self._commit()
         self.db.refresh(user)
         return user
+
+    def registrar_falha(self, user_id: int, limite: int, bloqueio_ate: datetime) -> None:
+        # incremento no próprio UPDATE (o SET lê a linha antiga): duas falhas simultâneas não se perdem
+        self.db.execute(
+            update(User)
+            .where(User.id == user_id)
+            .values(
+                failed_attempts=User.failed_attempts + 1,
+                locked_until=case((User.failed_attempts + 1 >= limite, bloqueio_ate), else_=User.locked_until),
+            )
+            .execution_options(synchronize_session=False)
+        )
+        self._commit()
+
+    def zerar_falhas(self, user_id: int) -> None:
+        self.db.execute(
+            update(User)
+            .where(User.id == user_id)
+            .values(failed_attempts=0, locked_until=None)
+            .execution_options(synchronize_session=False)
+        )
+        self._commit()
+
+    def incrementar_token_version(self, user_id: int) -> None:
+        self.db.execute(
+            update(User)
+            .where(User.id == user_id)
+            .values(token_version=User.token_version + 1)
+            .execution_options(synchronize_session=False)
+        )
+        self._commit()
+
+    def definir_senha(self, user_id: int, password_hash: str, momento: datetime) -> int:
+        # devolve a versão que o próprio UPDATE gravou: um logout simultâneo deixaria a da memória para trás
+        token_version = self.db.execute(
+            update(User)
+            .where(User.id == user_id)
+            .values(
+                password_hash=password_hash,
+                password_changed_at=momento,
+                token_version=User.token_version + 1,
+                failed_attempts=0,
+                locked_until=None,
+            )
+            .returning(User.token_version)
+            .execution_options(synchronize_session=False)
+        ).scalar_one()
+        self._commit()
+        return token_version
 
     def _commit(self) -> None:
         try:

@@ -1,6 +1,6 @@
 # 03 — Estrutura de Pastas
 
-**Última atualização:** 2026-09-29
+**Última atualização:** 2026-10-15
 
 ---
 
@@ -26,22 +26,25 @@ Analogia: uma **fábrica com setores especializados**. Cada pasta tem uma única
 | `main.py` | Bootstrap | O "interruptor geral": liga o app, configura CORS, registra rotas |
 | `config.py` | Configuração | O "painel de controle": lê variáveis de ambiente do `.env` (Pydantic Settings) |
 | `database.py` | Infraestrutura | A "tubulação" até o banco: cria engine, sessão e a `Base` do ORM |
-| `routers/` | Apresentação (API) | A "recepção": recebe os pedidos HTTP e os encaminha |
-| `services/` | Regras de Negócio | O "gerente": decide o que fazer, valida, orquestra |
+| `exceptions.py` | Erros de domínio | As "placas de aviso": quatro exceções sem FastAPI (não encontrado, sem acesso, regra de negócio, sessão inválida) que o `main.py` traduz em 404, 403, 409 e 401 |
+| `dependencies/` | Injeção de dependências | O "porteiro": `auth.py` confere o token de cada requisição (`get_current_user`) e o papel de quem chama (`require_role` e os aliases `require_medico`, `require_staff`…) |
+| `routers/` | Apresentação (API) | A "recepção": recebe os pedidos HTTP e os encaminha. O `auth.py` cuida da sessão (`/auth/login`, a única rota pública de autenticação, e `/auth/me`) |
+| `services/` | Regras de Negócio | O "gerente": decide o que fazer, valida, orquestra. O `auth.py` valida a sessão, relendo a conta no banco a cada requisição; o `policies.py` guarda as regras de quem pode abrir cada registro (sem FastAPI) |
 | `repositories/` | Acesso a Dados | O "almoxarife": só busca e guarda coisas no banco (o `user.py` acha a conta pelo e-mail sem diferenciar maiúsculas) |
 | `models/` | Domínio / ORM | A "planta da tabela": define Usuário (a conta de acesso dos três perfis), Paciente, Consulta e Receita no banco (SQLAlchemy), incluindo a tabela de junção `consultation_prescriptions` (N:N laudo↔receita). O `enums.py` é o "cardápio" de valores permitidos (papel, especialidade, status, origem, tipo e escopo de token) |
 | `schemas/` | DTO / Validação | O "formulário padrão": define o que entra e sai da API (Pydantic). O `auth.py` traz o `CurrentUser` (o usuário da sessão, sem o hash da senha) e o tipo `Senha` (no máximo 72 bytes) |
 | `services/transcription/` | Serviço de IA | Converte áudio em texto (Whisper) |
 | `services/report/` | Serviço de IA | Converte texto em laudo (Google Gemini) |
+| `services/email/` | Serviço de e-mail | O "carteiro": envia o e-mail imprimindo-o no terminal (`console`, o padrão, sem rede) ou por SMTP real (`smtp`), conforme `EMAIL_PROVIDER` |
 | `utils/` | Utilitários | Ferramentas transversais: salvar arquivo de upload (`file_handler.py`), o "relógio" único do sistema (`datetime.py`: `agora()` em UTC com fuso e `combinar()` de data + hora no fuso local) e a base criptográfica (`security.py`: hash e verificação de senha com bcrypt, criação e leitura do token de sessão JWT, token descartável e seu hash sha256) |
-| `uploads/audios/` | Armazenamento | Onde os áudios enviados são gravados em disco |
+| `uploads/audios/` | Armazenamento | Onde os áudios das consultas são gravados em disco (a pasta vem de `UPLOAD_DIR`), com nome aleatório. Não é servida diretamente: cada gravação só sai pela rota `GET /consultations/{id}/audio`, com sessão e regra de prontuário |
 
 Fora de `app/`, na própria pasta `backend/`:
 
 | Pasta / Arquivo | Camada | Papel (analogia) |
 |-----------------|--------|------------------|
 | `alembic/` + `alembic.ini` | Migrações | O "livro de obras" do banco: cada arquivo em `alembic/versions/` é uma revisão numerada do schema (a `0001_baseline` reproduz o banco da parte 1), aplicada com `alembic upgrade head` |
-| `scripts/` | Linha de comando | As "chaves de abertura": `criar_usuario.py` cria a médica e a recepcionista da demonstração, pedindo a senha sem mostrá-la (`getpass`) e sem duplicar quem já existe |
+| `scripts/` | Linha de comando | As "chaves de abertura": `criar_usuario.py` cria a médica e a recepcionista da demonstração, pedindo a senha sem mostrá-la (`getpass`) e sem duplicar quem já existe; `enviar_email_teste.py` manda um e-mail de teste com a configuração do `.env`, sem mostrar login nem chave SMTP |
 | `tests/` + `pytest.ini` | Testes | O "ensaio geral": `pytest -q` roda a suíte contra um banco `medvoice_test` próprio, recriado a cada execução (`tests/conftest.py`) |
 
 **Por que separar em camadas?** Para que cada pedaço seja **simples, testável e substituível**. Foi exatamente assim que a troca de **SQLite por PostgreSQL** foi feita: mexendo só na configuração da camada de dados (`DATABASE_URL` + driver), sem tocar em models, repositories ou services.
@@ -53,13 +56,15 @@ Fora de `app/`, na própria pasta `backend/`:
 | Pasta / Arquivo | Papel |
 |-----------------|-------|
 | `main.ts` | Ponto de entrada: "liga" a aplicação Angular |
-| `app.config.ts` | Configuração global (rotas, HttpClient, máscaras de input) |
-| `app.routes.ts` | Tabela de rotas: mapeia URLs para telas |
-| `app.ts` / `app.html` | Componente raiz (shell do app): hospeda a **sidebar** lateral fixa e o `<router-outlet>` (onde as telas aparecem) |
-| `models/` | Interfaces TypeScript (`Patient`, `Consultation`, `Prescription`) — os contratos de dados |
-| `services/` | Camada de serviço: toda a comunicação HTTP com o backend + gravação de áudio |
+| `app.config.ts` | Configuração global (rotas, HttpClient com o interceptor de sessão, máscaras de input) e a revalidação da sessão ao abrir o app |
+| `app.routes.ts` | Tabela de rotas: mapeia URLs para telas e diz quem entra em cada uma (o guard de cada rota). A raiz leva cada perfil à sua tela inicial, e uma URL que não existe cai na página 404 |
+| `app.ts` / `app.html` | Componente raiz (shell do app): hospeda a **sidebar** lateral fixa — só com sessão (`@if (auth.logado())`) — e o `<router-outlet>` (onde as telas aparecem) |
+| `models/` | Interfaces TypeScript (`Patient`, `Consultation`, `Prescription`, `UsuarioSessao`) — os contratos de dados. O `enums.ts` espelha o vocabulário do `backend/app/models/enums.py` (papel, especialidade e status da consulta), e o `consultation.model.ts` guarda o rótulo em português de cada status (`ROTULO_STATUS_CONSULTA`) |
+| `services/` | Camada de serviço: toda a comunicação HTTP com o backend + gravação de áudio. O `auth.service.ts` guarda a sessão (token e usuário) e faz o login |
+| `interceptors/` | O "carimbo" de cada chamada: `auth.interceptor.ts` põe o token Bearer nas chamadas à API e trata o 401 (sessão vencida) num lugar só; `contexto-http.ts` guarda o `REDIRECIONAR_EM_401`, com que uma chamada desliga esse redirecionamento |
+| `guards/` | Os "porteiros" das rotas: `auth.guard.ts` (`authGuard` exige sessão, `papelGuard` exige um papel, `publicOnlyGuard` deixa entrar só quem não está logado) e `perfil-paciente.guard.ts` (o perfil do paciente é do médico; a recepcionista que chega nele vai para a edição do cadastro) |
 | `pages/` | Telas "inteligentes" (Smart Components) que buscam dados |
-| `components/` | Componentes reutilizáveis: `consultation-card` (card de consulta, apresentacional) e `sidebar` (navegação lateral retrátil global, com logo, "Pacientes" e "Configurações") |
+| `components/` | Componentes reutilizáveis: `consultation-card` (card de consulta, apresentacional), `sidebar` (navegação lateral retrátil global: logo, o menu do perfil logado — definido em `menu-por-papel.ts` —, nome e perfil de quem entrou e o botão "Sair") e `login-form` (o formulário de entrada, usado na tela `/login` e dentro da gravação quando a sessão expira) |
 | `environments/` | Configuração de ambiente (URL da API) |
 
 ### Smart vs Dumb Components
@@ -72,11 +77,14 @@ Fora de `app/`, na própria pasta `backend/`:
 
 | Página | Rota | Função |
 |--------|------|--------|
+| `login` | `/login` | Entrada no sistema (só para quem não está logado); depois do login, volta para a tela de onde a pessoa veio ou vai para a tela inicial do perfil |
+| `access-denied` | `/sem-acesso` | "Seu perfil não tem acesso a esta área", com "Voltar ao início": onde cai quem tenta abrir uma tela de outro perfil |
+| `not-found` | qualquer URL que não existe | Página 404 com "Voltar ao início" |
 | `patient-list` | `/patients` | Lista e busca de pacientes |
 | `patient-form` | `/patients/new` e `/patients/edit/:id` | Cadastro e edição (Reactive Forms) |
 | `patient-profile` | `/patients/:id` | Perfil do paciente + histórico de consultas + receituário |
 | `consultation-start` | `.../consultations/new` | Tela de início da consulta |
-| `consultation-recording` | `.../consultations/record` | Gravação de áudio + ondas em tempo real |
+| `consultation-recording` | `.../consultations/record` | Gravação de áudio + ondas em tempo real; se a sessão expirar no envio, pede o login ali mesmo e reenvia o áudio guardado |
 | `consultation-processing` | `.../:consultationId/process` | Tela de "processando" com polling |
 | `consultation-report` | `.../:consultationId/report` | Visualização e edição do laudo + vínculo de receitas (multiselect) |
 | `prescription-form` | `.../prescriptions/new` e `.../prescriptions/:prescriptionId/edit` | Cadastro/edição de receita + vínculo de laudos (multiselect) |

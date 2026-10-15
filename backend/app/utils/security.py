@@ -9,6 +9,7 @@ from app.models.enums import EscopoJwt
 from app.utils.datetime import agora
 
 LIMITE_BCRYPT_BYTES = 72
+TAMANHO_MINIMO_SENHA = 8
 ALGORITMO_JWT = "HS256"
 DURACAO_SESSAO = timedelta(hours=8)
 CLAIMS_OBRIGATORIOS = ["sub", "ver", "scope", "iat", "exp"]

@@ -1,15 +1,18 @@
 import { Component, OnInit, OnDestroy, signal, ViewChild, ElementRef, computed, ChangeDetectionStrategy, DestroyRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
+import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ConsultationService } from '../../services/consultation.service';
 import { AudioRecordingService, RecordingState } from '../../services/audio-recording.service';
-import { switchMap } from 'rxjs/operators';
+import { LoginFormComponent } from '../../components/login-form/login-form.component';
+import { Observable, of } from 'rxjs';
+import { map, switchMap, tap } from 'rxjs/operators';
 
 @Component({
   selector: 'app-consultation-recording',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, LoginFormComponent],
   templateUrl: './consultation-recording.component.html',
   styleUrls: ['./consultation-recording.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -25,6 +28,10 @@ export class ConsultationRecordingComponent implements OnInit, OnDestroy {
   timeElapsed = signal<number>(0);
   formattedTime = computed(() => this.formatTime(this.timeElapsed()));
 
+  private audioBlob = signal<Blob | null>(null);
+  hasPendingAudio = computed(() => this.audioBlob() !== null);
+
+  private consultationId: number | null = null;
   private analyser: AnalyserNode | null = null;
   private timerInterval: ReturnType<typeof setInterval> | null = null;
   private animationFrameId: number | null = null;
@@ -108,30 +115,50 @@ export class ConsultationRecordingComponent implements OnInit, OnDestroy {
     }
 
     try {
-      const audioBlob = await this.audioRecordingService.stopRecording();
-
-      this.consultationService.createConsultation({ paciente_id: this.patientId })
-        .pipe(
-          switchMap(consultation =>
-            this.consultationService.uploadConsultationAudio(consultation.id!, audioBlob)
-          ),
-          takeUntilDestroyed(this.destroyRef)
-        )
-        .subscribe({
-          next: (updatedConsultation) => {
-            this.router.navigate(['/patients', this.patientId, 'consultations', updatedConsultation.id, 'process']);
-          },
-          error: (err: unknown) => {
-            console.error(err);
-            this.errorMessage.set('Erro no upload do áudio ou criação da consulta.');
-            this.state.set('ERROR');
-          }
-        });
+      this.audioBlob.set(await this.audioRecordingService.stopRecording());
+      this.audioRecordingService.cleanup();
+      this.sendAudio();
     } catch (err: unknown) {
        console.error(err);
        this.errorMessage.set('Erro ao processar o arquivo de áudio final.');
        this.state.set('ERROR');
     }
+  }
+
+  sendAudio(): void {
+    const audioBlob = this.audioBlob();
+    if (!audioBlob) return;
+
+    this.state.set('FINISHED');
+    this.resolveConsultationId()
+      .pipe(
+        switchMap(consultationId => this.consultationService.uploadConsultationAudio(consultationId, audioBlob)),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe({
+        next: (updatedConsultation) => {
+          this.router.navigate(['/patients', this.patientId, 'consultations', updatedConsultation.id, 'process']);
+        },
+        error: (err: unknown) => {
+          console.error(err);
+          if (err instanceof HttpErrorResponse && err.status === 401) {
+            this.state.set('SESSION_EXPIRED');
+            return;
+          }
+          this.errorMessage.set('Erro no upload do áudio ou criação da consulta.');
+          this.state.set('ERROR');
+        }
+      });
+  }
+
+  private resolveConsultationId(): Observable<number> {
+    if (this.consultationId !== null) {
+      return of(this.consultationId);
+    }
+    return this.consultationService.createConsultation({ paciente_id: this.patientId }).pipe(
+      map(consultation => consultation.id!),
+      tap(consultationId => (this.consultationId = consultationId))
+    );
   }
 
   cancelRecording(): void {

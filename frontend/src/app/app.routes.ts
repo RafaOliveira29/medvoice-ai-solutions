@@ -1,3 +1,4 @@
+import { inject } from '@angular/core';
 import { Routes } from '@angular/router';
 import { PatientListComponent } from './pages/patient-list/patient-list.component';
 import { PatientFormComponent } from './pages/patient-form/patient-form.component';
@@ -7,17 +8,29 @@ import { ConsultationRecordingComponent } from './pages/consultation-recording/c
 import { ConsultationProcessingComponent } from './pages/consultation-processing/consultation-processing.component';
 import { ConsultationReportComponent } from './pages/consultation-report/consultation-report.component';
 import { PrescriptionFormComponent } from './pages/prescription-form/prescription-form.component';
+import { LoginComponent } from './pages/login/login.component';
+import { AccessDeniedComponent } from './pages/access-denied/access-denied.component';
+import { NotFoundComponent } from './pages/not-found/not-found.component';
+import { authGuard, papelGuard, publicOnlyGuard } from './guards/auth.guard';
+import { perfilPacienteGuard } from './guards/perfil-paciente.guard';
+import { AuthService } from './services/auth.service';
+
+const staff = papelGuard('medico', 'recepcionista');
+const medico = papelGuard('medico');
 
 export const routes: Routes = [
-  { path: 'patients', component: PatientListComponent },
-  { path: 'patients/new', component: PatientFormComponent },
-  { path: 'patients/edit/:id', component: PatientFormComponent },
-  { path: 'patients/:id', component: PatientProfileComponent },
-  { path: 'patients/:id/consultations/new', component: ConsultationStartComponent },
-  { path: 'patients/:id/consultations/record', component: ConsultationRecordingComponent },
-  { path: 'patients/:id/consultations/:consultationId/process', component: ConsultationProcessingComponent },
-  { path: 'patients/:id/consultations/:consultationId/report', component: ConsultationReportComponent },
-  { path: 'patients/:id/prescriptions/new', component: PrescriptionFormComponent },
-  { path: 'patients/:id/prescriptions/:prescriptionId/edit', component: PrescriptionFormComponent },
-  { path: '', redirectTo: '/patients', pathMatch: 'full' }
+  { path: 'login', component: LoginComponent, canActivate: [publicOnlyGuard] },
+  { path: 'sem-acesso', component: AccessDeniedComponent, canActivate: [authGuard] },
+  { path: 'patients', component: PatientListComponent, canActivate: [staff] },
+  { path: 'patients/new', component: PatientFormComponent, canActivate: [staff] },
+  { path: 'patients/edit/:id', component: PatientFormComponent, canActivate: [staff] },
+  { path: 'patients/:id', component: PatientProfileComponent, canActivate: [perfilPacienteGuard] },
+  { path: 'patients/:id/consultations/new', component: ConsultationStartComponent, canActivate: [medico] },
+  { path: 'patients/:id/consultations/record', component: ConsultationRecordingComponent, canActivate: [medico] },
+  { path: 'patients/:id/consultations/:consultationId/process', component: ConsultationProcessingComponent, canActivate: [medico] },
+  { path: 'patients/:id/consultations/:consultationId/report', component: ConsultationReportComponent, canActivate: [medico] },
+  { path: 'patients/:id/prescriptions/new', component: PrescriptionFormComponent, canActivate: [medico] },
+  { path: 'patients/:id/prescriptions/:prescriptionId/edit', component: PrescriptionFormComponent, canActivate: [medico] },
+  { path: '', pathMatch: 'full', redirectTo: () => inject(AuthService).rotaInicial() },
+  { path: '**', component: NotFoundComponent }
 ];

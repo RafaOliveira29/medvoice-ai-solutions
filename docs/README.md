@@ -3,8 +3,8 @@
 > **MedVoice AI Solutions** — Sistema de Gerenciamento de Pacientes e Consultas com IA
 > Documentação viva — **deve ser atualizada conforme o projeto evolui**.
 
-**Última atualização:** 2026-09-29
-**Versão do documento:** 1.16
+**Última atualização:** 2026-10-15
+**Versão do documento:** 1.28
 
 ---
 
@@ -13,12 +13,12 @@
 | # | Documento | O que contém |
 |---|-----------|--------------|
 | 01 | [Visão Geral](01-visao-geral.md) | O que é o projeto, o problema que resolve, o intuito e o público-alvo |
-| 02 | [Arquitetura](02-arquitetura.md) | Os 3 blocos (Frontend / Backend / IA), diagrama do fluxo e processamento assíncrono |
+| 02 | [Arquitetura](02-arquitetura.md) | Os 3 blocos (Frontend / Backend / IA), diagrama do fluxo, processamento assíncrono e autenticação e autorização (quem acessa cada recurso) |
 | 03 | [Estrutura de Pastas](03-estrutura-de-pastas.md) | O papel de cada pasta e camada, no backend e no frontend |
 | 04 | [Fluxo Ponta a Ponta](04-fluxo-ponta-a-ponta.md) | Passo a passo: do cadastro do paciente até o laudo gerado pela IA |
 | 05 | [Padrões de Projeto](05-padroes-de-projeto.md) | Todos os design patterns aplicados, com analogias e onde aparecem no código |
 | 06 | [Stack Tecnológica](06-stack-tecnologica.md) | Bibliotecas e frameworks usados no backend e no frontend |
-| 07 | [Pontos de Atenção](07-pontos-de-atencao.md) | Backlog técnico: segurança, reprodutibilidade, consistência e dívidas |
+| 07 | [Pontos de Atenção](07-pontos-de-atencao.md) | Backlog técnico: segurança, reprodutibilidade, consistência, dívidas e o trabalho futuro de segurança |
 | 08 | [Modelo Físico do BD](08-modelo-fisico-bd.md) | Diagrama ER e DDL do banco PostgreSQL (tabelas, chaves, relacionamento) |
 | — | [CHANGELOG](CHANGELOG.md) | Histórico de evolução do projeto e da documentação |
 

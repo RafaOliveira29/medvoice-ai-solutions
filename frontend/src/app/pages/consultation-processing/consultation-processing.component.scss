@@ -7,6 +7,7 @@ $border: #e2e8f0;
 $text-main: #0f172a;
 $text-muted: #64748b;
 $danger: #ef4444;
+$warning: #d97706;
 
 .processing-dashboard {
   background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
@@ -54,6 +55,30 @@ $danger: #ef4444;
         border: none;
         cursor: pointer;
         &:hover { background: $primary-hover; }
+      }
+
+      .icon-circle.waiting {
+        background: rgba($warning, 0.15);
+        color: $warning;
+      }
+
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 0 1rem;
+      }
+
+      .btn-secondary {
+        margin-top: 1.5rem;
+        background: white;
+        color: $text-main;
+        padding: 0.75rem 2rem;
+        border-radius: 0.5rem;
+        font-weight: 500;
+        border: 1px solid $border;
+        cursor: pointer;
+        &:hover { background: #f8fafc; }
       }
     }
   }

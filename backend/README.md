@@ -72,9 +72,16 @@ UPLOAD_DIR=
 UPLOAD_DIR_DOCUMENTOS=
 MAX_UPLOAD_BYTES=26214400
 TIMEZONE=America/Sao_Paulo
+EMAIL_PROVIDER=console
+EMAIL_FROM=
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_USER=
+SMTP_PASSWORD=
 ```
 
 - `DATABASE_URL`, `JWT_SECRET` e `CORS_ORIGINS` são **obrigatórias**: sem elas o backend não sobe, e o erro do Pydantic aponta a chave ausente.
+- Com `EMAIL_PROVIDER=console` (o padrão), o e-mail é impresso no terminal do backend e as chaves `SMTP_*` são ignoradas. Para o envio real, veja [E-mail](#e-mail-envio-real).
 - No `DATABASE_URL`, a senha vai entre `medvoice:` e `@` — a mesma do `POSTGRES_PASSWORD` do `.env` da raiz. Use `127.0.0.1`, e não `localhost`: no Windows, `localhost` tenta primeiro o endereço IPv6 (`::1`), onde o banco não escuta, e cada conexão nova leva cerca de 2 segundos a mais.
 - Gere o `JWT_SECRET` (mínimo de 32 caracteres) com `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
 - As demais podem ficar vazias: usam o padrão. O que cada chave faz está em [`docs/06-stack-tecnologica.md`](../docs/06-stack-tecnologica.md).
@@ -93,13 +100,14 @@ alembic current         # mostra a revisão aplicada
 Para mudar o schema: altere o model em `app/models/`, gere a próxima revisão numerada, **confira o arquivo gerado** e aplique:
 
 ```bash
-alembic revision --autogenerate -m "descricao" --rev-id 0003   # o próximo número livre
+alembic revision --autogenerate -m "descricao" --rev-id 0007   # o próximo número livre
 alembic upgrade head
 ```
 
 - A revisão `0001` (baseline) reproduz o schema anterior à adoção do Alembic. Um banco que já tinha essas tabelas recebe só `alembic stamp 0001` (registra a revisão sem recriar nada) e depois `alembic upgrade head`.
 - A revisão `0002` (integridade) **apaga** consultas e receitas sem paciente antes de tornar `paciente_id` obrigatório. Os áudios que ficarem sem `audio_path` no banco não são apagados pela migração.
-- ⚠️ `alembic downgrade` desfaz migrações e pode apagar dados: o da `0001` remove todas as tabelas; o da `0002` reverte o schema, mas as linhas apagadas no upgrade não voltam; o da `0005` remove a tabela `users` (todas as contas de acesso) e o vínculo `patients.user_id`. Faça um `pg_dump` antes.
+- ⚠️ `alembic downgrade` desfaz migrações e pode apagar dados: o da `0001` remove todas as tabelas; o da `0002` reverte o schema, mas as linhas apagadas no upgrade não voltam; o da `0005` remove a tabela `users` (todas as contas de acesso) e o vínculo `patients.user_id`; o da `0006` remove a autoria (`medico_id`) de consultas e receitas e o "Médico Legado", se a revisão o criou — um novo `upgrade` atribui tudo ao primeiro médico ativo, e a autoria original só volta pelo backup. Faça um `pg_dump` antes.
+- A revisão `0006` (autoria) preenche sozinha o médico das consultas e receitas que já existem: o primeiro médico ativo (menor `id`) ou, sem nenhum, um "Médico Legado" inativo e sem senha que ela mesma cria. Não há script para rodar à mão.
 
 ## Usuários da demonstração
 
@@ -110,6 +118,45 @@ python scripts/criar_usuario.py
 ```
 
 O script pede a senha de cada conta sem mostrá-la na tela (mínimo de 8 caracteres, no máximo 72 bytes, com confirmação) e grava só o hash bcrypt. A senha nunca vai por argumento nem fica em arquivo. Rodado de novo, ele não duplica nem altera quem já existe — nem pede a senha outra vez.
+
+## E-mail (envio real)
+
+Sem configurar nada, o backend usa o provider `console`: o e-mail é impresso no terminal, e a demonstração não depende de rede. Para enviar de verdade, use um provedor SMTP — o recomendado é o relay SMTP da **Brevo**, que no plano gratuito entrega a qualquer destinatário sem exigir domínio próprio e atende nas portas 587 e 2525.
+
+1. Crie uma conta gratuita na Brevo. Uma conta nova pode passar por uma ativação antes de liberar o envio.
+2. Cadastre o **remetente** (o endereço que aparece no "De:") na área de remetentes (*Senders*) e confirme-o pelo e-mail que a Brevo manda para ele.
+3. Na página **SMTP & API**, aba **SMTP**, gere uma **chave SMTP**. A mesma página mostra o servidor, a porta e o login SMTP.
+4. No `backend/.env` (nunca no `.env.example`):
+
+   ```env
+   EMAIL_PROVIDER=smtp
+   EMAIL_FROM=MedVoice <remetente-confirmado@exemplo.com>
+   SMTP_HOST=smtp-relay.brevo.com
+   SMTP_PORT=587
+   SMTP_USER=<login SMTP mostrado na página>
+   SMTP_PASSWORD=<chave SMTP gerada>
+   ```
+
+   Com `EMAIL_PROVIDER=smtp`, `EMAIL_FROM`, `SMTP_HOST`, `SMTP_USER` e `SMTP_PASSWORD` são obrigatórias: faltando alguma, o backend não sobe, e o erro diz só **quais** faltam, sem repetir nenhum valor do `.env`.
+5. Dentro de `backend/`, mande um e-mail de teste para uma caixa sua:
+
+   ```bash
+   python scripts/enviar_email_teste.py seu-endereco@exemplo.com
+   ```
+
+   O script usa a mesma configuração do backend e mostra o servidor, a porta, o destinatário mascarado e o resultado — nunca o login nem a chave. "Entregue ao servidor SMTP" (saída 0) quer dizer que o provedor aceitou a mensagem: confira a caixa de entrada e o spam.
+6. Troque `SMTP_PORT` para `2525` e rode o script de novo: o envio continua funcionando, sem mudar código. Use a 2525 numa rede que bloqueie a 587, como costumam fazer redes de universidade.
+7. Para voltar ao modo sem rede, `EMAIL_PROVIDER=console`.
+
+Se o envio falhar, o script termina com saída 1 e o tipo do erro aparece numa linha antes do resultado:
+
+| Erro | Causa provável |
+|------|----------------|
+| `SMTPAuthenticationError` | `SMTP_USER` ou `SMTP_PASSWORD` errados. A senha é a **chave SMTP** gerada, não a senha da conta |
+| `SMTPSenderRefused`, `SMTPDataError` | Remetente (`EMAIL_FROM`) não confirmado no provedor, ou conta ainda em ativação |
+| `TimeoutError`, `SMTPServerDisconnected`, `ConnectionRefusedError` | A rede bloqueia a porta (troque para `2525`) ou o servidor não respondeu em 10 segundos |
+| `gaierror` | `SMTP_HOST` digitado errado, ou máquina sem internet |
+| `SSLCertVerificationError` | O certificado do servidor não confere: `SMTP_HOST` errado ou rede interceptando a conexão. Não desligue a verificação: é ela que protege a chave SMTP |
 
 ## Testes
 

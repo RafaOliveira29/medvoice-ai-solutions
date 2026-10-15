@@ -1,10 +1,20 @@
-import os
 import shutil
-from fastapi import FastAPI
+from typing import Callable, Optional
+from fastapi import Depends, FastAPI, Request, status
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import JSONResponse
 from app.config import settings
-from app.routers import patient, consultation, prescription
+from app.dependencies.auth import get_current_user
+from app.exceptions import (
+    AccountLockedError,
+    AuthenticationError,
+    BusinessRuleError,
+    ForbiddenError,
+    NotFoundError,
+)
+from app.routers import auth, patient, consultation, prescription
 
 if shutil.which("ffmpeg") is None:
     print(
@@ -12,25 +22,58 @@ if shutil.which("ffmpeg") is None:
         "até que o ffmpeg seja instalado. Veja as instruções em backend/README.md."
     )
 
+def _responder(
+    status_code: int, headers: Optional[dict[str, str]] = None
+) -> Callable[[Request, Exception], JSONResponse]:
+    def handler(request: Request, exc: Exception) -> JSONResponse:
+        return JSONResponse(status_code=status_code, content={"detail": str(exc)}, headers=headers)
+    return handler
+
+def _responder_conta_bloqueada(request: Request, exc: AccountLockedError) -> JSONResponse:
+    return JSONResponse(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        content={"detail": str(exc)},
+        headers={"Retry-After": str(exc.retry_after)},
+    )
+
+def _responder_validacao(request: Request, exc: RequestValidationError) -> JSONResponse:
+    # o 422 padrão ecoa o valor enviado no campo "input": uma senha fora da política voltaria no corpo do erro
+    erros = [{chave: valor for chave, valor in erro.items() if chave != "input"} for erro in exc.errors()]
+    return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, content={"detail": jsonable_encoder(erros)})
+
+def registrar_handlers_de_dominio(aplicacao: FastAPI) -> None:
+    aplicacao.add_exception_handler(NotFoundError, _responder(status.HTTP_404_NOT_FOUND))
+    aplicacao.add_exception_handler(ForbiddenError, _responder(status.HTTP_403_FORBIDDEN))
+    aplicacao.add_exception_handler(BusinessRuleError, _responder(status.HTTP_409_CONFLICT))
+    aplicacao.add_exception_handler(
+        AuthenticationError, _responder(status.HTTP_401_UNAUTHORIZED, {"WWW-Authenticate": "Bearer"})
+    )
+    aplicacao.add_exception_handler(AccountLockedError, _responder_conta_bloqueada)
+
 app = FastAPI(
     title="MedVoice AI Solutions",
     description="API para gerenciamento de pacientes com consultas por áudio e IA",
     version="1.0.0"
 )
 
+registrar_handlers_de_dominio(app)
+app.add_exception_handler(RequestValidationError, _responder_validacao)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
+    expose_headers=["Retry-After"],
 )
 
-os.makedirs("uploads/audios", exist_ok=True)
-app.mount("/audios", StaticFiles(directory="uploads/audios"), name="audios")
+# fail-closed: router de domínio nasce exigindo sessão; rota pública é ato explícito (tests/test_rotas_protegidas.py)
+SESSAO_OBRIGATORIA = [Depends(get_current_user)]
 
-app.include_router(patient.router)
-app.include_router(consultation.router)
-app.include_router(prescription.router)
+app.include_router(auth.router)
+app.include_router(patient.router, dependencies=SESSAO_OBRIGATORIA)
+app.include_router(consultation.router, dependencies=SESSAO_OBRIGATORIA)
+app.include_router(prescription.router, dependencies=SESSAO_OBRIGATORIA)
 
 @app.get("/")
 def root():

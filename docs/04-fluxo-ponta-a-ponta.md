@@ -1,10 +1,74 @@
 # 04 — Fluxo Ponta a Ponta
 
-**Última atualização:** 2026-09-29
+**Última atualização:** 2026-10-15
 
 Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada etapa.
 
 ---
+
+## Passo 0 — Entrar no sistema (sessão)
+
+> Backend, tela de entrada (`/login`) e menu por perfil prontos. **Todas as rotas dos passos seguintes** (`/patients`, `/consultations`, `/prescriptions`) **exigem sessão** (sem token, 401) **e o papel certo** (papel errado, 403 `{"detail": "Seu perfil não tem acesso a este recurso."}`) — ver "Quem acessa cada rota" abaixo. Os áudios gravados não têm endereço público: só saem pela rota `GET /consultations/{id}/audio`, com sessão e regra de prontuário (Passo 4).
+
+### Quem acessa cada rota (menor privilégio)
+
+| Rota | Médico | Recepcionista | Paciente |
+|------|:------:|:-------------:|:--------:|
+| `POST /patients/` · `GET /patients/` · `PUT /patients/{id}` (cadastro) | ✅ | ✅ | — |
+| `GET /patients/{id}` (dados cadastrais, sem histórico clínico) | ✅ | ✅ | ✅ |
+| `GET /patients/{id}/consultations` · `GET /patients/{id}/prescriptions` (histórico clínico) | ✅ | **403** | ✅ |
+| `DELETE /patients/{id}` (apaga o prontuário em cascata) | ✅ | — | — |
+| `/consultations/…` (7 rotas: gravar, processar, ler e editar laudo) | ✅ | — | — |
+| `GET /consultations/{id}/audio` (ouvir a gravação) | ✅ | — | só a do próprio prontuário |
+| `/prescriptions/…` (5 rotas) | ✅ | — | — |
+
+- **A recepcionista** cadastra, lista e edita pacientes, mas não lê conteúdo clínico: o histórico de um paciente devolve 403 para ela — a função dela não exige laudo nem receita. Excluir um paciente também não é dela, porque a exclusão apaga, em cascata, consultas, laudos e receitas.
+- **O paciente** passa nas rotas de histórico porque, a partir do portal dele, vai ler o próprio prontuário. O isolamento — cada paciente só o seu — entra junto com as contas de paciente, numa entrega futura; até lá, nenhuma conta de paciente existe.
+- Uma rota nova nesses routers só passa no teste `tests/test_matriz_de_acesso.py` se ganhar a sua linha nesta tabela.
+
+### Quais telas cada perfil abre (frontend)
+
+As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`). Quem não está logado vai para `/login`, guardando a tela pedida.
+
+| Tela | Médico | Recepcionista | Paciente |
+|------|:------:|:-------------:|:--------:|
+| `/` (início) | vai para `/patients` | vai para `/patients` | vai para `/portal`¹ |
+| Lista, cadastro e edição de paciente (`/patients`, `/patients/new`, `/patients/edit/:id`) | ✅ | ✅ | sem acesso |
+| Perfil do paciente (`/patients/:id`, com histórico clínico) | ✅ | vai para a **edição do cadastro** (`/patients/edit/:id`) | sem acesso |
+| Consulta (iniciar, gravar, processar, laudo) e receita | ✅ | sem acesso | sem acesso |
+
+- **"Sem acesso"** é a tela `/sem-acesso`: "Seu perfil não tem acesso a esta área", com "Voltar ao início" — em vez de uma tela em branco ou de dados de outro perfil.
+- **A recepcionista** clica num paciente da lista e cai direto no formulário de cadastro: ela edita os dados do paciente, mas não vê laudos nem receitas.
+- **Endereço que não existe** cai na página 404, com "Voltar ao início".
+- ¹ O portal do paciente ainda não existe (chega numa entrega futura, junto com as contas de paciente): por enquanto, `/portal` cai na página 404.
+
+**O menu lateral também muda com o perfil** (`components/sidebar`), e só aparece com sessão — a tela de login não tem menu:
+
+| Médico | Recepcionista | Paciente |
+|--------|---------------|----------|
+| Agenda *(em breve)* · **Pacientes** · Buscar laudos *(em breve)* | Agenda geral *(em breve)* · **Pacientes** · **Novo paciente** | Início · Meus agendamentos · Meus dados *(os três em breve)* |
+
+- Item de tela que ainda não existe aparece desabilitado, com "em breve", e sem link — nunca leva a um 404.
+- Fica aceso o item da tela aberta; dentro do perfil e das consultas de um paciente, "Pacientes" continua aceso.
+- O rodapé mostra o nome e o perfil de quem entrou e o botão **Sair**, que chama o `POST /auth/logout` e, mesmo se ele falhar (sessão já vencida ou servidor fora do ar), limpa a sessão da aba e vai para `/login`.
+- Trocar de conta troca o menu na hora, sem recarregar a página: o menu é calculado a partir da sessão.
+
+| Rota | Quem chama | Entrada | Resposta |
+|------|-----------|---------|----------|
+| `POST /auth/login` | qualquer um (a **única** rota pública de autenticação) | formulário `application/x-www-form-urlencoded`: `username` (o **e-mail**) e `password` | **200** `{"access_token", "token_type": "bearer", "usuario"}` · **401** · **429** |
+| `GET /auth/me` | quem tem sessão | cabeçalho `Authorization: Bearer <token>` | **200** com o `usuario` (o mesmo do login) · **401** |
+| `POST /auth/logout` | quem tem sessão | cabeçalho `Authorization: Bearer <token>` | **204** (sem corpo) · **401** |
+| `POST /auth/senha` | quem tem sessão | JSON `{"senha_atual", "nova_senha"}` + cabeçalho `Authorization` | **200** com o mesmo formato do login (token novo) · **409** · **422** · **429** · **401** |
+
+- **O token:** o `access_token` é um JWT de 8 horas. Toda chamada protegida o envia no cabeçalho `Authorization: Bearer <token>`. O `usuario` traz `id`, `name`, `email`, `role` (`medico`, `recepcionista`, `paciente`), `specialty` e `patient_id` — nunca o hash da senha nem os controles internos da conta.
+- **No backend:** `routers/auth.py` → `AuthService.login()` → `UserRepository`. O `GET /auth/me` usa a mesma conferência de sessão de toda rota protegida (`get_current_user`), que relê a conta no banco a cada requisição — é a rota que o frontend chama para reidratar a sessão depois de um F5.
+- **No frontend:** a tela `pages/login` (rota `/login`, só para quem não está logado) usa o formulário reutilizável `components/login-form` (Reactive Forms), que envia o formulário `x-www-form-urlencoded` pelo `AuthService.login()`. Os erros têm mensagem própria, escolhida pelo status: **401** → "E-mail ou senha inválidos."; **429** → "Conta temporariamente bloqueada. Tente novamente em X min.", com X calculado do cabeçalho `Retry-After` (em segundos, arredondado para cima; sem o cabeçalho, "em alguns minutos"); servidor fora do ar → mensagem de conexão. O token e o `usuario` ficam no `sessionStorage` da aba e num `signal`; daí em diante o interceptor (`interceptors/auth.interceptor.ts`) põe o `Authorization: Bearer` em toda chamada. Quando qualquer tela recebe **401**, a sessão é limpa e a pessoa vai para `/login?returnUrl=<tela onde estava>`; depois de entrar, volta para essa tela (só endereços internos do app, que começam com `/`); sem tela de origem, vai para a **tela inicial do perfil** (`AuthService.rotaInicial()`).
+- **Um só "não":** e-mail que não existe, conta sem senha definida, conta desativada e senha errada devolvem a **mesma** resposta — `401 {"detail": "E-mail ou senha inválidos."}`, byte a byte —, e os três primeiros casos também rodam o bcrypt (contra um hash fictício), para o tempo de resposta não revelar quais e-mails são contas da clínica.
+- **Bloqueio por tentativas:** a 10ª senha errada seguida trava a conta por 5 minutos (e ainda devolve 401); enquanto ela estiver travada, o login devolve **429** com o cabeçalho `Retry-After` (segundos até liberar), mesmo com a senha certa. Login certo zera o contador; trava vencida libera a conta com 10 tentativas novas.
+- **Sair:** o logout invalida **todas** as sessões da conta (incrementa a versão de token dela): o token usado, e qualquer outro emitido antes, passam a receber 401.
+- **Trocar a senha:** a senha atual errada devolve **409** "A senha atual não confere." — e não 401, que o frontend entenderia como sessão vencida e deslogaria o usuário. Esse erro conta no mesmo bloqueio de tentativas do login, para uma sessão roubada não conseguir adivinhar a senha atual. A nova senha precisa ter de 8 caracteres a 72 bytes (senão, **422**). Trocada a senha, a resposta traz um **token novo** — quem trocou continua logado — e todas as outras sessões da conta caem.
+- **Sem cache e sem eco:** as respostas com token (login e troca de senha) saem com `Cache-Control: no-store` e `Pragma: no-cache`, para nenhum navegador ou proxy guardar o token. E nenhum erro 422 da API devolve o valor enviado: a lista de erros traz o campo, o tipo e a mensagem, nunca a senha digitada.
+- **No Swagger (`/docs`):** o botão **Authorize** pede e-mail e senha, chama o `POST /auth/login` e passa a enviar o token em todas as rotas protegidas.
 
 ## Passo 1 — Cadastrar / selecionar o paciente
 
@@ -30,26 +94,36 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 
 ## Passo 4 — Finalizar e fazer upload
 
-Quando o médico clica em "Finalizar", acontece um **encadeamento atômico** (em `consultation-recording.component.ts`):
+Quando o médico clica em "Finalizar", acontece um **encadeamento** (em `consultation-recording.component.ts`, método `sendAudio()`):
 
 ```typescript
-this.consultationService.createConsultation({ paciente_id: this.patientId })
+this.resolveConsultationId()   // cria a consulta só na primeira tentativa; depois, reaproveita o ID
   .pipe(
-    switchMap(consultation =>
-      this.consultationService.uploadConsultationAudio(consultation.id!, audioBlob)
+    switchMap(consultationId =>
+      this.consultationService.uploadConsultationAudio(consultationId, audioBlob)
     ),
     takeUntilDestroyed(this.destroyRef)
   )
   .subscribe({ ... });
 ```
 
-Em português: **"primeiro crie a consulta; assim que ela existir e eu tiver o ID, envie o áudio para ela."** O `switchMap` (RxJS) é o operador que faz esse "primeiro isso, depois aquilo".
+Em português: **"primeiro garanta a consulta (crie-a, se ainda não existir); com o ID em mãos, envie o áudio para ela."** O `switchMap` (RxJS) é o operador que faz esse "primeiro isso, depois aquilo".
+
+- **A consulta nasce com dono:** o `POST /consultations/` grava em `medico_id` o médico **da sessão** (`ConsultationService.create_consultation(consulta, usuario)`), e a resposta traz esse `medico_id`. Um `medico_id` enviado no corpo é ignorado — não dá para criar uma consulta em nome de outro médico. A receita segue a mesma regra no `POST /prescriptions/`.
+
+- **O áudio fica guardado na tela** (`audioBlob`, um `signal`) até o envio dar certo, e o microfone é liberado assim que a gravação termina.
+- **Sessão expirada no envio (401):** a tela não sai do lugar — a gravação só existe na memória do navegador, e navegar a destruiria. As duas chamadas do envio (`POST /consultations/` e `POST /consultations/{id}/audio`) desligam o redirecionamento do interceptor (`REDIRECIONAR_EM_401`), e a tela passa ao estado `SESSION_EXPIRED`: mostra "Sua sessão expirou, entre novamente para enviar." com o formulário de login ali mesmo. Ao entrar de novo, o **mesmo áudio** é reenviado **para a mesma consulta** (o ID guardado na primeira tentativa), sem criar consulta duplicada.
+- **Outra falha no envio** (servidor fora do ar, erro 500): a tela de erro oferece **"Enviar novamente"**, com o mesmo áudio e a mesma consulta.
 
 No backend (`routers/consultation.py`), o endpoint `POST /consultations/{id}/audio`:
-1. Salva o arquivo de áudio em `backend/uploads/audios/`.
+1. Salva o arquivo de áudio na pasta configurada em `UPLOAD_DIR` (padrão: `backend/uploads/audios/`), com um **nome aleatório** (`uuid4`, ex.: `3f2a…9c.webm`) — o nome não revela de quem é nem quando foi gravado, e não dá para adivinhar o de outra consulta. A consulta guarda só esse nome (`audio_path`), não o caminho do servidor.
 2. Marca a consulta como `status="processando"`.
 3. **Dispara o processamento em segundo plano** com `background_tasks.add_task(...)`.
 4. **Responde imediatamente** ao frontend (não espera a IA).
+
+**Ouvir a gravação depois:** `GET /consultations/{id}/audio` devolve o arquivo (`audio/webm`, sem cache: `Cache-Control: no-store`). Qualquer médico ouve qualquer gravação, como lê qualquer laudo; o paciente só ouve as do próprio prontuário — a de outro devolve **404**, a mesma resposta de uma consulta que não existe, para ele não descobrir que ela existe. O caminho guardado é resolvido sempre dentro da pasta de áudios: um `audio_path` que tente apontar para fora dela (`../`, caminho absoluto, atalho) devolve 404. As gravações antigas, salvas antes da troca para nome aleatório, continuam tocando pela mesma rota.
+
+**Excluir apaga a gravação:** excluir uma consulta — ou um paciente, com todas as consultas dele — apaga também os arquivos de áudio do disco, depois que o banco confirma a exclusão (se o banco falhar, a gravação continua com a consulta que a referencia). Um arquivo que já não existe não impede a exclusão, e nenhum arquivo fora da pasta de áudios é apagado.
 
 ## Passo 5 — Transcrição (Whisper)
 
@@ -80,18 +154,22 @@ O `LLMReportService` (`services/report/llm_service.py`) envia ao **Google Gemini
 ## Passo 7 — Salvar resultado
 
 ```python
-update_data = ConsultationUpdate(
+update_data = ConsultationInternalUpdate(
     transcricao=texto_transcrito,
     laudo=laudo_gerado,
-    status="finalizada"
+    status=StatusConsulta.FINALIZADA
 )
 self.update_consultation(consultation_id, update_data)
 ```
 
-Se algo falhar em qualquer ponto, um bloco `try/except` grava `status="erro_processamento"`.
+Se algo falhar em qualquer ponto, um bloco `try/except` grava `status="erro_processamento"`. O `ConsultationInternalUpdate` é o DTO **interno** — só o upload do áudio e este processamento o usam para gravar status, áudio e transcrição; a API pública não tem esses campos.
 
 ## Passo 8 — Visualizar e editar o laudo
 
 - A tela `consultation-processing` faz **polling**: a cada 2 segundos chama `GET /consultations/{id}` e checa o `status`.
 - Quando vira `"finalizada"`, navega para `consultation-report`.
+- **Limite:** no máximo 90 consultas (cerca de 3 minutos). Passado isso, a tela mostra "O laudo está demorando mais que o esperado" — o laudo continua sendo gerado no servidor e aparece no histórico do paciente —, com "Continuar aguardando" (recomeça a contagem) e "Voltar ao perfil".
+- **Cada falha com sua mensagem:** `"erro_processamento"` mostra a falha do laudo; falha de conexão mostra "Sem conexão com o servidor"; e um **401** (sessão vencida) não é tratado como falha da IA — o interceptor leva a pessoa para `/login` e, depois de entrar, de volta para esta tela, que retoma o polling.
 - A tela de laudo "desmonta" o Markdown nas 4 seções (`split('### ')`), permite **editar** cada uma, e salva via `PUT /consultations/{id}` (reconstruindo o Markdown).
+- O `PUT /consultations/{id}` aceita **só** o `laudo` e as receitas vinculadas (`prescription_ids`); qualquer outro campo enviado é ignorado. Status, transcrição e caminho do áudio só mudam pelo upload e pelo processamento (Passos 4 a 7). Do mesmo jeito, `POST /consultations/` aceita só o `paciente_id`: toda consulta nasce `pendente`, sem laudo e com o médico da sessão como dono, que nenhuma edição troca.
+- O histórico de consultas do perfil vem de `GET /patients/{id}/consultations` (só médico e paciente); `GET /patients/{id}` traz apenas os dados cadastrais, sem laudos nem transcrições, porque também é lido pela recepcionista.

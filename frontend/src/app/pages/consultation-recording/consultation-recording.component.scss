@@ -2,6 +2,7 @@ $primary: #0284c7;
 $primary-hover: #0369a1;
 $danger: #ef4444;
 $danger-hover: #dc2626;
+$warning: #eab308;
 
 .recording-dashboard {
   background-color: #0f172a;
@@ -75,6 +76,38 @@ $danger-hover: #dc2626;
       cursor: pointer;
       border: none;
       &:hover { background: $primary-hover; }
+    }
+
+    .error-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 1rem;
+    }
+
+    .btn-ghost {
+      background: rgba(255, 255, 255, 0.1);
+      color: #cbd5e1;
+      padding: 0.75rem 2rem;
+      border-radius: 0.5rem;
+      font-weight: 500;
+      cursor: pointer;
+      border: none;
+      &:hover { background: rgba(255, 255, 255, 0.2); color: white; }
+    }
+
+    .icon-circle.warning {
+      background: rgba($warning, 0.2);
+      color: $warning;
+    }
+
+    .login-panel {
+      width: 100%;
+      max-width: 400px;
+      margin-top: 1.5rem;
+      padding: 1.5rem;
+      background: white;
+      border-radius: 1rem;
     }
   }
 

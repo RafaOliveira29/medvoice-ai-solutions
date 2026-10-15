@@ -1,0 +1,170 @@
+import { TestBed } from '@angular/core/testing';
+import { HttpParams, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
+import { AuthService } from './auth.service';
+import { UsuarioSessao } from '../models/auth.model';
+import { REDIRECIONAR_EM_401 } from '../interceptors/contexto-http';
+import { environment } from '../../environments/environment';
+
+const API = environment.apiUrl;
+const STORAGE_KEY = 'medvoice-sessao';
+
+const USUARIO: UsuarioSessao = {
+  id: 7,
+  name: 'José Conceição',
+  email: 'medica@medvoice.local',
+  role: 'medico',
+  specialty: 'clinica_geral',
+  patient_id: null
+};
+
+function configurar(): { auth: AuthService; controle: HttpTestingController } {
+  TestBed.configureTestingModule({
+    providers: [provideHttpClient(), provideHttpClientTesting()]
+  });
+  return { auth: TestBed.inject(AuthService), controle: TestBed.inject(HttpTestingController) };
+}
+
+describe('AuthService', () => {
+  afterEach(() => {
+    TestBed.inject(HttpTestingController).verify();
+    sessionStorage.clear();
+  });
+
+  it('hidrata a sessão do sessionStorage de forma síncrona, sem esperar HTTP', () => {
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ access_token: crypto.randomUUID(), usuario: USUARIO }));
+
+    const { auth } = configurar();
+
+    expect(auth.logado()).toBe(true);
+    expect(auth.usuario()).toEqual(USUARIO);
+    expect(auth.papel()).toBe('medico');
+  });
+
+  it('começa deslogado quando não há sessão guardada', () => {
+    const { auth } = configurar();
+
+    expect(auth.logado()).toBe(false);
+    expect(auth.usuario()).toBeNull();
+    expect(auth.papel()).toBeNull();
+    expect(auth.token()).toBeNull();
+  });
+
+  it.each([
+    ['JSON quebrado', '{quebrado'],
+    ['papel desconhecido', JSON.stringify({ access_token: 'x', usuario: { ...USUARIO, role: 'admin' } })],
+    ['sem token', JSON.stringify({ usuario: USUARIO })]
+  ])('descarta sessão guardada inválida (%s)', (_caso, guardada) => {
+    sessionStorage.setItem(STORAGE_KEY, guardada);
+
+    const { auth } = configurar();
+
+    expect(auth.logado()).toBe(false);
+  });
+
+  it('login envia form-urlencoded e guarda token e usuário', () => {
+    const { auth, controle } = configurar();
+    const senha = crypto.randomUUID();
+    const token = crypto.randomUUID();
+    let recebido: UsuarioSessao | undefined;
+
+    auth.login('medica@medvoice.local', senha).subscribe(usuario => (recebido = usuario));
+    const pedido = controle.expectOne(`${API}/auth/login`);
+    const corpo = pedido.request.body as HttpParams;
+
+    expect(pedido.request.method).toBe('POST');
+    expect(pedido.request.headers.get('Content-Type')).toBe('application/x-www-form-urlencoded');
+    expect(corpo.get('username')).toBe('medica@medvoice.local');
+    expect(corpo.get('password')).toBe(senha);
+
+    pedido.flush({ access_token: token, token_type: 'bearer', usuario: USUARIO });
+
+    expect(recebido).toEqual(USUARIO);
+    expect(auth.token()).toBe(token);
+    expect(auth.logado()).toBe(true);
+  });
+
+  it('preserva o nome com acento depois do F5, sem decodificar o JWT', () => {
+    const decodificar = vi.spyOn(window, 'atob');
+    const { auth, controle } = configurar();
+    auth.login('medica@medvoice.local', crypto.randomUUID()).subscribe();
+    controle.expectOne(`${API}/auth/login`).flush({ access_token: crypto.randomUUID(), token_type: 'bearer', usuario: USUARIO });
+
+    TestBed.resetTestingModule();
+    const recarregado = configurar().auth;
+
+    expect(recarregado.usuario()?.name).toBe('José Conceição');
+    expect(decodificar).not.toHaveBeenCalled();
+  });
+
+  it('revalidar sem sessão guardada não chama o /auth/me', () => {
+    const { auth, controle } = configurar();
+
+    auth.revalidar();
+
+    controle.expectNone(`${API}/auth/me`);
+  });
+
+  it('revalidar atualiza o usuário pelo /auth/me e mantém o token', () => {
+    const token = crypto.randomUUID();
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ access_token: token, usuario: USUARIO }));
+    const { auth, controle } = configurar();
+
+    auth.revalidar();
+    controle.expectOne(`${API}/auth/me`).flush({ ...USUARIO, name: 'José Conceição Filho' });
+
+    expect(auth.usuario()?.name).toBe('José Conceição Filho');
+    expect(auth.token()).toBe(token);
+    expect(sessionStorage.getItem(STORAGE_KEY)).toContain('José Conceição Filho');
+  });
+
+  it.each([
+    ['medico', '/patients'],
+    ['recepcionista', '/patients'],
+    ['paciente', '/portal']
+  ] as const)('rotaInicial do %s é %s', (role, destino) => {
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ access_token: crypto.randomUUID(), usuario: { ...USUARIO, role } }));
+    const { auth } = configurar();
+
+    expect(auth.rotaInicial()).toBe(destino);
+  });
+
+  it('rotaInicial sem sessão é /login', () => {
+    const { auth } = configurar();
+
+    expect(auth.rotaInicial()).toBe('/login');
+  });
+
+  it('limparSessao apaga o signal e o sessionStorage', () => {
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ access_token: crypto.randomUUID(), usuario: USUARIO }));
+    const { auth } = configurar();
+
+    auth.limparSessao();
+
+    expect(auth.logado()).toBe(false);
+    expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
+  it.each([
+    ['204', (pedido: TestRequest) => pedido.flush(null, { status: 204, statusText: 'No Content' })],
+    ['401', (pedido: TestRequest) => pedido.flush({ detail: 'Sessão inválida ou expirada. Entre novamente.' }, { status: 401, statusText: 'Unauthorized' })],
+    ['sem conexão', (pedido: TestRequest) => pedido.error(new ProgressEvent('error'))]
+  ])('logout limpa a sessão depois da resposta do servidor, mesmo com %s', (_caso, responder) => {
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ access_token: crypto.randomUUID(), usuario: USUARIO }));
+    const { auth, controle } = configurar();
+    let terminou = false;
+
+    auth.logout().subscribe({ complete: () => (terminou = true) });
+    const pedido = controle.expectOne(`${API}/auth/logout`);
+
+    expect(pedido.request.method).toBe('POST');
+    expect(pedido.request.context.get(REDIRECIONAR_EM_401)).toBe(false);
+    expect(auth.logado()).toBe(true);
+
+    responder(pedido);
+
+    expect(auth.logado()).toBe(false);
+    expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(terminou).toBe(true);
+  });
+});

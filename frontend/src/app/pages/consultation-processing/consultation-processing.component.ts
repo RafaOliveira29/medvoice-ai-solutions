@@ -1,6 +1,7 @@
-import { Component, OnInit, OnDestroy, signal, ChangeDetectionStrategy, DestroyRef, inject } from '@angular/core';
+import { Component, OnInit, OnDestroy, signal, computed, ChangeDetectionStrategy, DestroyRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ConsultationService } from '../../services/consultation.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
@@ -8,6 +9,8 @@ interface ProcessStep {
   label: string;
   status: 'pending' | 'active' | 'completed';
 }
+
+export type ProcessingError = 'REPORT_FAILED' | 'TIMED_OUT' | 'CONNECTION';
 
 @Component({
   selector: 'app-consultation-processing',
@@ -18,9 +21,13 @@ interface ProcessStep {
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class ConsultationProcessingComponent implements OnInit, OnDestroy {
+  private static readonly POLL_INTERVAL_MS = 2000;
+  private static readonly MAX_ATTEMPTS = 90;
+
   patientId!: number;
   consultationId!: number;
-  hasError = signal<boolean>(false);
+  error = signal<ProcessingError | null>(null);
+  hasError = computed(() => this.error() !== null);
 
   steps = signal<ProcessStep[]>([
     { label: 'Transcrevendo áudio', status: 'active' },
@@ -30,6 +37,7 @@ export class ConsultationProcessingComponent implements OnInit, OnDestroy {
 
   private timers: ReturnType<typeof setTimeout>[] = [];
   private pollInterval: ReturnType<typeof setInterval> | undefined;
+  private attempts = 0;
   private destroyRef = inject(DestroyRef);
 
   constructor(private route: ActivatedRoute, private router: Router, private consultationService: ConsultationService) {}
@@ -42,18 +50,24 @@ export class ConsultationProcessingComponent implements OnInit, OnDestroy {
       this.consultationId = +consIdParam;
       this.pollBackendStatus();
     } else {
-      this.hasError.set(true);
+      this.error.set('REPORT_FAILED');
     }
   }
 
   ngOnDestroy(): void {
-    if (this.pollInterval !== undefined) {
-      clearInterval(this.pollInterval);
-    }
+    this.stopPolling();
   }
 
   private pollBackendStatus() {
+    this.attempts = 0;
     this.pollInterval = setInterval(() => {
+      if (this.attempts >= ConsultationProcessingComponent.MAX_ATTEMPTS) {
+        this.stopPolling();
+        this.error.set('TIMED_OUT');
+        return;
+      }
+      this.attempts++;
+
       this.consultationService.getConsultation(this.consultationId)
         .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe({
@@ -69,8 +83,8 @@ export class ConsultationProcessingComponent implements OnInit, OnDestroy {
               }
               return [...steps];
             });
-          } else if (consultation.status === 'finalizada' || consultation.status === 'concluída') {
-            if (this.pollInterval !== undefined) clearInterval(this.pollInterval);
+          } else if (consultation.status === 'finalizada') {
+            this.stopPolling();
             this.steps.update(steps => {
               steps[0].status = 'completed';
               steps[1].status = 'completed';
@@ -81,21 +95,34 @@ export class ConsultationProcessingComponent implements OnInit, OnDestroy {
               this.router.navigate(['/patients', this.patientId, 'consultations', this.consultationId, 'report']);
             }, 800);
           } else if (consultation.status === 'erro_processamento') {
-            if (this.pollInterval !== undefined) clearInterval(this.pollInterval);
-            this.hasError.set(true);
+            this.stopPolling();
+            this.error.set('REPORT_FAILED');
           }
         },
-        error: (err) => {
+        error: (err: unknown) => {
           console.error(err);
-          if (this.pollInterval !== undefined) clearInterval(this.pollInterval);
-          this.hasError.set(true);
+          this.stopPolling();
+          // No 401 o interceptor já levou para /login com o returnUrl desta tela: não é falha do laudo.
+          if (err instanceof HttpErrorResponse && err.status === 401) return;
+          this.error.set('CONNECTION');
         }
       });
-    }, 2000);
+    }, ConsultationProcessingComponent.POLL_INTERVAL_MS);
+  }
+
+  private stopPolling(): void {
+    if (this.pollInterval !== undefined) {
+      clearInterval(this.pollInterval);
+      this.pollInterval = undefined;
+    }
+  }
+
+  goToProfile(): void {
+    this.router.navigate(['/patients', this.patientId]);
   }
 
   retry() {
-    this.hasError.set(false);
+    this.error.set(null);
     this.steps.set([
       { label: 'Transcrevendo áudio', status: 'active' },
       { label: 'Estruturando informações clínicas', status: 'pending' },

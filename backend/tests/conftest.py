@@ -1,11 +1,13 @@
 import os
 import secrets
 from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
 import pytest
 from dotenv import dotenv_values
-from sqlalchemy import create_engine, text
+from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import make_url
+from sqlalchemy.pool import NullPool
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
@@ -34,29 +36,49 @@ os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 os.environ.setdefault("JWT_SECRET", secrets.token_urlsafe(48))
 os.environ.setdefault("CORS_ORIGINS", '["http://localhost:4200"]')
 os.environ["GEMINI_API_KEY"] = "chave-invalida-da-suite-de-testes"
+# o backend/.env pode estar com EMAIL_PROVIDER=smtp e a conta real: a suíte nunca a herda
+os.environ["EMAIL_PROVIDER"] = "console"
+os.environ["SMTP_HOST"] = "smtp.invalid"
+os.environ["SMTP_USER"] = secrets.token_urlsafe(8)
+os.environ["SMTP_PASSWORD"] = secrets.token_urlsafe(16)
 
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from app.database import engine
+from app.config import settings
+from app.database import SessionLocal, engine
 from app.main import app
+from app.models.enums import Especialidade, Papel
+from app.models.user import User
+from app.repositories.user import UserRepository
+from app.utils.security import hash_senha
 
-def recreate_test_database() -> None:
-    ensure_test_database(TEST_DATABASE_URL)
+def execute_as_admin(*commands: str) -> None:
     admin_engine = create_engine(
         make_url(TEST_DATABASE_URL).set(database="postgres"), isolation_level="AUTOCOMMIT"
     )
     try:
         with admin_engine.connect() as connection:
-            connection.execute(text(f'DROP DATABASE IF EXISTS "{TEST_DATABASE_NAME}" WITH (FORCE)'))
-            connection.execute(text(f'CREATE DATABASE "{TEST_DATABASE_NAME}"'))
+            for command_sql in commands:
+                connection.execute(text(command_sql))
     finally:
         admin_engine.dispose()
 
-def upgrade_to_head() -> None:
+def recreate_database(url: str) -> None:
+    # a trava vem antes do DROP: só um banco *_test é apagado
+    name = ensure_test_database(url)
+    execute_as_admin(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)', f'CREATE DATABASE "{name}"')
+
+def recreate_test_database() -> None:
+    recreate_database(TEST_DATABASE_URL)
+
+def alembic_config() -> Config:
     config = Config()
     config.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
-    command.upgrade(config, "head")
+    return config
+
+def upgrade_to_head() -> None:
+    command.upgrade(alembic_config(), "head")
 
 @pytest.fixture(scope="session", autouse=True)
 def test_database() -> Iterator[None]:
@@ -78,4 +100,75 @@ def clean_tables(test_database: None) -> None:
 @pytest.fixture
 def client() -> Iterator[TestClient]:
     with TestClient(app) as test_client:
+        yield test_client
+
+PASTA_REAL_DE_AUDIOS = BACKEND_DIR / "uploads" / "audios"
+
+def arquivos_na_pasta_real_de_audios() -> set[str]:
+    return {arquivo.name for arquivo in PASTA_REAL_DE_AUDIOS.iterdir()} if PASTA_REAL_DE_AUDIOS.exists() else set()
+
+# a pasta real guarda gravações de consulta: o teste escreve só na temporária, e o teardown prova que a real não mudou
+@pytest.fixture
+def pasta_de_audios(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Path]:
+    antes = arquivos_na_pasta_real_de_audios()
+    pasta = tmp_path / "audios"
+    monkeypatch.setattr(settings, "UPLOAD_DIR", pasta)
+    yield pasta
+    assert arquivos_na_pasta_real_de_audios() == antes
+
+MIGRATION_TEST_DATABASE_URL = (
+    make_url(TEST_DATABASE_URL).set(database="medvoice_migracao_test").render_as_string(hide_password=False)
+)
+
+@dataclass(frozen=True)
+class BancoDeMigracao:
+    engine: Engine
+
+    def subir(self, revisao: str) -> None:
+        command.upgrade(alembic_config(), revisao)
+
+    def descer(self, revisao: str) -> None:
+        command.downgrade(alembic_config(), revisao)
+
+# revisão sobe e desce num banco só dela: o medvoice_test da suíte inteira nunca muda de schema no meio da execução
+@pytest.fixture
+def banco_de_migracao(monkeypatch: pytest.MonkeyPatch) -> Iterator[BancoDeMigracao]:
+    recreate_database(MIGRATION_TEST_DATABASE_URL)
+    # o alembic/env.py lê o settings.DATABASE_URL a cada comando
+    monkeypatch.setattr(settings, "DATABASE_URL", MIGRATION_TEST_DATABASE_URL)
+    engine_de_migracao = create_engine(MIGRATION_TEST_DATABASE_URL, poolclass=NullPool)
+    yield BancoDeMigracao(engine_de_migracao)
+    engine_de_migracao.dispose()
+    execute_as_admin(f'DROP DATABASE IF EXISTS "{ensure_test_database(MIGRATION_TEST_DATABASE_URL)}" WITH (FORCE)')
+
+# token de um login de verdade, sem dependency_overrides: sobrescrever get_current_user esconderia a regressão
+def cliente_logado(client: TestClient, papel: Papel) -> TestClient:
+    email, senha = f"{papel.value}.da.suite@teste.com", secrets.token_urlsafe(16)
+    dados_de_medico = {"specialty": Especialidade.CLINICA_GERAL, "crm": "000001-SP"} if papel is Papel.MEDICO else {}
+    with SessionLocal() as db:
+        UserRepository(db).create(
+            User(
+                name=f"Conta {papel.value} da suíte",
+                email=email,
+                role=papel,
+                password_hash=hash_senha(senha),
+                **dados_de_medico,
+            )
+        )
+    token = client.post("/auth/login", data={"username": email, "password": senha}).json()["access_token"]
+    return TestClient(app, headers={"Authorization": f"Bearer {token}"})
+
+@pytest.fixture
+def cliente_medico(client: TestClient) -> Iterator[TestClient]:
+    with cliente_logado(client, Papel.MEDICO) as test_client:
+        yield test_client
+
+@pytest.fixture
+def cliente_recepcionista(client: TestClient) -> Iterator[TestClient]:
+    with cliente_logado(client, Papel.RECEPCIONISTA) as test_client:
+        yield test_client
+
+@pytest.fixture
+def cliente_paciente(client: TestClient) -> Iterator[TestClient]:
+    with cliente_logado(client, Papel.PACIENTE) as test_client:
         yield test_client

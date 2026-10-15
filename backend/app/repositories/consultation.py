@@ -12,8 +12,8 @@ class ConsultationRepository:
     def get_by_paciente_id(self, paciente_id: int):
         return self.db.query(Consultation).filter(Consultation.paciente_id == paciente_id).all()
         
-    def create(self, consultation: ConsultationCreate):
-        db_consultation = Consultation(**consultation.model_dump())
+    def create(self, consultation: ConsultationCreate, medico_id: int):
+        db_consultation = Consultation(paciente_id=consultation.paciente_id, medico_id=medico_id)
         self.db.add(db_consultation)
         self.db.commit()
         self.db.refresh(db_consultation)

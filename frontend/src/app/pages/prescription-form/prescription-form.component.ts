@@ -5,7 +5,7 @@ import { ActivatedRoute, RouterModule, Router } from '@angular/router';
 import { forkJoin, catchError, of } from 'rxjs';
 import { PrescriptionService } from '../../services/prescription.service';
 import { ConsultationService } from '../../services/consultation.service';
-import { Consultation } from '../../models/consultation.model';
+import { Consultation, ROTULO_STATUS_CONSULTA } from '../../models/consultation.model';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 @Component({
@@ -33,6 +33,7 @@ export class PrescriptionFormComponent implements OnInit {
 
   consultations = signal<Consultation[]>([]);
   selectedConsultationIds = signal<Set<number>>(new Set<number>());
+  readonly statusLabels = ROTULO_STATUS_CONSULTA;
 
   private destroyRef = inject(DestroyRef);
 
@@ -70,7 +71,7 @@ export class PrescriptionFormComponent implements OnInit {
     .subscribe({
       next: (data) => {
         const laudosValidos = (data.consultations || [])
-          .filter(c => (c.status || '').toLowerCase() !== 'erro_processamento');
+          .filter(c => c.status !== 'erro_processamento');
         this.consultations.set(laudosValidos);
         if (data.prescription) {
           this.form.titulo = data.prescription.titulo;

@@ -1,11 +1,32 @@
 <div class="processing-dashboard">
 
-  <div class="state-container error" *ngIf="hasError()">
+  <div class="state-container error" *ngIf="error() === 'REPORT_FAILED'">
     <div class="icon-circle error">
       <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
     </div>
     <h2>Falha no Processamento</h2>
     <p>Houve um erro de comunicação com o servidor de Inteligência Artificial.</p>
+    <button class="btn-primary mt-4" (click)="retry()">Tentar Novamente</button>
+  </div>
+
+  <div class="state-container error" *ngIf="error() === 'TIMED_OUT'">
+    <div class="icon-circle waiting">
+      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+    </div>
+    <h2>O laudo está demorando mais que o esperado</h2>
+    <p>Ele continua sendo gerado e aparecerá no histórico do paciente assim que ficar pronto.</p>
+    <div class="actions">
+      <button class="btn-primary" (click)="retry()">Continuar aguardando</button>
+      <button class="btn-secondary" (click)="goToProfile()">Voltar ao perfil</button>
+    </div>
+  </div>
+
+  <div class="state-container error" *ngIf="error() === 'CONNECTION'">
+    <div class="icon-circle error">
+      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+    </div>
+    <h2>Sem conexão com o servidor</h2>
+    <p>Não foi possível consultar o andamento do laudo. Verifique a conexão e tente novamente.</p>
     <button class="btn-primary mt-4" (click)="retry()">Tentar Novamente</button>
   </div>
 

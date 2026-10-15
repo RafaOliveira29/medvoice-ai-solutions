@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 
-export type RecordingState = 'IDLE' | 'RECORDING' | 'PAUSED' | 'FINISHED' | 'ERROR';
+export type RecordingState = 'IDLE' | 'RECORDING' | 'PAUSED' | 'FINISHED' | 'SESSION_EXPIRED' | 'ERROR';
 
 declare global {
   interface Window {

@@ -1,9 +1,9 @@
 # 08 — Modelo Físico do Banco de Dados
 
-**Última atualização:** 2026-09-29
+**Última atualização:** 2026-10-15
 **SGBD:** PostgreSQL 16 (container Docker `medvoice-postgres`)
 
-Modelo relacional com **4 tabelas de domínio** (+ **1 tabela de junção**) e **4 relacionamentos** (dois 1:N, um 1:1 opcional e um N:N). Descrito pelos `models/` (SQLAlchemy) e versionado por migrações Alembic em `backend/alembic/versions/`: `0001_baseline` (o schema da parte 1), `0002_integridade` (dono obrigatório, exclusão em cascata, datas com fuso, `created_at`/`updated_at`), `0003_email_unico` (e-mail de paciente único, sem diferenciar maiúsculas), `0004_status_consulta` (status da consulta restrito ao vocabulário do `enums.py` por CHECK) e `0005_users` (as contas de acesso dos três perfis — médico, recepcionista e paciente — e o vínculo opcional entre paciente e conta). Além delas, o banco guarda a tabela técnica `alembic_version`, com uma linha: a revisão aplicada. A DDL abaixo é a do `pg_dump --schema-only` do banco real, e o dicionário de dados separa **o que o banco garante** do **que só a aplicação valida**.
+Modelo relacional com **4 tabelas de domínio** (+ **1 tabela de junção**) e **6 relacionamentos** (quatro 1:N, um 1:1 opcional e um N:N). Descrito pelos `models/` (SQLAlchemy) e versionado por migrações Alembic em `backend/alembic/versions/`: `0001_baseline` (o schema da parte 1), `0002_integridade` (paciente obrigatório, exclusão em cascata, datas com fuso, `created_at`/`updated_at`), `0003_email_unico` (e-mail de paciente único, sem diferenciar maiúsculas), `0004_status_consulta` (status da consulta restrito ao vocabulário do `enums.py` por CHECK), `0005_users` (as contas de acesso dos três perfis — médico, recepcionista e paciente — e o vínculo opcional entre paciente e conta) e `0006_autoria` (o médico dono de cada consulta e de cada receita). Além delas, o banco guarda a tabela técnica `alembic_version`, com uma linha: a revisão aplicada. A DDL abaixo é a do `pg_dump --schema-only` do banco real, e o dicionário de dados separa **o que o banco garante** do **que só a aplicação valida**.
 
 ---
 
@@ -12,6 +12,8 @@ Modelo relacional com **4 tabelas de domínio** (+ **1 tabela de junção**) e *
 ```mermaid
 erDiagram
     users |o--o| patients : "acessa"
+    users ||--o{ consultations : "atende"
+    users ||--o{ prescriptions : "prescreve"
     patients ||--o{ consultations : "possui"
     patients ||--o{ prescriptions : "possui"
     consultations ||--o{ consultation_prescriptions : "vincula"
@@ -47,6 +49,7 @@ erDiagram
     consultations {
         integer id PK
         integer paciente_id FK
+        integer medico_id FK
         timestamptz data
         varchar audio_path
         text transcricao
@@ -57,6 +60,7 @@ erDiagram
     prescriptions {
         integer id PK
         integer paciente_id FK
+        integer medico_id FK
         timestamptz data
         varchar titulo
         text conteudo
@@ -69,25 +73,31 @@ erDiagram
 ```
 
 - **users** `0..1 ── 0..1` **patients**: a ficha do paciente pode ter uma conta de acesso (FK `patients.user_id → users.id`, **opcional**, `ON DELETE SET NULL`), e uma conta se liga a no máximo uma ficha (índice único parcial `uq_patients_user_id`). O prontuário existe sem conta — o paciente cadastrado pela recepção ainda não fez o primeiro acesso —, e excluir a conta desvincula a ficha sem apagar o prontuário. Contas de médico e de recepcionista não se ligam a ficha nenhuma.
+- **users** `1 ──< N` **consultations** e **users** `1 ──< N` **prescriptions**: **toda** consulta e **toda** receita têm um médico dono — quem atendeu e quem prescreveu (FKs `consultations.medico_id` e `prescriptions.medico_id → users.id`, `NOT NULL`, `ON DELETE RESTRICT`). O dono é gravado da sessão de quem cria o registro, nunca do corpo da requisição. É a coluna sobre a qual as próximas entregas apoiam o isolamento por dono, a agenda e a busca — o prontuário continua sendo da clínica (qualquer médico lê); a autoria é que vai restringir a escrita e o escopo da busca.
 - **patients** `1 ──< N` **consultations**: um paciente possui várias consultas; **toda** consulta pertence a um paciente (FK `consultations.paciente_id → patients.id`, `NOT NULL`, `ON DELETE CASCADE`).
 - **patients** `1 ──< N` **prescriptions**: um paciente possui várias receitas; **toda** receita pertence a um paciente (FK `prescriptions.paciente_id → patients.id`, `NOT NULL`, `ON DELETE CASCADE`).
 - **consultations** `N >──< N` **prescriptions**: uma receita pode constar em vários laudos e um laudo pode ter várias receitas — sempre do **mesmo paciente** (regra garantida na camada de serviço). O vínculo é materializado pela tabela de junção **consultation_prescriptions** (PK composta + duas FKs com `ON DELETE CASCADE`).
 
-> **Cardinalidade conferida com a DDL:** no diagrama, a barra dupla (`||`) só aparece do lado cuja FK é `NOT NULL` — toda consulta e toda receita têm um paciente, e todo vínculo tem uma consulta e uma receita. O círculo (`o`) marca o lado opcional: a ficha de paciente sem conta, a conta (de médico ou recepcionista) sem ficha, o paciente ainda sem consultas.
+> **Cardinalidade conferida com a DDL:** no diagrama, a barra dupla (`||`) só aparece do lado cuja FK é `NOT NULL` — toda consulta e toda receita têm um paciente e um médico, e todo vínculo tem uma consulta e uma receita. O círculo (`o`) marca o lado opcional: a ficha de paciente sem conta, a conta (de médico ou recepcionista) sem ficha, o paciente ainda sem consultas, a conta que não é dona de nenhum registro.
 
 ### Integridade garantida pelo banco
-- **Sem prontuário órfão:** `paciente_id` é `NOT NULL` em consultas e receitas — o banco recusa registro clínico sem dono.
+- **Sem prontuário órfão:** `paciente_id` é `NOT NULL` em consultas e receitas — o banco recusa registro clínico sem paciente.
+- **Todo registro clínico tem autor, e o autor não some:** `medico_id` é `NOT NULL` em consultas e receitas, e a FK é `ON DELETE RESTRICT` — o banco **recusa apagar** a conta de um médico que atendeu ou prescreveu, porque isso apagaria ou deixaria sem autor o prontuário. Médico que sai da clínica é **desativado** (`is_active = false`), nunca apagado; a API não tem rota de exclusão de conta.
 - **Exclusão em cascata:** apagar um paciente apaga, no próprio banco, as consultas, as receitas e os vínculos dele; apagar uma consulta ou uma receita apaga os seus vínculos. No ORM, os relacionamentos de `Patient` usam `cascade="all, delete-orphan"` + `passive_deletes=True`, delegando a exclusão ao banco.
 - **E-mail único:** o índice único parcial `uq_patients_email_lower` (sobre `lower(email)`, só onde há e-mail) impede dois pacientes com o mesmo e-mail, mesmo com maiúsculas diferentes. A API grava o e-mail já normalizado (minúsculas) e traduz a violação em 409.
 - **Papel coerente com a conta:** a CHECK `ck_users_doctor_fields` exige que o **médico** tenha CRM **e** especialidade, e que recepcionista e paciente não tenham nenhum dos dois — um `INSERT` de recepcionista com CRM é recusado pelo banco. As CHECKs `ck_users_role` e `ck_users_specialty` restringem papel e especialidade ao vocabulário do `enums.py` (`Papel` e `Especialidade`).
 - **Uma conta por e-mail e por CRM:** o índice único `uq_users_email_lower` (sobre `lower(email)`) recusa `a@x.com` quando já existe `A@x.com`; o `uq_users_crm` (parcial, só onde há CRM) impede dois médicos com o mesmo CRM.
 - **Conta sem senha é um estado, não um erro:** `password_hash` nulo significa conta criada que ainda aguarda o primeiro acesso. A senha nunca é gravada em texto: só o hash bcrypt (`backend/app/utils/security.py`). `is_active`, `token_version`, `failed_attempts` e `locked_until` sustentam a desativação, a revogação de sessões e o bloqueio por tentativas das próximas entregas.
 - **Status com vocabulário fechado:** a CHECK `ck_consultations_status` só aceita `pendente`, `processando`, `finalizada` e `erro_processamento` (o `StatusConsulta` de `backend/app/models/enums.py`) — um `UPDATE ... SET status='concluída'` é recusado pelo banco.
+- **Consulta por médico em ordem de data:** os índices `ix_consultations_medico_id_data` e `ix_prescriptions_medico_id_data` (`medico_id, data DESC`) servem às listagens "os registros deste médico, do mais recente ao mais antigo" da agenda e da busca.
 - **Datas com fuso:** as colunas de data são `timestamp with time zone` e guardam o instante em UTC — o backend as preenche com `agora()` (`backend/app/utils/datetime.py`, sempre com fuso), sem depender do fuso da sessão do banco; a API as devolve com o fuso explícito (ex.: `2026-06-08T21:58:43Z`) e o frontend as exibe no fuso do navegador.
+
+### Como a autoria entrou num banco que já tinha dados (revisão `0006`)
+Criar uma coluna `NOT NULL` direto numa tabela com linhas falha: as linhas existentes ficariam sem valor. A revisão faz em **três tempos, na mesma transação**: (1) cria `medico_id` aceitando nulo; (2) preenche as linhas existentes com o **primeiro médico ativo** (o de menor `id`); (3) só então torna a coluna `NOT NULL` e cria a FK e o índice. Se houver consulta ou receita e **nenhum médico ativo**, a própria revisão cria antes um **"Médico Legado"** (`medico.legado@medvoice.local`, CRM `LEGADO`, clínica geral, **inativo e sem senha** — não entra no sistema) para receber os registros, com `INSERT ... WHERE NOT EXISTS`: a migração nunca depende de um script rodado à mão, e `alembic upgrade head` funciona tanto num banco novo (vazio: o Legado não nasce) quanto no da demonstração (a consulta e a receita existentes foram para a médica da demo). O `downgrade` remove as colunas e o Legado — a autoria se perde, e um novo `upgrade` atribui tudo ao primeiro médico ativo.
 
 ---
 
-## DDL real (extraída do PostgreSQL via `pg_dump --schema-only`, revisão `0005`)
+## DDL real (extraída do PostgreSQL via `pg_dump --schema-only`, revisão `0006`)
 
 ```sql
 CREATE TABLE public.users (
@@ -132,6 +142,7 @@ CREATE TABLE public.consultations (
     laudo text,
     status character varying(20),
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    medico_id integer NOT NULL,
     CONSTRAINT ck_consultations_status CHECK (((status)::text = ANY ((ARRAY['pendente'::character varying, 'processando'::character varying, 'finalizada'::character varying, 'erro_processamento'::character varying])::text[])))
 );
 
@@ -141,7 +152,8 @@ CREATE TABLE public.prescriptions (
     data timestamp with time zone DEFAULT now(),
     titulo character varying,
     conteudo text,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    medico_id integer NOT NULL
 );
 
 CREATE TABLE public.consultation_prescriptions (
@@ -156,7 +168,9 @@ ALTER TABLE ONLY public.prescriptions ADD CONSTRAINT prescriptions_pkey PRIMARY 
 ALTER TABLE ONLY public.consultation_prescriptions
     ADD CONSTRAINT consultation_prescriptions_pkey PRIMARY KEY (consultation_id, prescription_id);
 
+CREATE INDEX ix_consultations_medico_id_data ON public.consultations USING btree (medico_id, data DESC);
 CREATE INDEX ix_patients_name ON public.patients USING btree (name);
+CREATE INDEX ix_prescriptions_medico_id_data ON public.prescriptions USING btree (medico_id, data DESC);
 CREATE UNIQUE INDEX uq_patients_email_lower ON public.patients USING btree (lower((email)::text)) WHERE (email IS NOT NULL);
 CREATE UNIQUE INDEX uq_patients_user_id ON public.patients USING btree (user_id) WHERE (user_id IS NOT NULL);
 CREATE UNIQUE INDEX uq_users_crm ON public.users USING btree (crm) WHERE (crm IS NOT NULL);
@@ -165,7 +179,11 @@ CREATE UNIQUE INDEX uq_users_email_lower ON public.users USING btree (lower((ema
 ALTER TABLE ONLY public.patients
     ADD CONSTRAINT patients_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE SET NULL;
 ALTER TABLE ONLY public.consultations
+    ADD CONSTRAINT consultations_medico_id_fkey FOREIGN KEY (medico_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+ALTER TABLE ONLY public.consultations
     ADD CONSTRAINT consultations_paciente_id_fkey FOREIGN KEY (paciente_id) REFERENCES public.patients(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.prescriptions
+    ADD CONSTRAINT prescriptions_medico_id_fkey FOREIGN KEY (medico_id) REFERENCES public.users(id) ON DELETE RESTRICT;
 ALTER TABLE ONLY public.prescriptions
     ADD CONSTRAINT prescriptions_paciente_id_fkey FOREIGN KEY (paciente_id) REFERENCES public.patients(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.consultation_prescriptions
@@ -185,7 +203,7 @@ Cada tabela separa **duas camadas de regra**:
 - **Aplicação (API, serviço, script):** o que só o backend valida — os schemas Pydantic (`backend/app/schemas/`), as regras dos services e o script de bootstrap. Vale só para o que entra por ele: um `INSERT` direto no banco não passa por essa camada.
 
 ### `users`
-> Ainda sem rota de API (o login e o cadastro de contas chegam no Sprint 2): a coluna **Aplicação** descreve o que o `backend/scripts/criar_usuario.py`, o `UserRepository` e o DTO de sessão `CurrentUser` já garantem.
+> Sem rota de cadastro nem de exclusão de conta: as contas da demonstração nascem pelo `backend/scripts/criar_usuario.py`, e a API só faz login, sessão e troca de senha (`/auth`). A coluna **Aplicação** descreve o que o script, o `UserRepository`, o `/auth` e o DTO de sessão `CurrentUser` garantem. Uma conta de médico com consultas ou receitas **não pode ser apagada** (FKs `medico_id` com `ON DELETE RESTRICT`).
 
 | Coluna | Tipo | Banco (PostgreSQL) | Aplicação (API, serviço, script) |
 |--------|------|--------------------|----------------------------------|
@@ -223,6 +241,7 @@ Cada tabela separa **duas camadas de regra**:
 |--------|------|--------------------|----------------------------------|
 | `id` | integer | PK, auto-incremento (`consultations_id_seq`) | — |
 | `paciente_id` | integer | `NOT NULL`; **FK → `patients.id`**, `ON DELETE CASCADE` | obrigatório; paciente inexistente → **404** (conferido antes de gravar) |
+| `medico_id` | integer | `NOT NULL`; **FK → `users.id`**, `ON DELETE RESTRICT`; índice `ix_consultations_medico_id_data` (`medico_id, data DESC`) | o médico da **sessão** que cria a consulta (`POST /consultations/` exige médico); um `medico_id` enviado no corpo é ignorado; só aparece na resposta e não muda depois |
 | `data` | timestamptz | `DEFAULT now()`; pode ser nulo | o ORM grava `agora()`; só aparece na resposta, não é editável |
 | `audio_path` | varchar | pode ser nulo | preenchido pelo upload do áudio |
 | `transcricao` | text | pode ser nulo | preenchida pelo Whisper; editável |
@@ -235,6 +254,7 @@ Cada tabela separa **duas camadas de regra**:
 |--------|------|--------------------|----------------------------------|
 | `id` | integer | PK, auto-incremento (`prescriptions_id_seq`) | — |
 | `paciente_id` | integer | `NOT NULL`; **FK → `patients.id`**, `ON DELETE CASCADE` | obrigatório; paciente inexistente → **404**; não muda depois de criada |
+| `medico_id` | integer | `NOT NULL`; **FK → `users.id`**, `ON DELETE RESTRICT`; índice `ix_prescriptions_medico_id_data` (`medico_id, data DESC`) | o médico da **sessão** que cria a receita (`POST /prescriptions/` exige médico); um `medico_id` enviado no corpo é ignorado; só aparece na resposta e não muda depois |
 | `data` | timestamptz | `DEFAULT now()`; pode ser nulo | o ORM grava `agora()`; só aparece na resposta |
 | `titulo` | varchar | **pode ser nulo** | **obrigatório**, 2 a 120 caracteres |
 | `conteudo` | text | **pode ser nulo** | **obrigatório**, ao menos 1 caractere |
@@ -254,6 +274,7 @@ Um `INSERT` ou `UPDATE` feito direto no banco — fora da API — **não** respe
 - **Faixas, tamanhos e formatos:** a idade de 0 a 150, os tamanhos máximos dos textos do paciente e da receita, o formato do e-mail e o e-mail em minúsculas.
 - **Defaults:** o status `pendente` da consulta nova (no banco a coluna não tem `DEFAULT` e aceita nulo) e a atualização de `updated_at` a cada alteração (o `DEFAULT now()` do banco só vale na inserção).
 - **Mesmo paciente:** o vínculo laudo↔receita só entre registros do mesmo paciente.
+- **O dono é um médico, e é quem está logado:** a FK de `medico_id` só garante que a conta existe — o banco não confere o **papel** dela. É a API que grava sempre o médico da sessão (as rotas de criação exigem o papel médico) e ignora qualquer `medico_id` enviado.
 - **Senha:** gravada só como hash bcrypt, com o limite de 72 bytes (o banco guarda qualquer texto em `password_hash`).
 
 Qualquer uma delas pode virar constraint numa revisão futura, depois de conferir que os dados existentes já a respeitam.
