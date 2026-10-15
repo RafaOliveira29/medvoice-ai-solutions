@@ -27,13 +27,13 @@ class ConsultationService:
             )
         return consultation
 
-    def create_consultation(self, consultation: ConsultationCreate):
+    def create_consultation(self, consultation: ConsultationCreate, usuario: CurrentUser):
         from app.services.patient import PatientService
 
         patient_service = PatientService(self.repository.db)
         patient_service.get_patient_by_id(consultation.paciente_id)
 
-        return self.repository.create(consultation)
+        return self.repository.create(consultation, medico_id=usuario.id)
 
     def update_consultation(
         self, consultation_id: int, consultation_update: Union[ConsultationUpdate, ConsultationInternalUpdate]

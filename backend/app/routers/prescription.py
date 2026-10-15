@@ -20,7 +20,7 @@ def create_prescription(
     prescription: PrescriptionCreate, usuario: CurrentUser = Depends(require_medico), db: Session = Depends(get_db)
 ):
     service = PrescriptionService(db)
-    return service.create_prescription(prescription)
+    return service.create_prescription(prescription, usuario)
 
 @router.get("/", response_model=List[PrescriptionResponse])
 def read_prescriptions(usuario: CurrentUser = Depends(require_medico), db: Session = Depends(get_db)):
