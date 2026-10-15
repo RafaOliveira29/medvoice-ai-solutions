@@ -35,6 +35,7 @@ Analogia: uma **fábrica com setores especializados**. Cada pasta tem uma única
 | `schemas/` | DTO / Validação | O "formulário padrão": define o que entra e sai da API (Pydantic). O `auth.py` traz o `CurrentUser` (o usuário da sessão, sem o hash da senha) e o tipo `Senha` (no máximo 72 bytes) |
 | `services/transcription/` | Serviço de IA | Converte áudio em texto (Whisper) |
 | `services/report/` | Serviço de IA | Converte texto em laudo (Google Gemini) |
+| `services/email/` | Serviço de e-mail | O "carteiro": envia o e-mail imprimindo-o no terminal (`console`, o padrão, sem rede) ou por SMTP real (`smtp`), conforme `EMAIL_PROVIDER` |
 | `utils/` | Utilitários | Ferramentas transversais: salvar arquivo de upload (`file_handler.py`), o "relógio" único do sistema (`datetime.py`: `agora()` em UTC com fuso e `combinar()` de data + hora no fuso local) e a base criptográfica (`security.py`: hash e verificação de senha com bcrypt, criação e leitura do token de sessão JWT, token descartável e seu hash sha256) |
 | `uploads/audios/` | Armazenamento | Onde os áudios das consultas são gravados em disco (a pasta vem de `UPLOAD_DIR`), com nome aleatório. Não é servida diretamente: cada gravação só sai pela rota `GET /consultations/{id}/audio`, com sessão e regra de prontuário |
 
@@ -43,7 +44,7 @@ Fora de `app/`, na própria pasta `backend/`:
 | Pasta / Arquivo | Camada | Papel (analogia) |
 |-----------------|--------|------------------|
 | `alembic/` + `alembic.ini` | Migrações | O "livro de obras" do banco: cada arquivo em `alembic/versions/` é uma revisão numerada do schema (a `0001_baseline` reproduz o banco da parte 1), aplicada com `alembic upgrade head` |
-| `scripts/` | Linha de comando | As "chaves de abertura": `criar_usuario.py` cria a médica e a recepcionista da demonstração, pedindo a senha sem mostrá-la (`getpass`) e sem duplicar quem já existe |
+| `scripts/` | Linha de comando | As "chaves de abertura": `criar_usuario.py` cria a médica e a recepcionista da demonstração, pedindo a senha sem mostrá-la (`getpass`) e sem duplicar quem já existe; `enviar_email_teste.py` manda um e-mail de teste com a configuração do `.env`, sem mostrar login nem chave SMTP |
 | `tests/` + `pytest.ini` | Testes | O "ensaio geral": `pytest -q` roda a suíte contra um banco `medvoice_test` próprio, recriado a cada execução (`tests/conftest.py`) |
 
 **Por que separar em camadas?** Para que cada pedaço seja **simples, testável e substituível**. Foi exatamente assim que a troca de **SQLite por PostgreSQL** foi feita: mexendo só na configuração da camada de dados (`DATABASE_URL` + driver), sem tocar em models, repositories ou services.

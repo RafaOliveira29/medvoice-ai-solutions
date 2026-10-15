@@ -34,6 +34,11 @@ os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 os.environ.setdefault("JWT_SECRET", secrets.token_urlsafe(48))
 os.environ.setdefault("CORS_ORIGINS", '["http://localhost:4200"]')
 os.environ["GEMINI_API_KEY"] = "chave-invalida-da-suite-de-testes"
+# o backend/.env pode estar com EMAIL_PROVIDER=smtp e a conta real: a suíte nunca a herda
+os.environ["EMAIL_PROVIDER"] = "console"
+os.environ["SMTP_HOST"] = "smtp.invalid"
+os.environ["SMTP_USER"] = secrets.token_urlsafe(8)
+os.environ["SMTP_PASSWORD"] = secrets.token_urlsafe(16)
 
 from alembic import command
 from alembic.config import Config
