@@ -1,11 +1,10 @@
-import { HttpContextToken, HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
+import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
 import { AuthService } from '../services/auth.service';
+import { REDIRECIONAR_EM_401 } from './contexto-http';
 import { environment } from '../../environments/environment';
-
-export const REDIRECIONAR_EM_401 = new HttpContextToken<boolean>(() => true);
 
 const ROTAS_PUBLICAS: ReadonlyArray<{ metodo: string; caminho: string }> = [
   { metodo: 'POST', caminho: '/auth/login' }

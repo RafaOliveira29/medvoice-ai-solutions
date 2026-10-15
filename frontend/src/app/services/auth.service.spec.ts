@@ -1,8 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpParams, provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { AuthService } from './auth.service';
 import { UsuarioSessao } from '../models/auth.model';
+import { REDIRECIONAR_EM_401 } from '../interceptors/contexto-http';
 import { environment } from '../../environments/environment';
 
 const API = environment.apiUrl;
@@ -142,5 +143,28 @@ describe('AuthService', () => {
 
     expect(auth.logado()).toBe(false);
     expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
+  it.each([
+    ['204', (pedido: TestRequest) => pedido.flush(null, { status: 204, statusText: 'No Content' })],
+    ['401', (pedido: TestRequest) => pedido.flush({ detail: 'Sessão inválida ou expirada. Entre novamente.' }, { status: 401, statusText: 'Unauthorized' })],
+    ['sem conexão', (pedido: TestRequest) => pedido.error(new ProgressEvent('error'))]
+  ])('logout limpa a sessão depois da resposta do servidor, mesmo com %s', (_caso, responder) => {
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ access_token: crypto.randomUUID(), usuario: USUARIO }));
+    const { auth, controle } = configurar();
+    let terminou = false;
+
+    auth.logout().subscribe({ complete: () => (terminou = true) });
+    const pedido = controle.expectOne(`${API}/auth/logout`);
+
+    expect(pedido.request.method).toBe('POST');
+    expect(pedido.request.context.get(REDIRECIONAR_EM_401)).toBe(false);
+    expect(auth.logado()).toBe(true);
+
+    responder(pedido);
+
+    expect(auth.logado()).toBe(false);
+    expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(terminou).toBe(true);
   });
 });

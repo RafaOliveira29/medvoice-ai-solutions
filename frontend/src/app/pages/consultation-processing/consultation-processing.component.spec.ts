@@ -5,11 +5,12 @@ import { Observable, of, throwError } from 'rxjs';
 import { ConsultationProcessingComponent } from './consultation-processing.component';
 import { ConsultationService } from '../../services/consultation.service';
 import { Consultation } from '../../models/consultation.model';
+import { StatusConsulta } from '../../models/enums';
 
 const INTERVALO_MS = 2000;
 const TENTATIVAS = 90;
 
-function consulta(status: string): Observable<Consultation> {
+function consulta(status: StatusConsulta): Observable<Consultation> {
   return of({ id: 9, paciente_id: 3, data: '2026-10-07T10:00:00Z', status });
 }
 

@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpContext } from '@angular/common/http';
 import { BaseService } from './base.service';
 import { Consultation } from '../models/consultation.model';
-import { REDIRECIONAR_EM_401 } from '../interceptors/auth.interceptor';
+import { REDIRECIONAR_EM_401 } from '../interceptors/contexto-http';
 import { Observable } from 'rxjs';
 
 @Injectable({

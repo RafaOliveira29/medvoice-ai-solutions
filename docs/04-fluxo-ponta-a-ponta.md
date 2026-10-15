@@ -8,7 +8,7 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 
 ## Passo 0 — Entrar no sistema (sessão)
 
-> Backend e tela de entrada (`/login`) prontos; a página completa de login (mensagens de bloqueio, ida para a tela inicial de cada perfil) chega na próxima entrega. **Todas as rotas dos passos seguintes** (`/patients`, `/consultations`, `/prescriptions`) **exigem sessão** (sem token, 401) **e o papel certo** (papel errado, 403 `{"detail": "Seu perfil não tem acesso a este recurso."}`) — ver "Quem acessa cada rota" abaixo. Os áudios gravados não têm endereço público: só saem pela rota `GET /consultations/{id}/audio`, com sessão e regra de prontuário (Passo 4).
+> Backend, tela de entrada (`/login`) e menu por perfil prontos. **Todas as rotas dos passos seguintes** (`/patients`, `/consultations`, `/prescriptions`) **exigem sessão** (sem token, 401) **e o papel certo** (papel errado, 403 `{"detail": "Seu perfil não tem acesso a este recurso."}`) — ver "Quem acessa cada rota" abaixo. Os áudios gravados não têm endereço público: só saem pela rota `GET /consultations/{id}/audio`, com sessão e regra de prontuário (Passo 4).
 
 ### Quem acessa cada rota (menor privilégio)
 
@@ -41,6 +41,17 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 - **A recepcionista** clica num paciente da lista e cai direto no formulário de cadastro: ela edita os dados do paciente, mas não vê laudos nem receitas.
 - **Endereço que não existe** cai na página 404, com "Voltar ao início".
 - ¹ O portal do paciente ainda não existe (chega numa entrega futura, junto com as contas de paciente): por enquanto, `/portal` cai na página 404.
+
+**O menu lateral também muda com o perfil** (`components/sidebar`), e só aparece com sessão — a tela de login não tem menu:
+
+| Médico | Recepcionista | Paciente |
+|--------|---------------|----------|
+| Agenda *(em breve)* · **Pacientes** · Buscar laudos *(em breve)* | Agenda geral *(em breve)* · **Pacientes** · **Novo paciente** | Início · Meus agendamentos · Meus dados *(os três em breve)* |
+
+- Item de tela que ainda não existe aparece desabilitado, com "em breve", e sem link — nunca leva a um 404.
+- Fica aceso o item da tela aberta; dentro do perfil e das consultas de um paciente, "Pacientes" continua aceso.
+- O rodapé mostra o nome e o perfil de quem entrou e o botão **Sair**, que chama o `POST /auth/logout` e, mesmo se ele falhar (sessão já vencida ou servidor fora do ar), limpa a sessão da aba e vai para `/login`.
+- Trocar de conta troca o menu na hora, sem recarregar a página: o menu é calculado a partir da sessão.
 
 | Rota | Quem chama | Entrada | Resposta |
 |------|-----------|---------|----------|

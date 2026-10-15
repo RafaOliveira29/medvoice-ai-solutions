@@ -1,7 +1,7 @@
 import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
-import { Consultation } from '../../models/consultation.model';
+import { Consultation, ROTULO_STATUS_CONSULTA } from '../../models/consultation.model';
 
 @Component({
   selector: 'app-consultation-card',
@@ -14,4 +14,6 @@ import { Consultation } from '../../models/consultation.model';
 export class ConsultationCardComponent {
   @Input({ required: true }) consultation!: Consultation;
   @Input({ required: true }) patientId!: number;
+
+  readonly statusLabels = ROTULO_STATUS_CONSULTA;
 }

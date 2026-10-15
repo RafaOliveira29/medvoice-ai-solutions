@@ -6,8 +6,6 @@ $text-main: #0f172a;
 $text-muted: #64748b;
 $bg-hover: #f8fafc;
 $danger: #ef4444;
-$success: #22c55e;
-$warning: #eab308;
 
 .profile-dashboard {
   max-width: 1100px;
@@ -348,122 +346,6 @@ $warning: #eab308;
             left: 0.6875rem;
             width: 2px;
             background: $border;
-          }
-
-          .timeline-item {
-            position: relative;
-            padding-left: 2.5rem;
-            margin-bottom: 2rem;
-
-            &:last-child {
-              margin-bottom: 0;
-            }
-
-            .timeline-marker {
-              position: absolute;
-              left: 0;
-              top: 0.25rem;
-              width: 1.5rem;
-              height: 1.5rem;
-              border-radius: 50%;
-              border: 3px solid white;
-              background: #94a3b8;
-              box-shadow: 0 0 0 1px $border;
-              z-index: 1;
-
-              &.pendente { background: $warning; }
-              &.concluída, &.concluido, &.concluído { background: $success; }
-              &.em_andamento, &.andamento { background: $primary; }
-            }
-
-            .timeline-content {
-              background: #f8fafc;
-              border: 1px solid $border;
-              border-radius: 0.75rem;
-              padding: 1.25rem;
-
-              .content-header {
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                margin-bottom: 1rem;
-
-                .date {
-                  font-size: 0.875rem;
-                  font-weight: 600;
-                  color: $text-main;
-                }
-
-                .status-badge {
-                  font-size: 0.7rem;
-                  font-weight: 600;
-                  text-transform: uppercase;
-                  padding: 0.125rem 0.5rem;
-                  border-radius: 9999px;
-                  background: #f1f5f9;
-                  color: #475569;
-
-                  &.pendente { background: #fef9c3; color: #854d0e; }
-                  &.concluída, &.concluido, &.concluído { background: #dcfce7; color: #166534; }
-                  &.em_andamento, &.andamento { background: #e0f2fe; color: #075985; }
-                }
-              }
-
-              .content-body {
-                .summary {
-                  font-size: 0.875rem;
-                  color: $text-muted;
-                  line-height: 1.5;
-                  margin-bottom: 1rem;
-
-                  &.empty {
-                    font-style: italic;
-                    color: #94a3b8;
-                  }
-                }
-
-                .laudo-preview {
-                  display: inline-flex;
-                  align-items: center;
-                  gap: 0.5rem;
-                  padding: 0.5rem 0.75rem;
-                  background: white;
-                  border: 1px solid $border;
-                  border-radius: 0.5rem;
-                  font-size: 0.75rem;
-                  font-weight: 500;
-                  color: $primary;
-
-                  .icon {
-                    width: 1rem;
-                    height: 1rem;
-                  }
-                }
-              }
-
-              .content-actions {
-                margin-top: 1rem;
-                padding-top: 1rem;
-                border-top: 1px solid $border;
-
-                .btn-outline {
-                  background: transparent;
-                  border: 1px solid $border;
-                  padding: 0.375rem 0.75rem;
-                  border-radius: 0.375rem;
-                  font-size: 0.75rem;
-                  font-weight: 500;
-                  color: $text-main;
-                  cursor: pointer;
-                  transition: all 0.2s;
-
-                  &:hover {
-                    background: white;
-                    border-color: #cbd5e1;
-                  }
-                }
-              }
-            }
           }
         }
       }
