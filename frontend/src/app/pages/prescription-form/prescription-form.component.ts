@@ -2,16 +2,20 @@ import { Component, OnInit, signal, ChangeDetectionStrategy, DestroyRef, inject 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterModule, Router } from '@angular/router';
+import { HttpErrorResponse } from '@angular/common/http';
 import { forkJoin, catchError, of } from 'rxjs';
 import { PrescriptionService } from '../../services/prescription.service';
 import { ConsultationService } from '../../services/consultation.service';
+import { AuthService } from '../../services/auth.service';
 import { Consultation, ROTULO_STATUS_CONSULTA } from '../../models/consultation.model';
+import { UsuarioSessao } from '../../models/auth.model';
+import { SessionExpiredComponent } from '../../components/session-expired/session-expired.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 @Component({
   selector: 'app-prescription-form',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule],
+  imports: [CommonModule, RouterModule, FormsModule, SessionExpiredComponent],
   templateUrl: './prescription-form.component.html',
   styleUrls: ['./prescription-form.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -25,6 +29,8 @@ export class PrescriptionFormComponent implements OnInit {
   isLoading = signal<boolean>(true);
   isSaving = signal<boolean>(false);
   hasError = signal<boolean>(false);
+  sessionExpired = signal<boolean>(false);
+  saveNotice = signal<string | null>(null);
 
   form = {
     titulo: '',
@@ -36,6 +42,8 @@ export class PrescriptionFormComponent implements OnInit {
   readonly statusLabels = ROTULO_STATUS_CONSULTA;
 
   private destroyRef = inject(DestroyRef);
+  private auth = inject(AuthService);
+  private savingAccountId: number | null = null;
 
   constructor(
     private route: ActivatedRoute,
@@ -137,6 +145,9 @@ export class PrescriptionFormComponent implements OnInit {
   save() {
     if (!this.canSave()) return;
     this.isSaving.set(true);
+    this.sessionExpired.set(false);
+    this.saveNotice.set(null);
+    this.savingAccountId = this.auth.usuario()?.id ?? null;
 
     const consultation_ids = Array.from(this.selectedConsultationIds());
 
@@ -159,12 +170,26 @@ export class PrescriptionFormComponent implements OnInit {
         next: () => {
           this.router.navigate(['/patients', this.patientId]);
         },
-        error: (err) => {
+        error: (err: unknown) => {
           console.error(err);
           this.isSaving.set(false);
+          if (err instanceof HttpErrorResponse && err.status === 401) {
+            this.sessionExpired.set(true);
+            return;
+          }
           alert('Não foi possível salvar a receita. Verifique os dados e tente novamente.');
         }
       });
+  }
+
+  // Só a mesma conta salva sozinha: a receita nova é registrada em nome do médico da sessão.
+  resumeAfterLogin(usuario: UsuarioSessao): void {
+    this.sessionExpired.set(false);
+    if (usuario.id === this.savingAccountId) {
+      this.save();
+      return;
+    }
+    this.saveNotice.set('Você entrou com outra conta. A receita continua na tela: confira e clique em "Salvar Receita".');
   }
 
   goBack() {

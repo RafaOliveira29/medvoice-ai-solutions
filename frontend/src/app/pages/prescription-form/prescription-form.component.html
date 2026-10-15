@@ -11,12 +11,21 @@
         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
         Imprimir
       </button>
-      <button class="btn-primary" (click)="save()" [disabled]="isSaving() || isLoading() || !canSave()">
+      <button class="btn-primary" (click)="save()" [disabled]="isSaving() || isLoading() || !canSave() || sessionExpired()">
         <span *ngIf="!isSaving()">Salvar Receita</span>
         <span *ngIf="isSaving()"><div class="spinner-mini"></div> Salvando...</span>
       </button>
     </div>
   </header>
+
+  <app-session-expired
+    *ngIf="sessionExpired()"
+    titulo="Sua sessão expirou, entre novamente para salvar."
+    mensagem="A receita continua nesta tela e é salva assim que você entrar com a mesma conta."
+    (autenticado)="resumeAfterLogin($event)">
+  </app-session-expired>
+
+  <p class="save-notice" role="status" *ngIf="saveNotice()">{{ saveNotice() }}</p>
 
   <main class="document-container">
     <div class="document-paper">

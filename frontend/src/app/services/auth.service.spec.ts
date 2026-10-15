@@ -167,4 +167,28 @@ describe('AuthService', () => {
     expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull();
     expect(terminou).toBe(true);
   });
+
+  it('logout desiste do servidor travado depois de 5 s e limpa a sessão', () => {
+    vi.useFakeTimers();
+    try {
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ access_token: crypto.randomUUID(), usuario: USUARIO }));
+      const { auth, controle } = configurar();
+      let terminou = false;
+
+      auth.logout().subscribe({ complete: () => (terminou = true) });
+      const pedido = controle.expectOne(`${API}/auth/logout`);
+
+      vi.advanceTimersByTime(4999);
+      expect(auth.logado()).toBe(true);
+      expect(terminou).toBe(false);
+
+      vi.advanceTimersByTime(1);
+      expect(auth.logado()).toBe(false);
+      expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull();
+      expect(terminou).toBe(true);
+      expect(pedido.cancelled).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

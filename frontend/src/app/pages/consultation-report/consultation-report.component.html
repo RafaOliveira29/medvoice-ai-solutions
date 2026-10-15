@@ -20,7 +20,7 @@
 
       <ng-container *ngIf="isEditing()">
         <button class="btn-ghost" (click)="toggleEdit()" [disabled]="isSaving()">Cancelar</button>
-        <button class="btn-primary" (click)="saveReport()" [disabled]="isSaving()">
+        <button class="btn-primary" (click)="saveReport()" [disabled]="isSaving() || sessionExpired()">
           <span *ngIf="!isSaving()">Salvar Alterações</span>
           <span *ngIf="isSaving()"><div class="spinner-mini"></div> Salvando...</span>
         </button>
@@ -32,6 +32,15 @@
     <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
     Laudo atualizado com sucesso.
   </div>
+
+  <app-session-expired
+    *ngIf="sessionExpired()"
+    titulo="Sua sessão expirou, entre novamente para salvar."
+    mensagem="O laudo editado continua nesta tela e é salvo assim que você entrar com a mesma conta."
+    (autenticado)="resumeAfterLogin($event)">
+  </app-session-expired>
+
+  <p class="save-notice" role="status" *ngIf="saveNotice()">{{ saveNotice() }}</p>
 
   <main class="document-container">
     <div class="document-paper">

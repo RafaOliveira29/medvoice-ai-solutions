@@ -1,11 +1,11 @@
 import { Injectable, DestroyRef, computed, inject, signal } from '@angular/core';
-import { HttpClient, HttpContext, HttpHeaders, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Observable, catchError, map, of, tap } from 'rxjs';
+import { Observable, catchError, map, of, tap, timeout } from 'rxjs';
 import { BaseService } from './base.service';
 import { LoginResponse, UsuarioSessao } from '../models/auth.model';
 import { PAPEIS, Papel } from '../models/enums';
-import { REDIRECIONAR_EM_401 } from '../interceptors/contexto-http';
+import { semRedirecionarEm401 } from '../interceptors/contexto-http';
 
 interface Sessao {
   access_token: string;
@@ -23,6 +23,7 @@ const ROTA_INICIAL_POR_PAPEL: Record<Papel, string> = {
 })
 export class AuthService extends BaseService {
   private static readonly STORAGE_KEY = 'medvoice-sessao';
+  private static readonly LOGOUT_TIMEOUT_MS = 5000;
 
   private readonly sessao = signal<Sessao | null>(this.lerSessaoGuardada());
   private destroyRef = inject(DestroyRef);
@@ -54,9 +55,9 @@ export class AuthService extends BaseService {
   }
 
   logout(): Observable<void> {
-    const context = new HttpContext().set(REDIRECIONAR_EM_401, false);
-    return this.http.post<void>(`${this.apiUrl}/auth/logout`, null, { context }).pipe(
-      // Quem clicou em Sair sai desta aba mesmo se o servidor não confirmar (sessão já vencida ou sem conexão).
+    return this.http.post<void>(`${this.apiUrl}/auth/logout`, null, { context: semRedirecionarEm401() }).pipe(
+      timeout(AuthService.LOGOUT_TIMEOUT_MS),
+      // Quem clicou em Sair sai desta aba mesmo se o servidor não confirmar (sessão já vencida, sem conexão ou travado).
       catchError(() => of(undefined)),
       map(() => this.limparSessao())
     );

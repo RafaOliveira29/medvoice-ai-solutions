@@ -3,6 +3,7 @@ import { StatusConsulta } from './enums';
 export interface Consultation {
   id?: number;
   paciente_id: number;
+  medico_id: number;
   data: string;
   audio_path?: string;
   transcricao?: string;

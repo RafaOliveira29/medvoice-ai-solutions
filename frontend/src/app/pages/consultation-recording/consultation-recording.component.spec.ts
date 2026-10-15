@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
@@ -8,7 +8,7 @@ import { ConsultationService } from '../../services/consultation.service';
 import { AudioRecordingService } from '../../services/audio-recording.service';
 import { Consultation } from '../../models/consultation.model';
 
-const CONSULTA: Consultation = { id: 42, paciente_id: 3, data: '2026-10-07T10:00:00Z', status: 'processando' };
+const CONSULTA: Consultation = { id: 42, paciente_id: 3, medico_id: 7, data: '2026-10-07T10:00:00Z', status: 'processando' };
 
 function falha(status: number) {
   return throwError(() => new HttpErrorResponse({ status, statusText: 'erro' }));
@@ -29,6 +29,7 @@ describe('ConsultationRecordingComponent', () => {
   let router: Router;
 
   beforeEach(() => {
+    vi.useFakeTimers();
     blob = new Blob(['audio'], { type: 'audio/webm' });
     audio = {
       startRecording: vi.fn().mockResolvedValue(undefined),
@@ -55,13 +56,35 @@ describe('ConsultationRecordingComponent', () => {
     vi.spyOn(router, 'navigate').mockResolvedValue(true);
   });
 
-  async function gravarEFinalizar() {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function gravar(): Promise<ComponentFixture<ConsultationRecordingComponent>> {
     const fixture = TestBed.createComponent(ConsultationRecordingComponent);
-    await fixture.whenStable();
-    await fixture.componentInstance.finishRecording();
-    await fixture.whenStable();
+    fixture.detectChanges();
+    await vi.advanceTimersByTimeAsync(0);
     return fixture;
   }
+
+  async function gravarEFinalizar(): Promise<ComponentFixture<ConsultationRecordingComponent>> {
+    const fixture = await gravar();
+    await fixture.componentInstance.finishRecording();
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  it('o cronômetro anda com o relógio e para quando a gravação termina', async () => {
+    consultas.uploadConsultationAudio.mockReturnValue(of(CONSULTA));
+    const fixture = await gravar();
+
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(fixture.componentInstance.formattedTime()).toBe('00:03');
+
+    await fixture.componentInstance.finishRecording();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(fixture.componentInstance.formattedTime()).toBe('00:03');
+  });
 
   it('401 no upload mostra a sessão expirada, guarda o áudio e não navega', async () => {
     consultas.uploadConsultationAudio.mockReturnValueOnce(falha(401));

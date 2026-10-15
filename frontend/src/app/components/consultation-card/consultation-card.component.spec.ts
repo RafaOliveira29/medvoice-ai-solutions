@@ -7,7 +7,7 @@ import { STATUS_CONSULTA, StatusConsulta } from '../../models/enums';
 const CINZA_NEUTRO = 'rgb(241, 245, 249)';
 
 async function renderizar(status: StatusConsulta): Promise<HTMLElement> {
-  const consulta: Consultation = { id: 1, paciente_id: 3, data: '2026-10-15T10:00:00Z', status };
+  const consulta: Consultation = { id: 1, paciente_id: 3, medico_id: 7, data: '2026-10-15T10:00:00Z', status };
   const fixture = TestBed.createComponent(ConsultationCardComponent);
   fixture.componentRef.setInput('consultation', consulta);
   fixture.componentRef.setInput('patientId', 3);
