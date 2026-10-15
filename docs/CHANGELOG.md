@@ -5,6 +5,10 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ---
 
+## 2026-10-15
+
+- 🏷️ **Status da consulta com nome e cor em todas as telas.** O `models/enums.ts` passou a espelhar o `StatusConsulta` do backend (`pendente`, `processando`, `finalizada`, `erro_processamento`) e o `Consultation.status` deixou de ser `string` solto: comparar com um valor que não existe — como o antigo `'concluída'`, que sobrava na tela de processamento — agora é erro de compilação. Os badges do histórico clínico (`consultation-card`) e dos laudos vinculados à receita (`prescription-form`) mostram o rótulo em português (Pendente, Em processamento, Finalizada, Falha no processamento) a partir do `ROTULO_STATUS_CONSULTA`, com uma cor para cada status — antes, uma consulta que falhou aparecia como `ERRO_PROCESSAMENTO` num badge cinza. O `'concluída'` saiu também do CSS, e um bloco de estilo do perfil do paciente que não alcançava nada (o histórico é desenhado pelo `consultation-card`, com estilo próprio) foi removido. Padrão no [05-padroes-de-projeto.md](05-padroes-de-projeto.md); pastas no [03-estrutura-de-pastas.md](03-estrutura-de-pastas.md); item resolvido no [07-pontos-de-atencao.md](07-pontos-de-atencao.md). 7 testes novos.
+
 ## 2026-10-07
 
 - 🔒 **Login com as mensagens certas.** O formulário de login (`components/login-form`) passou a escolher a mensagem pelo status da resposta, e não pelo texto que vem da API: **401** mostra "E-mail ou senha inválidos." e **429** (conta bloqueada por tentativas) mostra "Conta temporariamente bloqueada. Tente novamente em X min.", com o tempo calculado do cabeçalho `Retry-After` — que o frontend só consegue ler desde que o CORS passou a expô-lo — arredondado para cima; sem o cabeçalho, "em alguns minutos". Sem link de "redefinir senha" por enquanto: a tela de redefinição ainda não existe. Como o mesmo formulário aparece na gravação quando a sessão expira, as mensagens valem lá também. Fluxo no [04-fluxo-ponta-a-ponta.md](04-fluxo-ponta-a-ponta.md). 6 testes novos.

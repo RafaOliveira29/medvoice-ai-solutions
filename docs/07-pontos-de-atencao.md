@@ -1,6 +1,6 @@
 # 07 — Pontos de Atenção (Backlog Técnico)
 
-**Última atualização:** 2026-10-07
+**Última atualização:** 2026-10-15
 
 Itens identificados na análise do código. Marque como ✅ conforme forem resolvidos.
 
@@ -23,7 +23,7 @@ Itens identificados na análise do código. Marque como ✅ conforme forem resol
 
 ## 🟡 Prioridade média — Consistência
 
-- [ ] **Vocabulário de status fragmentado** *(parcial)*. O backend grava `"finalizada"` e o frontend testa `"concluída"` (com acento). Só funciona porque `"finalizada"` casa em todas as pontas. ✅ **2026-09-29 — backend:** vocabulário único em `backend/app/models/enums.py`; o status da consulta é validado pela API (422 fora da lista) e pelo banco (CHECK `ck_consultations_status`, revisão `0004`). **Falta o frontend:** espelhar os tipos do `enums.py` e trocar o `"concluída"` por `"finalizada"`. Também: `"processando"` e `"erro_processamento"` não têm estilo no CSS do card.
+- [x] **2026-10-15 — Vocabulário de status único, do banco à tela.** O backend gravava `"finalizada"` e o frontend testava `"concluída"` (com acento); só funcionava porque `"finalizada"` casava em todas as pontas. ✅ **2026-09-29 — backend:** vocabulário único em `backend/app/models/enums.py`; o status da consulta é validado pela API (422 fora da lista) e pelo banco (CHECK `ck_consultations_status`, revisão `0004`). ✅ **2026-10-15 — frontend:** o `models/enums.ts` espelha o `StatusConsulta` como union type e o `Consultation.status` deixou de ser `string` — comparar com um valor fora da lista não compila. O `"concluída"` saiu do código e do CSS, e os badges do histórico e da receita mostram o rótulo em português com uma cor para cada um dos 4 status, em vez do valor cru (`ERRO_PROCESSAMENTO` em cinza).
 - [x] **2026-06-05 — Dados clínicos MOCK removidos do laudo.** A tela `consultation-report` agora inicia **vazia** e exibe "Laudo não disponível" quando não há laudo real (antes inicializava com texto clínico fictício, que apareceria no caminho de erro / sem laudo).
 - [ ] **Progresso "falso" na tela de processamento.** A animação avança via `Math.random()` (comentado como "mock visual"). Não reflete o estado real da IA.
 - [x] **2026-10-07 — Polling com limite.** A tela de processamento pergunta o status no máximo 90 vezes (2 s cada, cerca de 3 minutos) e depois mostra "O laudo está demorando mais que o esperado", com "Continuar aguardando" e "Voltar ao perfil" — o laudo segue sendo gerado no servidor. Sessão vencida (401) não é mais confundida com falha da IA, e falha de conexão tem mensagem própria. Ver [04-fluxo-ponta-a-ponta.md](04-fluxo-ponta-a-ponta.md).

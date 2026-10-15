@@ -1,6 +1,6 @@
 # 05 — Padrões de Projeto e Arquitetura
 
-**Última atualização:** 2026-10-07
+**Última atualização:** 2026-10-15
 
 Os padrões abaixo foram **verificados no código-fonte** (não apenas na documentação).
 
@@ -51,6 +51,7 @@ Cada conjunto de valores permitidos — papel e especialidade do usuário, tipo 
 - **No código:** o status da consulta usa `Enum(StatusConsulta, native_enum=False, length=20, create_constraint=True, name="ck_consultations_status", values_callable=...)`, que vira `VARCHAR(20)` + `CHECK (status IN (...))` (revisão `0004`). Um `PUT` com status fora da lista recebe 422 da API; um `UPDATE ... SET status='concluída'` direto no banco é recusado pela CHECK. O papel e a especialidade da conta seguem o mesmo padrão (`ck_users_role`, `ck_users_specialty`, revisão `0005`), e o `CurrentUser` usa os mesmos enums.
 - **Por que VARCHAR + CHECK, e não o tipo ENUM nativo do PostgreSQL:** acrescentar um valor a um ENUM nativo (`ALTER TYPE ... ADD VALUE`) não tem volta — não existe `DROP VALUE` —, o que quebra o `downgrade` das migrações, e o autogenerate do Alembic lida mal com tipos nativos. Uma CHECK com nome se remove e se recria numa migração comum.
 - **Dois cuidados do SQLAlchemy:** `create_constraint=True` (desde a versão 1.4 a CHECK não é criada sozinha) e `values_callable` (sem ele o banco gravaria o **nome** do membro, `FINALIZADA`, em vez do **valor**, `finalizada`).
+- **No frontend:** o `models/enums.ts` espelha os mesmos valores como union types (`Papel`, `Especialidade`, `StatusConsulta`); `PAPEIS` e `STATUS_CONSULTA` são listas `as const` das quais o tipo é derivado, para o código que precisa percorrer os valores. Como o `Consultation.status` é `StatusConsulta`, comparar com um valor fora do cardápio (o antigo `'concluída'`) é erro de compilação. O texto que a tela mostra fica num `Record<StatusConsulta, string>` (`ROTULO_STATUS_CONSULTA`): um status novo no union type não compila sem o seu rótulo, e o badge nunca mostra o valor cru.
 
 ### Segurança: senha com hash lento, token com hash rápido
 Toda a criptografia do sistema passa por um único módulo, `backend/app/utils/security.py`, antes de existir qualquer rota de login — o que protege a senha e o token é decidido uma vez, num lugar só, e testado.
