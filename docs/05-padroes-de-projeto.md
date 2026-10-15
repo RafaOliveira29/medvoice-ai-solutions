@@ -1,6 +1,6 @@
 # 05 — Padrões de Projeto e Arquitetura
 
-**Última atualização:** 2026-10-07
+**Última atualização:** 2026-10-15
 
 Os padrões abaixo foram **verificados no código-fonte** (não apenas na documentação).
 
@@ -36,6 +36,15 @@ Separar o "objeto que vive no banco" (Model) do "objeto que trafega na API" (Sch
 - **Factory:** `get_transcription_service()` decide qual implementação entregar, escondendo a escolha de quem chama.
 - **Analogia:** uma **tomada padrão**. O contrato (ABC) é o formato da tomada; as estratégias são aparelhos diferentes que encaixam; a fábrica decide qual plugar. O orquestrador só "usa a tomada".
 - **Por que importa:** o projeto migrou de OpenAI/GPT-4 para **Whisper + Gemini sem reescrever o orquestrador** — é a **Inversão de Dependência** (o "D" do SOLID) funcionando.
+- **O mesmo padrão no e-mail (`services/email/`):** o contrato `BaseEmailService` exige `enviar(destinatario, assunto, corpo) → bool`; as estratégias são `ConsoleEmailService`, que imprime o e-mail no terminal do backend (o padrão: a demonstração não depende de rede), e `SmtpEmailService`, que envia de verdade; a fábrica `get_email_service()` escolhe pela chave `EMAIL_PROVIDER` do `.env`. Quem envia não sabe qual estratégia recebeu: trocar o console pelo SMTP, ou a porta 587 pela 2525, é só configuração.
+
+### E-mail: envio que não trava nem vaza
+O SMTP é a única dependência **externa** do sistema que não é a IA — e uma rede lenta ou uma senha errada não podem nem travar o backend nem expor a credencial.
+- **Nunca trava:** a conexão abre com `smtplib.SMTP(host, porta, timeout=10)`. Sem timeout, um servidor que aceita a conexão e não responde prenderia para sempre a thread que faz o envio (o envio do link de acesso vai rodar em Background Task, no pool de threads do servidor). Medido: contra um servidor local que nunca responde, o envio desiste em 10 segundos.
+- **Confere o certificado antes da senha:** a conexão sobe para TLS (STARTTLS) com `ssl.create_default_context()` e só depois faz o `login`. O `starttls()` do `smtplib` chamado **sem** contexto cifra a conexão, mas aceita **qualquer** certificado — quem estivesse no meio da rede receberia a senha SMTP. Com o contexto padrão, o certificado e o nome do servidor são conferidos.
+- **A falha não derruba o pedido:** toda falha de rede, de TLS, de autenticação ou de destinatário recusado é um `OSError` (o `smtplib.SMTPException` herda dele): vira um `logging.error`, e `enviar` devolve `False` em vez de levantar.
+- **O log não vaza:** a linha de erro traz só o destinatário mascarado (`m***@exemplo.com`) e o tipo do erro (`TimeoutError`, `SMTPAuthenticationError`) — nunca o corpo, o link, o texto devolvido pelo servidor nem a credencial. O provider console, ao contrário, imprime o e-mail inteiro: ele é o "e-mail" do modo sem rede, lido no terminal do backend.
+- **A configuração não vaza:** a `SMTP_PASSWORD` é um `SecretStr` (não aparece em `repr`, log nem traceback), e um erro de configuração diz só **qual** chave falta, sem repetir valores lidos do `.env` (`hide_input_in_errors` no `config.py`).
 
 ### Dependency Injection
 Em vez de uma classe criar suas dependências, ela as **recebe de fora**.
