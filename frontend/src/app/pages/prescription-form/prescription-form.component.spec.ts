@@ -21,6 +21,7 @@ const CINZA_NEUTRO = 'rgb(241, 245, 249)';
 const CONSULTAS: Consultation[] = STATUS_CONSULTA.map((status, i) => ({
   id: i + 1,
   paciente_id: 3,
+  medico_id: 7,
   data: '2026-10-15T10:00:00Z',
   status
 }));

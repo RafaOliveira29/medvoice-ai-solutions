@@ -8,7 +8,7 @@ import { ConsultationService } from '../../services/consultation.service';
 import { AudioRecordingService } from '../../services/audio-recording.service';
 import { Consultation } from '../../models/consultation.model';
 
-const CONSULTA: Consultation = { id: 42, paciente_id: 3, data: '2026-10-07T10:00:00Z', status: 'processando' };
+const CONSULTA: Consultation = { id: 42, paciente_id: 3, medico_id: 7, data: '2026-10-07T10:00:00Z', status: 'processando' };
 
 function falha(status: number) {
   return throwError(() => new HttpErrorResponse({ status, statusText: 'erro' }));
