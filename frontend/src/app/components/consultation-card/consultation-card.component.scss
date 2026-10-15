@@ -27,14 +27,24 @@ $ai-color: #8b5cf6;
     z-index: 2;
     margin-top: 0.35rem;
 
-    &.concluída, &.finalizada {
+    &.pendente {
+      background: #f59e0b;
+      box-shadow: 0 0 0 1px #f59e0b;
+    }
+
+    &.processando {
+      background: $primary;
+      box-shadow: 0 0 0 1px $primary;
+    }
+
+    &.finalizada {
       background: #10b981;
       box-shadow: 0 0 0 1px #10b981;
     }
 
-    &.pendente {
-      background: #f59e0b;
-      box-shadow: 0 0 0 1px #f59e0b;
+    &.erro_processamento {
+      background: #ef4444;
+      box-shadow: 0 0 0 1px #ef4444;
     }
   }
 
@@ -77,8 +87,10 @@ $ai-color: #8b5cf6;
         background: #f1f5f9;
         color: $text-muted;
 
-        &.concluída, &.finalizada { background: #d1fae5; color: #065f46; }
         &.pendente { background: #fef3c7; color: #92400e; }
+        &.processando { background: #e0f2fe; color: #075985; }
+        &.finalizada { background: #d1fae5; color: #065f46; }
+        &.erro_processamento { background: #fee2e2; color: #991b1b; }
       }
     }
 

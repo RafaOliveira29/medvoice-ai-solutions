@@ -83,7 +83,7 @@ export class ConsultationProcessingComponent implements OnInit, OnDestroy {
               }
               return [...steps];
             });
-          } else if (consultation.status === 'finalizada' || consultation.status === 'concluída') {
+          } else if (consultation.status === 'finalizada') {
             this.stopPolling();
             this.steps.update(steps => {
               steps[0].status = 'completed';

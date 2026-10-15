@@ -1,10 +1,11 @@
 import { Injectable, DestroyRef, computed, inject, signal } from '@angular/core';
-import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpHeaders, HttpParams } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Observable, map, tap } from 'rxjs';
+import { Observable, catchError, map, of, tap } from 'rxjs';
 import { BaseService } from './base.service';
 import { LoginResponse, UsuarioSessao } from '../models/auth.model';
 import { PAPEIS, Papel } from '../models/enums';
+import { REDIRECIONAR_EM_401 } from '../interceptors/contexto-http';
 
 interface Sessao {
   access_token: string;
@@ -49,6 +50,15 @@ export class AuthService extends BaseService {
     return this.http.post<LoginResponse>(`${this.apiUrl}/auth/login`, body, { headers }).pipe(
       tap(resposta => this.guardarSessao({ access_token: resposta.access_token, usuario: resposta.usuario })),
       map(resposta => resposta.usuario)
+    );
+  }
+
+  logout(): Observable<void> {
+    const context = new HttpContext().set(REDIRECIONAR_EM_401, false);
+    return this.http.post<void>(`${this.apiUrl}/auth/logout`, null, { context }).pipe(
+      // Quem clicou em Sair sai desta aba mesmo se o servidor não confirmar (sessão já vencida ou sem conexão).
+      catchError(() => of(undefined)),
+      map(() => this.limparSessao())
     );
   }
 
