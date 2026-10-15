@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from app.database import engine
+from tests.conftest import vincular_conta_do_paciente
 
 def count_rows(table: str) -> int:
     with engine.connect() as connection:
@@ -15,6 +16,7 @@ def test_perfil_nao_embute_o_historico_clinico_em_nenhum_papel(
     cliente_medico: TestClient, cliente_recepcionista: TestClient, cliente_paciente: TestClient
 ) -> None:
     patient_id = create_patient(cliente_medico, "Paciente Perfil", "perfil@teste.com")
+    vincular_conta_do_paciente(patient_id)
     consultation_id = cliente_medico.post("/consultations/", json={"paciente_id": patient_id}).json()["id"]
     cliente_medico.put(f"/consultations/{consultation_id}", json={"laudo": "laudo-sigiloso"})
 

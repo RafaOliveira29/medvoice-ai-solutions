@@ -15,15 +15,18 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 | Rota | Médico | Recepcionista | Paciente |
 |------|:------:|:-------------:|:--------:|
 | `POST /patients/` · `GET /patients/` · `PUT /patients/{id}` (cadastro) | ✅ | ✅ | — |
-| `GET /patients/{id}` (dados cadastrais, sem histórico clínico) | ✅ | ✅ | ✅ |
-| `GET /patients/{id}/consultations` · `GET /patients/{id}/prescriptions` (histórico clínico) | ✅ | **403** | ✅ |
+| `GET /patients/{id}` (dados cadastrais, sem histórico clínico) | ✅ | ✅ | só o próprio |
+| `GET /patients/{id}/consultations` · `GET /patients/{id}/prescriptions` (histórico clínico) | ✅ | **403** | só o próprio |
 | `DELETE /patients/{id}` (apaga o prontuário em cascata) | ✅ | — | — |
-| `/consultations/…` (7 rotas: gravar, processar, ler e editar laudo) | ✅ | — | — |
-| `GET /consultations/{id}/audio` (ouvir a gravação) | ✅ | — | só a do próprio prontuário |
-| `/prescriptions/…` (5 rotas) | ✅ | — | — |
+| `/consultations/…` — **ler** (`GET` da consulta e das receitas vinculadas) | ✅ de qualquer médico | — | — |
+| `/consultations/…` — **alterar** (`PUT`, `DELETE`, enviar o áudio) | ✅ só as suas | — | — |
+| `GET /consultations/{id}/audio` (ouvir a gravação) | ✅ de qualquer médico | — | só a do próprio prontuário |
+| `/prescriptions/…` — ler / alterar (`PUT`, `DELETE`) | ✅ lê de qualquer médico; altera só as suas | — | — |
 
+- **Duas checagens, nesta ordem:** o **papel** é conferido na rota (quem está fora da coluna recebe 403); o **dono** do registro, depois, no service. O que um médico não pode alterar — a consulta ou a receita de outro médico — e o que um paciente não pode ver — o prontuário de outro — devolvem **404**, com a **mesma** resposta de um id que não existe (`{"detail": "Consulta não encontrada"}`, `"Receita não encontrada"`, `"Paciente não encontrado"`): a resposta não revela que o registro existe. A regra de produto por trás está no [02-arquitetura.md](02-arquitetura.md#quem-vê-e-quem-altera-o-prontuário).
 - **A recepcionista** cadastra, lista e edita pacientes, mas não lê conteúdo clínico: o histórico de um paciente devolve 403 para ela — a função dela não exige laudo nem receita. Excluir um paciente também não é dela, porque a exclusão apaga, em cascata, consultas, laudos e receitas.
-- **O paciente** passa nas rotas de histórico porque, a partir do portal dele, vai ler o próprio prontuário. O isolamento — cada paciente só o seu — entra junto com as contas de paciente, numa entrega futura; até lá, nenhuma conta de paciente existe.
+- **O paciente** só vê o próprio cadastro e o próprio histórico (a conta dele é ligada a uma ficha, `patients.user_id`); o de qualquer outro paciente devolve 404. As contas de paciente nascem no fluxo de primeiro acesso, numa próxima entrega.
+- **Médico com médico:** qualquer médico **lê** consultas, laudos, receitas e áudio de qualquer paciente — o prontuário é da clínica —, mas só **altera** o que ele mesmo criou: editar o laudo, excluir, enviar o áudio, editar ou excluir a receita de outro médico devolve 404. Um upload recusado não chega a gravar o arquivo no disco.
 - Uma rota nova nesses routers só passa no teste `tests/test_matriz_de_acesso.py` se ganhar a sua linha nesta tabela.
 
 ### Quais telas cada perfil abre (frontend)

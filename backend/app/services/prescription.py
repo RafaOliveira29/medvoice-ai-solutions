@@ -1,9 +1,12 @@
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
+from app.exceptions import NotFoundError
+from app.models.prescription import Prescription
 from app.repositories.prescription import PrescriptionRepository
 from app.repositories.consultation import ConsultationRepository
 from app.schemas.auth import CurrentUser
 from app.schemas.prescription import PrescriptionCreate, PrescriptionUpdate
+from app.services.policies import MENSAGEM_RECEITA_NAO_ENCONTRADA, assert_pode_editar_receita, assert_pode_ver_receita
 
 class PrescriptionService:
     def __init__(self, db: Session):
@@ -13,27 +16,30 @@ class PrescriptionService:
     def get_all_prescriptions(self):
         return self.repository.get_all()
 
-    def get_prescription_by_id(self, prescription_id: int):
+    def get_prescription_by_id(self, prescription_id: int, usuario: CurrentUser) -> Prescription:
         prescription = self.repository.get_by_id(prescription_id)
         if not prescription:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Receita não encontrada"
-            )
+            raise NotFoundError(MENSAGEM_RECEITA_NAO_ENCONTRADA)
+        assert_pode_ver_receita(usuario, prescription)
         return prescription
 
-    def get_prescriptions_by_patient(self, patient_id: int):
+    def get_prescription_to_edit(self, prescription_id: int, usuario: CurrentUser) -> Prescription:
+        prescription = self.get_prescription_by_id(prescription_id, usuario)
+        assert_pode_editar_receita(usuario, prescription)
+        return prescription
+
+    def get_prescriptions_by_patient(self, patient_id: int, usuario: CurrentUser) -> list[Prescription]:
         from app.services.patient import PatientService
 
         patient_service = PatientService(self.repository.db)
-        patient = patient_service.get_patient_by_id(patient_id)
+        patient = patient_service.get_patient_by_id(patient_id, usuario)
         return patient.receitas
 
-    def create_prescription(self, prescription: PrescriptionCreate, usuario: CurrentUser):
+    def create_prescription(self, prescription: PrescriptionCreate, usuario: CurrentUser) -> Prescription:
         from app.services.patient import PatientService
 
         patient_service = PatientService(self.repository.db)
-        patient_service.get_patient_by_id(prescription.paciente_id)
+        patient_service.get_patient_by_id(prescription.paciente_id, usuario)
 
         db_prescription = self.repository.create(prescription, medico_id=usuario.id)
 
@@ -45,8 +51,10 @@ class PrescriptionService:
 
         return db_prescription
 
-    def update_prescription(self, prescription_id: int, prescription_update: PrescriptionUpdate):
-        db_prescription = self.get_prescription_by_id(prescription_id)
+    def update_prescription(
+        self, prescription_id: int, prescription_update: PrescriptionUpdate, usuario: CurrentUser
+    ) -> Prescription:
+        db_prescription = self.get_prescription_to_edit(prescription_id, usuario)
 
         update_data = prescription_update.model_dump(exclude_unset=True)
         consultation_ids = update_data.pop("consultation_ids", None)
@@ -62,8 +70,8 @@ class PrescriptionService:
 
         return db_prescription
 
-    def delete_prescription(self, prescription_id: int):
-        db_prescription = self.get_prescription_by_id(prescription_id)
+    def delete_prescription(self, prescription_id: int, usuario: CurrentUser) -> dict[str, str]:
+        db_prescription = self.get_prescription_to_edit(prescription_id, usuario)
         self.repository.delete(db_prescription)
         return {"detail": "Receita excluída com sucesso"}
 

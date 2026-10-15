@@ -32,7 +32,7 @@ def read_prescription(
     prescription_id: int, usuario: CurrentUser = Depends(require_medico), db: Session = Depends(get_db)
 ):
     service = PrescriptionService(db)
-    return service.get_prescription_by_id(prescription_id)
+    return service.get_prescription_by_id(prescription_id, usuario)
 
 @router.put("/{prescription_id}", response_model=PrescriptionDetailResponse)
 def update_prescription(
@@ -42,11 +42,11 @@ def update_prescription(
     db: Session = Depends(get_db),
 ):
     service = PrescriptionService(db)
-    return service.update_prescription(prescription_id, prescription)
+    return service.update_prescription(prescription_id, prescription, usuario)
 
 @router.delete("/{prescription_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_prescription(
     prescription_id: int, usuario: CurrentUser = Depends(require_medico), db: Session = Depends(get_db)
 ):
     service = PrescriptionService(db)
-    service.delete_prescription(prescription_id)
+    service.delete_prescription(prescription_id, usuario)

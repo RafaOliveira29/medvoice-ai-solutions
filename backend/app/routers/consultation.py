@@ -36,14 +36,14 @@ def read_consultation(
     consultation_id: int, usuario: CurrentUser = Depends(require_medico), db: Session = Depends(get_db)
 ):
     service = ConsultationService(db)
-    return service.get_consultation_by_id(consultation_id)
+    return service.get_consultation_by_id(consultation_id, usuario)
 
 @router.get("/{consultation_id}/prescriptions", response_model=List[PrescriptionResponse])
 def read_consultation_prescriptions(
     consultation_id: int, usuario: CurrentUser = Depends(require_medico), db: Session = Depends(get_db)
 ):
     service = ConsultationService(db)
-    consultation = service.get_consultation_by_id(consultation_id)
+    consultation = service.get_consultation_by_id(consultation_id, usuario)
     return consultation.receitas
 
 @router.put("/{consultation_id}", response_model=ConsultationResponse)
@@ -54,7 +54,7 @@ def update_consultation(
     db: Session = Depends(get_db),
 ):
     service = ConsultationService(db)
-    return service.update_consultation(consultation_id, consultation)
+    return service.update_consultation(consultation_id, consultation, usuario)
 
 @router.post("/{consultation_id}/audio", response_model=ConsultationResponse)
 def upload_audio(
@@ -66,7 +66,8 @@ def upload_audio(
 ):
     service = ConsultationService(db)
 
-    service.get_consultation_by_id(consultation_id)
+    # o dono é conferido antes de gravar: um upload recusado não deixa arquivo órfão no disco
+    service.get_consultation_to_edit(consultation_id, usuario)
 
     nome_do_arquivo = save_upload_file(file)
 
@@ -74,7 +75,7 @@ def upload_audio(
         audio_path=nome_do_arquivo,
         status=StatusConsulta.PROCESSANDO
     )
-    updated_consultation = service.update_consultation(consultation_id, update_data)
+    updated_consultation = service.update_consultation(consultation_id, update_data, usuario)
 
     background_tasks.add_task(process_consultation_in_background, consultation_id)
 
@@ -93,4 +94,4 @@ def delete_consultation(
     consultation_id: int, usuario: CurrentUser = Depends(require_medico), db: Session = Depends(get_db)
 ):
     service = ConsultationService(db)
-    service.delete_consultation(consultation_id)
+    service.delete_consultation(consultation_id, usuario)

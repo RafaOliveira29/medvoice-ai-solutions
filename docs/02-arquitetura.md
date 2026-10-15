@@ -1,6 +1,6 @@
 # 02 — Arquitetura
 
-**Última atualização:** 2026-10-07
+**Última atualização:** 2026-10-15
 
 ---
 
@@ -68,6 +68,20 @@ Requisição HTTP
 ```
 
 A regra de ouro: **cada camada só fala com a camada imediatamente abaixo**. Nenhuma query SQL aparece nos routers; nenhuma regra de negócio aparece nos repositórios.
+
+## Quem vê e quem altera o prontuário
+
+Decisão de produto: **o prontuário é da clínica, e a autoria é de quem atendeu.**
+
+| Perfil | Lê | Altera |
+|--------|----|--------|
+| **Médico** | o cadastro e o histórico clínico (consultas, laudos, receitas, áudio) de **qualquer** paciente, inclusive o que outro médico registrou | só as consultas e as receitas que **ele** criou (editar o laudo, excluir, enviar o áudio, editar ou excluir a receita) |
+| **Recepcionista** | o cadastro de qualquer paciente — **nunca** o conteúdo clínico (403) | o cadastro (cadastrar e editar) |
+| **Paciente** | **só o próprio** prontuário | — |
+
+- **Por que todo médico lê tudo:** se cada médico visse só o que é seu, o paciente atendido por outro médico da clínica — e o recém-cadastrado pela recepção, que ainda não tem consulta — ficaria invisível para quem o atende hoje, e a importação de laudos externos perderia o sentido. A **autoria** (`medico_id`, gravado da sessão de quem criou o registro) é o que restringe: a escrita e, nas próximas entregas, o escopo da busca.
+- **"Não é seu" é igual a "não existe":** o médico que tenta alterar o registro de outro médico, e o paciente que tenta abrir o prontuário de outro, recebem **404** — a mesma resposta de um id que não existe. Um 403 confirmaria que o registro está lá.
+- **Onde a regra mora:** o **papel** é conferido na rota (`require_medico`, `require_staff`…); o **dono**, nos services, por políticas puras (`backend/app/services/policies.py`) chamadas dentro dos guards que carregam cada registro. O processamento da IA, que roda em segundo plano e sem usuário, grava por um caminho próprio, fora dessas checagens — ver [05-padroes-de-projeto.md](05-padroes-de-projeto.md).
 
 ## Comunicação Frontend ↔ Backend
 

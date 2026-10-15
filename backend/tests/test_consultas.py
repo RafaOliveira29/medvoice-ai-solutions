@@ -85,7 +85,7 @@ def test_status_e_gravado_pelo_valor_do_enum(cliente_medico: TestClient) -> None
     consultation_id = create_consultation(cliente_medico)
 
     with SessionLocal() as db:
-        ConsultationService(db).update_consultation(
+        ConsultationService(db).atualizar_processamento(
             consultation_id, ConsultationInternalUpdate(status=StatusConsulta.FINALIZADA)
         )
 
