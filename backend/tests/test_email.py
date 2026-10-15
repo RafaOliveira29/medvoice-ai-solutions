@@ -147,6 +147,29 @@ def test_smtp_que_falha_registra_o_erro_sem_levantar_e_sem_o_conteudo_do_e_mail(
     for conteudo in (corpo, link, DESTINATARIO, credenciais_smtp.usuario, credenciais_smtp.senha):
         assert conteudo not in caplog.text
 
+@pytest.mark.parametrize(
+    ("destinatario", "assunto"),
+    [(f"{DESTINATARIO}\r\nBcc: alvo@exemplo.com", ASSUNTO), (DESTINATARIO, f"{ASSUNTO}\r\nBcc: alvo@exemplo.com")],
+    ids=["destinatario-com-quebra-de-linha", "assunto-com-quebra-de-linha"],
+)
+def test_header_com_quebra_de_linha_falha_sem_conectar_sem_levantar_e_sem_forjar_linha_no_log(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    credenciais_smtp: CredenciaisSmtp,
+    destinatario: str,
+    assunto: str,
+) -> None:
+    conexoes = smtp_falso(monkeypatch)
+
+    with caplog.at_level(logging.ERROR):
+        assert SmtpEmailService().enviar(destinatario, assunto, "corpo do e-mail") is False
+
+    assert conexoes == []
+    [registro] = caplog.records
+    assert registro.getMessage().endswith(": ValueError")
+    assert "\r" not in registro.getMessage()
+    assert "\n" not in registro.getMessage()
+
 def test_falha_do_smtp_no_envio_em_background_nao_derruba_a_requisicao(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, credenciais_smtp: CredenciaisSmtp
 ) -> None:
