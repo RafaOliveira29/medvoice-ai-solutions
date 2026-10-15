@@ -1,16 +1,48 @@
 from app.exceptions import ForbiddenError, NotFoundError
 from app.models.consultation import Consultation
 from app.models.enums import Papel
+from app.models.prescription import Prescription
 from app.schemas.auth import CurrentUser
 
 MENSAGEM_CONSULTA_NAO_ENCONTRADA = "Consulta não encontrada"
+MENSAGEM_RECEITA_NAO_ENCONTRADA = "Receita não encontrada"
+MENSAGEM_PACIENTE_NAO_ENCONTRADO = "Paciente não encontrado"
 
-def assert_pode_ver_consulta(usuario: CurrentUser, consulta: Consultation) -> None:
+def _assert_pode_ver_registro_clinico(usuario: CurrentUser, paciente_id: int, mensagem: str) -> None:
     if usuario.role is Papel.MEDICO:
         return
     if usuario.role is Papel.PACIENTE:
-        # 404, e não 403: o paciente não pode descobrir que a consulta de outro prontuário existe
-        if consulta.paciente_id != usuario.patient_id:
-            raise NotFoundError(MENSAGEM_CONSULTA_NAO_ENCONTRADA)
+        # 404, e não 403: o paciente não pode descobrir que o registro de outro prontuário existe
+        if paciente_id != usuario.patient_id:
+            raise NotFoundError(mensagem)
+        return
+    raise ForbiddenError()
+
+def _assert_pode_editar_registro_clinico(usuario: CurrentUser, medico_id: int, mensagem: str) -> None:
+    if usuario.role is not Papel.MEDICO:
+        raise ForbiddenError()
+    # o médico lê o prontuário inteiro, mas o registro de outro médico some para escrita: 404, como o inexistente
+    if medico_id != usuario.id:
+        raise NotFoundError(mensagem)
+
+def assert_pode_ver_consulta(usuario: CurrentUser, consulta: Consultation) -> None:
+    _assert_pode_ver_registro_clinico(usuario, consulta.paciente_id, MENSAGEM_CONSULTA_NAO_ENCONTRADA)
+
+def assert_pode_ver_receita(usuario: CurrentUser, receita: Prescription) -> None:
+    _assert_pode_ver_registro_clinico(usuario, receita.paciente_id, MENSAGEM_RECEITA_NAO_ENCONTRADA)
+
+def assert_pode_editar_consulta(usuario: CurrentUser, consulta: Consultation) -> None:
+    _assert_pode_editar_registro_clinico(usuario, consulta.medico_id, MENSAGEM_CONSULTA_NAO_ENCONTRADA)
+
+def assert_pode_editar_receita(usuario: CurrentUser, receita: Prescription) -> None:
+    _assert_pode_editar_registro_clinico(usuario, receita.medico_id, MENSAGEM_RECEITA_NAO_ENCONTRADA)
+
+def assert_pode_ver_paciente(usuario: CurrentUser, paciente_id: int) -> None:
+    # médico e recepcionista atendem a clínica inteira; o paciente só enxerga o próprio prontuário
+    if usuario.role in (Papel.MEDICO, Papel.RECEPCIONISTA):
+        return
+    if usuario.role is Papel.PACIENTE:
+        if paciente_id != usuario.patient_id:
+            raise NotFoundError(MENSAGEM_PACIENTE_NAO_ENCONTRADO)
         return
     raise ForbiddenError()

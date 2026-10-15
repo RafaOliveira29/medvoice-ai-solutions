@@ -142,9 +142,9 @@ def banco_de_migracao(monkeypatch: pytest.MonkeyPatch) -> Iterator[BancoDeMigrac
     execute_as_admin(f'DROP DATABASE IF EXISTS "{ensure_test_database(MIGRATION_TEST_DATABASE_URL)}" WITH (FORCE)')
 
 # token de um login de verdade, sem dependency_overrides: sobrescrever get_current_user esconderia a regressão
-def cliente_logado(client: TestClient, papel: Papel) -> TestClient:
-    email, senha = f"{papel.value}.da.suite@teste.com", secrets.token_urlsafe(16)
-    dados_de_medico = {"specialty": Especialidade.CLINICA_GERAL, "crm": "000001-SP"} if papel is Papel.MEDICO else {}
+def cliente_logado(client: TestClient, papel: Papel, conta: str = "da.suite", crm: str = "000001-SP") -> TestClient:
+    email, senha = f"{papel.value}.{conta}@teste.com", secrets.token_urlsafe(16)
+    dados_de_medico = {"specialty": Especialidade.CLINICA_GERAL, "crm": crm} if papel is Papel.MEDICO else {}
     with SessionLocal() as db:
         UserRepository(db).create(
             User(
@@ -163,6 +163,12 @@ def cliente_medico(client: TestClient) -> Iterator[TestClient]:
     with cliente_logado(client, Papel.MEDICO) as test_client:
         yield test_client
 
+# um segundo médico de verdade: o isolamento por dono só aparece entre duas contas do mesmo papel
+@pytest.fixture
+def cliente_outro_medico(client: TestClient) -> Iterator[TestClient]:
+    with cliente_logado(client, Papel.MEDICO, conta="outro", crm="000003-SP") as test_client:
+        yield test_client
+
 @pytest.fixture
 def cliente_recepcionista(client: TestClient) -> Iterator[TestClient]:
     with cliente_logado(client, Papel.RECEPCIONISTA) as test_client:
@@ -172,3 +178,10 @@ def cliente_recepcionista(client: TestClient) -> Iterator[TestClient]:
 def cliente_paciente(client: TestClient) -> Iterator[TestClient]:
     with cliente_logado(client, Papel.PACIENTE) as test_client:
         yield test_client
+
+def vincular_conta_do_paciente(patient_id: int) -> None:
+    with engine.begin() as connection:
+        connection.execute(
+            text("UPDATE patients SET user_id = (SELECT id FROM users WHERE role = 'paciente') WHERE id = :id"),
+            {"id": patient_id},
+        )

@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from app.database import engine
 from app.routers import consultation as consultation_router
+from tests.conftest import vincular_conta_do_paciente
 
 BLOB_SINTETICO = b"nao-e-audio"
 CORPO_CONSULTA_NAO_ENCONTRADA = {"detail": "Consulta não encontrada"}
@@ -30,13 +31,6 @@ def gravar_audio_path(consultation_id: int, audio_path: str) -> None:
         connection.execute(
             text("UPDATE consultations SET audio_path = :audio_path WHERE id = :id"),
             {"audio_path": audio_path, "id": consultation_id},
-        )
-
-def vincular_conta_do_paciente(patient_id: int) -> None:
-    with engine.begin() as connection:
-        connection.execute(
-            text("UPDATE patients SET user_id = (SELECT id FROM users WHERE role = 'paciente') WHERE id = :id"),
-            {"id": patient_id},
         )
 
 def test_endereco_publico_de_audio_nao_existe_mais(client: TestClient, audios: Path) -> None:
