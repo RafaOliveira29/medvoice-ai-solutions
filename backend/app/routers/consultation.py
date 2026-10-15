@@ -24,7 +24,7 @@ def create_consultation(
     consultation: ConsultationCreate, usuario: CurrentUser = Depends(require_medico), db: Session = Depends(get_db)
 ):
     service = ConsultationService(db)
-    return service.create_consultation(consultation)
+    return service.create_consultation(consultation, usuario)
 
 @router.get("/", response_model=List[ConsultationResponse])
 def read_consultations(usuario: CurrentUser = Depends(require_medico), db: Session = Depends(get_db)):

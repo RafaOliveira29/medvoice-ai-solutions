@@ -26,6 +26,7 @@ class ConsultationInternalUpdate(BaseModel):
 
 class ConsultationResponse(ConsultationBase):
     id: int
+    medico_id: int
     data: datetime
 
     class Config:

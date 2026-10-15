@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime, Enum, ForeignKey, Text, func
+from sqlalchemy import Column, Integer, String, DateTime, Enum, ForeignKey, Index, Text, func
 from sqlalchemy.orm import relationship
 from app.database import Base
 from app.models.enums import StatusConsulta
@@ -10,6 +10,7 @@ class Consultation(Base):
 
     id = Column(Integer, primary_key=True)
     paciente_id = Column(Integer, ForeignKey("patients.id", ondelete="CASCADE"), nullable=False)
+    medico_id = Column(Integer, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     data = Column(DateTime(timezone=True), default=agora, server_default=func.now())
     audio_path = Column(String, nullable=True)
     transcricao = Column(Text, nullable=True)
@@ -26,6 +27,8 @@ class Consultation(Base):
         default=StatusConsulta.PENDENTE,
     )
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+
+    __table_args__ = (Index("ix_consultations_medico_id_data", medico_id, data.desc()),)
 
     paciente = relationship("Patient", back_populates="consultas")
     receitas = relationship(

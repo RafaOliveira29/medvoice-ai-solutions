@@ -18,6 +18,7 @@ class PrescriptionUpdate(BaseModel):
 
 class PrescriptionResponse(PrescriptionBase):
     id: int
+    medico_id: int
     data: datetime
 
     class Config:

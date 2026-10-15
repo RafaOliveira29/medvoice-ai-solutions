@@ -1,11 +1,13 @@
 import os
 import secrets
 from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
 import pytest
 from dotenv import dotenv_values
-from sqlalchemy import create_engine, text
+from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import make_url
+from sqlalchemy.pool import NullPool
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
@@ -51,22 +53,32 @@ from app.models.user import User
 from app.repositories.user import UserRepository
 from app.utils.security import hash_senha
 
-def recreate_test_database() -> None:
-    ensure_test_database(TEST_DATABASE_URL)
+def execute_as_admin(*commands: str) -> None:
     admin_engine = create_engine(
         make_url(TEST_DATABASE_URL).set(database="postgres"), isolation_level="AUTOCOMMIT"
     )
     try:
         with admin_engine.connect() as connection:
-            connection.execute(text(f'DROP DATABASE IF EXISTS "{TEST_DATABASE_NAME}" WITH (FORCE)'))
-            connection.execute(text(f'CREATE DATABASE "{TEST_DATABASE_NAME}"'))
+            for command_sql in commands:
+                connection.execute(text(command_sql))
     finally:
         admin_engine.dispose()
 
-def upgrade_to_head() -> None:
+def recreate_database(url: str) -> None:
+    # a trava vem antes do DROP: só um banco *_test é apagado
+    name = ensure_test_database(url)
+    execute_as_admin(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)', f'CREATE DATABASE "{name}"')
+
+def recreate_test_database() -> None:
+    recreate_database(TEST_DATABASE_URL)
+
+def alembic_config() -> Config:
     config = Config()
     config.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
-    command.upgrade(config, "head")
+    return config
+
+def upgrade_to_head() -> None:
+    command.upgrade(alembic_config(), "head")
 
 @pytest.fixture(scope="session", autouse=True)
 def test_database() -> Iterator[None]:
@@ -103,6 +115,31 @@ def pasta_de_audios(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator
     monkeypatch.setattr(settings, "UPLOAD_DIR", pasta)
     yield pasta
     assert arquivos_na_pasta_real_de_audios() == antes
+
+MIGRATION_TEST_DATABASE_URL = (
+    make_url(TEST_DATABASE_URL).set(database="medvoice_migracao_test").render_as_string(hide_password=False)
+)
+
+@dataclass(frozen=True)
+class BancoDeMigracao:
+    engine: Engine
+
+    def subir(self, revisao: str) -> None:
+        command.upgrade(alembic_config(), revisao)
+
+    def descer(self, revisao: str) -> None:
+        command.downgrade(alembic_config(), revisao)
+
+# revisão sobe e desce num banco só dela: o medvoice_test da suíte inteira nunca muda de schema no meio da execução
+@pytest.fixture
+def banco_de_migracao(monkeypatch: pytest.MonkeyPatch) -> Iterator[BancoDeMigracao]:
+    recreate_database(MIGRATION_TEST_DATABASE_URL)
+    # o alembic/env.py lê o settings.DATABASE_URL a cada comando
+    monkeypatch.setattr(settings, "DATABASE_URL", MIGRATION_TEST_DATABASE_URL)
+    engine_de_migracao = create_engine(MIGRATION_TEST_DATABASE_URL, poolclass=NullPool)
+    yield BancoDeMigracao(engine_de_migracao)
+    engine_de_migracao.dispose()
+    execute_as_admin(f'DROP DATABASE IF EXISTS "{ensure_test_database(MIGRATION_TEST_DATABASE_URL)}" WITH (FORCE)')
 
 # token de um login de verdade, sem dependency_overrides: sobrescrever get_current_user esconderia a regressão
 def cliente_logado(client: TestClient, papel: Papel) -> TestClient:

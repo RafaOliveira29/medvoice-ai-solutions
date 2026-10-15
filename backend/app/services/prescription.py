@@ -2,6 +2,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 from app.repositories.prescription import PrescriptionRepository
 from app.repositories.consultation import ConsultationRepository
+from app.schemas.auth import CurrentUser
 from app.schemas.prescription import PrescriptionCreate, PrescriptionUpdate
 
 class PrescriptionService:
@@ -28,13 +29,13 @@ class PrescriptionService:
         patient = patient_service.get_patient_by_id(patient_id)
         return patient.receitas
 
-    def create_prescription(self, prescription: PrescriptionCreate):
+    def create_prescription(self, prescription: PrescriptionCreate, usuario: CurrentUser):
         from app.services.patient import PatientService
 
         patient_service = PatientService(self.repository.db)
         patient_service.get_patient_by_id(prescription.paciente_id)
 
-        db_prescription = self.repository.create(prescription)
+        db_prescription = self.repository.create(prescription, medico_id=usuario.id)
 
         if prescription.consultation_ids is not None:
             consultations = self._resolve_consultations(

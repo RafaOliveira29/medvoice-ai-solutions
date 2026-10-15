@@ -15,9 +15,10 @@ class PrescriptionRepository:
     def get_by_paciente_id(self, paciente_id: int):
         return self.db.query(Prescription).filter(Prescription.paciente_id == paciente_id).all()
 
-    def create(self, prescription: PrescriptionCreate):
+    def create(self, prescription: PrescriptionCreate, medico_id: int):
         db_prescription = Prescription(
             paciente_id=prescription.paciente_id,
+            medico_id=medico_id,
             titulo=prescription.titulo,
             conteudo=prescription.conteudo,
         )
