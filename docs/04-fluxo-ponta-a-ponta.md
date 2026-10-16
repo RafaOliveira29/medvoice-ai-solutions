@@ -36,22 +36,23 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 
 | Tela | Médico | Recepcionista | Paciente |
 |------|:------:|:-------------:|:--------:|
-| `/` (início) | vai para `/patients` | vai para `/patients` | vai para `/portal`¹ |
+| `/` (início) | vai para `/patients` | vai para `/patients` | vai para `/portal` |
 | Lista, cadastro e edição de paciente (`/patients`, `/patients/new`, `/patients/edit/:id`) | ✅ | ✅ | sem acesso |
 | Perfil do paciente (`/patients/:id`, com histórico clínico) | ✅ | vai para a **edição do cadastro** (`/patients/edit/:id`) | sem acesso |
 | Consulta (iniciar, gravar, processar, laudo) e receita | ✅ | sem acesso | sem acesso |
-| Primeiro acesso do paciente (`/acesso/:token`), aberto **sem sessão** | vai para `/patients` | vai para `/patients` | vai para `/portal`¹ |
+| Portal do paciente (`/portal`)¹ | sem acesso | sem acesso | ✅ |
+| Primeiro acesso do paciente (`/acesso/:token`), aberto **sem sessão** | vai para `/patients` | vai para `/patients` | vai para `/portal` |
 
 - **"Sem acesso"** é a tela `/sem-acesso`: "Seu perfil não tem acesso a esta área", com "Voltar ao início" — em vez de uma tela em branco ou de dados de outro perfil.
 - **A recepcionista** clica num paciente da lista e cai direto no formulário de cadastro: ela edita os dados do paciente, mas não vê laudos nem receitas.
 - **Endereço que não existe** cai na página 404, com "Voltar ao início".
-- ¹ O portal do paciente ainda não existe (chega numa entrega futura, junto com as contas de paciente): por enquanto, `/portal` cai na página 404.
+- ¹ O portal do paciente ainda é mínimo: "Olá, {nome}", o aviso de que o acesso está pronto e o botão **Sair**. Os agendamentos e os dados do paciente chegam numa próxima entrega.
 
 **O menu lateral também muda com o perfil** (`components/sidebar`), e só aparece com sessão — a tela de login não tem menu:
 
 | Médico | Recepcionista | Paciente |
 |--------|---------------|----------|
-| Agenda *(em breve)* · **Pacientes** · Buscar laudos *(em breve)* | Agenda geral *(em breve)* · **Pacientes** · **Novo paciente** | Início · Meus agendamentos · Meus dados *(os três em breve)* |
+| Agenda *(em breve)* · **Pacientes** · Buscar laudos *(em breve)* | Agenda geral *(em breve)* · **Pacientes** · **Novo paciente** | **Início** · Meus agendamentos *(em breve)* · Meus dados *(em breve)* |
 
 - Item de tela que ainda não existe aparece desabilitado, com "em breve", e sem link — nunca leva a um 404.
 - Fica aceso o item da tela aberta; dentro do perfil e das consultas de um paciente, "Pacientes" continua aceso.
@@ -82,7 +83,7 @@ A conta do paciente nasce de um link de primeiro acesso enviado pela clínica. O
 1. **Conferir o link:** ao abrir, a tela chama `GET /auth/primeiro-acesso/{token}`, que confere o link **sem gastá-lo**, e mostra "Olá, {nome}", o e-mail (mascarado) com que o paciente vai entrar e a validade do link. Recarregar a página (F5) neste passo só confere de novo.
 2. **Começar:** só o clique em **Começar** troca o link por um token de onboarding (`POST /auth/patient-access`), que serve apenas para os dois passos seguintes. Feita a troca, o token do link sai da barra de endereço e do histórico (a tela passa a ser `/acesso`), e o andamento — o token de onboarding, o nome, o e-mail mascarado e o passo — fica no `sessionStorage` da aba: um F5 no meio retoma o mesmo passo.
 3. **Seus dados:** idade, sexo, telefone (com máscara) e observações, todos opcionais (`PUT /auth/completar-cadastro`). Só os campos preenchidos são enviados: o que ficar em branco continua como a recepção cadastrou.
-4. **Sua senha:** senha e confirmação, com a regra do backend — pelo menos 8 caracteres e no máximo 72 bytes (letras acentuadas ocupam 2). O `POST /auth/definir-senha` responde no formato do login: a sessão do paciente começa ali mesmo, o andamento é apagado e a tela leva à tela inicial do paciente, sem passar pelo login.
+4. **Sua senha:** senha e confirmação, com a regra do backend — pelo menos 8 caracteres e no máximo 72 bytes (letras acentuadas ocupam 2). O `POST /auth/definir-senha` responde no formato do login: a sessão do paciente começa ali mesmo, o andamento é apagado e a tela leva ao portal do paciente (`/portal`, "Olá, {nome} — o seu acesso está pronto"), sem passar pelo login.
 
 - **Link inválido, já usado ou vencido:** "Link inválido ou expirado", com **Ir para o login** e a orientação de pedir um novo link à recepção. **Sem conexão:** "Não foi possível conectar", com **Tentar novamente**. **Tempo do onboarding esgotado** (401 num dos passos): "O tempo para concluir acabou", e o andamento é apagado — o link continua valendo até a senha ser criada.
 - **Com uma sessão aberta na aba** (a da recepcionista, por exemplo), `/acesso` leva à tela inicial dessa sessão, como o `/login`: a sessão de quem está trabalhando nunca é trocada pela do paciente.

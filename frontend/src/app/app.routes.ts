@@ -14,6 +14,7 @@ import { AuthService } from './services/auth.service';
 
 const staff = papelGuard('medico', 'recepcionista');
 const medico = papelGuard('medico');
+const paciente = papelGuard('paciente');
 const primeiroAcesso = () => import('./pages/primeiro-acesso/primeiro-acesso.component').then(m => m.PrimeiroAcessoComponent);
 
 export const routes: Routes = [
@@ -24,6 +25,11 @@ export const routes: Routes = [
   },
   { path: 'acesso/:token', loadComponent: primeiroAcesso, canActivate: [publicOnlyGuard] },
   { path: 'acesso', loadComponent: primeiroAcesso, canActivate: [publicOnlyGuard] },
+  {
+    path: 'portal',
+    loadComponent: () => import('./pages/portal/portal.component').then(m => m.PortalComponent),
+    canActivate: [paciente]
+  },
   {
     path: 'sem-acesso',
     loadComponent: () => import('./pages/access-denied/access-denied.component').then(m => m.AccessDeniedComponent),
