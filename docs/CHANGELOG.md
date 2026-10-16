@@ -5,6 +5,10 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ---
 
+## 2026-10-16
+
+- 🎟️ **Tabela dos links descartáveis.** Nova revisão `0007_auth_tokens`: a tabela `auth_tokens`, uma só para os dois links de uso único do sistema — o de primeiro acesso do paciente e o de redefinição de senha —, que têm o mesmo ciclo de vida e mudam só no prazo. O token **nunca** é gravado: a coluna `token_hash` guarda o sha256 em hexadecimal, e uma CHECK no próprio banco recusa qualquer valor que não sejam 64 caracteres hexadecimais — o token em claro (43 caracteres) não cabe. O tipo do link é restrito por CHECK (`primeiro_acesso`, `reset_senha`), o hash é único, apagar a conta apaga os links dela (`ON DELETE CASCADE`) e apagar quem gerou o link só esquece quem foi (`ON DELETE SET NULL`). Dois índices: um parcial, só dos links ainda pendentes, e um por conta, tipo e data, do mais novo ao mais antigo. No banco da demonstração a revisão foi aplicada com backup antes. O serviço que gera, valida e consome os links chega na próxima entrega. Modelo e DDL no [08-modelo-fisico-bd.md](08-modelo-fisico-bd.md). 1 teste novo, no banco descartável das migrações (`upgrade`, restrições, a CHECK recusando o token em claro e `downgrade`/`upgrade`).
+
 ## 2026-10-15
 
 - 🚪 **Sair nunca fica preso.** Com o backend travado — aceitando a conexão sem responder —, o botão Sair ficava em "saindo" para sempre. O `AuthService.logout()` agora desiste do servidor depois de 5 segundos (`timeout` do RxJS) e limpa a sessão da aba do mesmo jeito que faz com um 401 ou com o servidor fora do ar. Fluxo no [04-fluxo-ponta-a-ponta.md](04-fluxo-ponta-a-ponta.md). 1 teste novo.
