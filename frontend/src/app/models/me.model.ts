@@ -7,6 +7,8 @@ export interface MeuCadastro {
   observations: string | null;
 }
 
+export type AtualizacaoDoCadastro = Partial<Pick<MeuCadastro, 'age' | 'gender' | 'phone' | 'observations'>>;
+
 export interface MinhaConsulta {
   id: number;
   data: string | null;

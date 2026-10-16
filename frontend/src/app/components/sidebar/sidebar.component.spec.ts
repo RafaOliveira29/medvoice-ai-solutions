@@ -120,15 +120,14 @@ describe('SidebarComponent', () => {
     expect(elementos('.sidebar__brand')[0].getAttribute('href')).toBe('/portal');
   });
 
-  it('o paciente tem só o Início como link; agendamentos e dados seguem em breve', async () => {
+  it('o paciente tem Início e Meus dados no portal; agendamentos seguem em breve', async () => {
     await entrar('paciente', 'Conta de teste');
     const [inicio, agendamentos, dados] = elementos('.sidebar__nav .sidebar__item');
 
     expect(inicio.getAttribute('href')).toBe('/portal');
-    for (const item of [agendamentos, dados]) {
-      expect(item.tagName).toBe('SPAN');
-      expect(item.textContent).toContain('em breve');
-    }
+    expect(dados.getAttribute('href')).toBe('/portal#meus-dados');
+    expect(agendamentos.tagName).toBe('SPAN');
+    expect(agendamentos.textContent).toContain('em breve');
   });
 
   it.each([
@@ -137,7 +136,8 @@ describe('SidebarComponent', () => {
     ['recepcionista', '/patients?busca=ana', ['Pacientes']],
     ['medico', '/patients/3/consultations/new', ['Pacientes']],
     ['medico', '/sem-acesso', []],
-    ['paciente', '/portal', ['Início']]
+    ['paciente', '/portal', ['Início']],
+    ['paciente', '/portal#meus-dados', ['Meus dados']]
   ] as const)('perfil %s em %s acende só %j', async (role, url, esperado) => {
     await entrar(role, 'Conta de teste');
 

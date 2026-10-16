@@ -34,7 +34,7 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 
 ### O portal do paciente (`/me`)
 
-> Backend pronto; a tela `/portal` com esses dados vem na entrega do frontend.
+> A tela `/portal` (frontend) usa estas três rotas pelo `MeService` — ver "A tela do portal" logo abaixo.
 
 | Rota | Entrada | Resposta |
 |------|---------|----------|
@@ -46,6 +46,11 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 - **Só o paciente, e só com ficha:** médico e recepcionista recebem 403; conta de paciente sem ficha ligada recebe **403** `{"detail": "Sua conta ainda não está ligada a um prontuário."}` — nunca uma lista vazia, que esconderia o problema.
 - **O cadastro:** o paciente altera só telefone, idade, gênero e observações (parcial: o que não vier fica como estava); `name` e `email` enviados são ignorados — o e-mail é o login, e o nome é o do prontuário.
 - **As consultas:** só as do próprio prontuário cujo laudo o médico **liberou** (`liberado_em`, ver Passo 8), com o laudo e o nome do médico — sem a transcrição, sem o áudio e sem o status. Um laudo que só a IA escreveu não aparece.
+
+**A tela do portal** (`pages/portal`, rota `/portal`, só do paciente, carregada só quando aberta):
+- **Minhas consultas:** cada laudo liberado, do mais recente ao mais antigo, com a data, o nome do médico e o laudo separado nas seções dele ("Queixa principal", "Conduta"…), só como texto — o que vem do servidor nunca vira HTML. Sem laudo liberado: "Seus laudos aparecem aqui depois que o médico os revisar."
+- **Meus dados** (`/portal#meus-dados`, o item do menu): nome e e-mail só para leitura — o e-mail é o login —, e idade, sexo, telefone e observações editáveis em **Editar**, com a régua do servidor (idade inteira de 0 a 150, observações até 1000 caracteres). Como o paciente vê os valores atuais antes de editar, o campo que ele apaga é enviado vazio e limpa o dado.
+- **Conta sem prontuário:** "Sua conta ainda não está ligada a um prontuário. Fale com a recepção." no lugar das duas seções, sem derrubar a sessão. Falha de conexão mostra **Tentar novamente**.
 
 ### Quais telas cada perfil abre (frontend)
 
@@ -63,13 +68,13 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 - **"Sem acesso"** é a tela `/sem-acesso`: "Seu perfil não tem acesso a esta área", com "Voltar ao início" — em vez de uma tela em branco ou de dados de outro perfil.
 - **A recepcionista** clica num paciente da lista e cai direto no formulário de cadastro: ela edita os dados do paciente, mas não vê laudos nem receitas.
 - **Endereço que não existe** cai na página 404, com "Voltar ao início".
-- ¹ O portal do paciente ainda é mínimo: "Olá, {nome}", o aviso de que o acesso está pronto e o botão **Sair**. Os agendamentos e os dados do paciente chegam numa próxima entrega.
+- ¹ O portal do paciente mostra os laudos liberados e os dados dele (ver "A tela do portal", acima). Os agendamentos chegam numa próxima entrega.
 
 **O menu lateral também muda com o perfil** (`components/sidebar`), e só aparece com sessão — a tela de login não tem menu:
 
 | Médico | Recepcionista | Paciente |
 |--------|---------------|----------|
-| Agenda *(em breve)* · **Pacientes** · Buscar laudos *(em breve)* | Agenda geral *(em breve)* · **Pacientes** · **Novo paciente** | **Início** · Meus agendamentos *(em breve)* · Meus dados *(em breve)* |
+| Agenda *(em breve)* · **Pacientes** · Buscar laudos *(em breve)* | Agenda geral *(em breve)* · **Pacientes** · **Novo paciente** | **Início** · Meus agendamentos *(em breve)* · **Meus dados** |
 
 - Item de tela que ainda não existe aparece desabilitado, com "em breve", e sem link — nunca leva a um 404.
 - Fica aceso o item da tela aberta; dentro do perfil e das consultas de um paciente, "Pacientes" continua aceso.

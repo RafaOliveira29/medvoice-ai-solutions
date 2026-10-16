@@ -2,8 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { BaseService } from './base.service';
-import { MeuCadastro, MinhaConsulta } from '../models/me.model';
-import { CadastroDoPaciente } from '../models/onboarding.model';
+import { AtualizacaoDoCadastro, MeuCadastro, MinhaConsulta } from '../models/me.model';
 
 export const MENSAGEM_SEM_PRONTUARIO = 'Sua conta ainda não está ligada a um prontuário. Fale com a recepção.';
 
@@ -19,7 +18,7 @@ export class MeService extends BaseService {
     return this.http.get<MeuCadastro>(`${this.apiUrl}/me/patient`);
   }
 
-  atualizarCadastro(cadastro: CadastroDoPaciente): Observable<MeuCadastro> {
+  atualizarCadastro(cadastro: AtualizacaoDoCadastro): Observable<MeuCadastro> {
     return this.http.put<MeuCadastro>(`${this.apiUrl}/me/patient`, cadastro);
   }
 

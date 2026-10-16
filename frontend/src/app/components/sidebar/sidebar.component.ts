@@ -55,6 +55,13 @@ export class SidebarComponent {
       .reduce<string | null>((maisLonga, rota) => (maisLonga === null || rota.length > maisLonga.length ? rota : maisLonga), null);
   });
 
+  // Dois itens na mesma tela (Início e Meus dados, no portal) se separam pelo fragmento da URL.
+  private readonly fragmentoAtivo = computed(() => this.url().split('#')[1] ?? null);
+
+  ativo(item: ItemMenu): boolean {
+    return item.rota === this.rotaAtiva() && (item.fragmento ?? null) === this.fragmentoAtivo();
+  }
+
   toggle(): void {
     const next = !this.collapsed();
     this.collapsed.set(next);
