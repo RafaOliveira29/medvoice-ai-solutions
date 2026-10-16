@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Optional
-from sqlalchemy import case, func, update
+from sqlalchemy import case, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.models.user import User
@@ -15,11 +15,23 @@ class UserRepository:
     def get_by_email(self, email: str) -> Optional[User]:
         return self.db.query(User).filter(func.lower(User.email) == email.strip().lower()).first()
 
+    def travar(self, user_id: int) -> bool:
+        return self.db.execute(select(User.id).where(User.id == user_id).with_for_update()).first() is not None
+
     def create(self, user: User) -> User:
         self.db.add(user)
         self._commit()
         self.db.refresh(user)
         return user
+
+    def adicionar(self, user: User) -> User:
+        self.db.add(user)
+        self._flush()
+        return user
+
+    def trocar_email(self, user: User, email: str) -> None:
+        user.email = email
+        self._flush()
 
     def registrar_falha(self, user_id: int, limite: int, bloqueio_ate: datetime) -> None:
         # incremento no próprio UPDATE (o SET lê a linha antiga): duas falhas simultâneas não se perdem
@@ -53,8 +65,14 @@ class UserRepository:
         self._commit()
 
     def definir_senha(self, user_id: int, password_hash: str, momento: datetime) -> int:
+        token_version = self.gravar_senha(user_id, password_hash, momento)
+        self._commit()
+        return token_version
+
+    # sem commit: serve de efeito dentro da transação de quem consome o link, que commita uma vez só
+    def gravar_senha(self, user_id: int, password_hash: str, momento: datetime) -> int:
         # devolve a versão que o próprio UPDATE gravou: um logout simultâneo deixaria a da memória para trás
-        token_version = self.db.execute(
+        return self.db.execute(
             update(User)
             .where(User.id == user_id)
             .values(
@@ -67,12 +85,17 @@ class UserRepository:
             .returning(User.token_version)
             .execution_options(synchronize_session=False)
         ).scalar_one()
-        self._commit()
-        return token_version
 
     def _commit(self) -> None:
         try:
             self.db.commit()
+        except IntegrityError:
+            self.db.rollback()
+            raise
+
+    def _flush(self) -> None:
+        try:
+            self.db.flush()
         except IntegrityError:
             self.db.rollback()
             raise

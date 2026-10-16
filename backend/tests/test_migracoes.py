@@ -1,5 +1,8 @@
 from typing import Optional
+import pytest
 from sqlalchemy import Connection, Engine, text
+from sqlalchemy.exc import IntegrityError
+from app.utils.security import gerar_token, hash_token
 from tests.conftest import BancoDeMigracao
 
 EMAIL_DO_MEDICO_LEGADO = "medico.legado@medvoice.local"
@@ -121,3 +124,78 @@ def test_banco_vazio_sobe_ate_a_0006_com_fk_restrict_e_indice_e_a_revisao_desce_
 
     banco_de_migracao.subir("0006")
     assert colunas_medico_id(banco_de_migracao.engine) == [("consultations", "NO"), ("prescriptions", "NO")]
+
+def tabela_auth_tokens_existe(engine: Engine) -> bool:
+    with engine.connect() as conexao:
+        return conexao.execute(text("SELECT to_regclass('public.auth_tokens') IS NOT NULL")).scalar_one()
+
+def restricoes_de_auth_tokens(conexao: Connection, tipo: str) -> dict[str, str]:
+    return dict(
+        conexao.execute(
+            text(
+                "SELECT conname, confdeltype FROM pg_constraint "
+                "WHERE conrelid = 'auth_tokens'::regclass AND contype = :tipo"
+            ),
+            {"tipo": tipo},
+        ).all()
+    )
+
+def test_0007_cria_auth_tokens_so_com_hash_fks_checks_e_indices_e_desce_e_sobe(
+    banco_de_migracao: BancoDeMigracao,
+) -> None:
+    banco_de_migracao.subir("0007")
+
+    with banco_de_migracao.engine.connect() as conexao:
+        colunas = dict(
+            conexao.execute(
+                text("SELECT column_name, is_nullable FROM information_schema.columns WHERE table_name = 'auth_tokens'")
+            ).all()
+        )
+        estrangeiras = restricoes_de_auth_tokens(conexao, "f")
+        checks = set(restricoes_de_auth_tokens(conexao, "c"))
+        unicas = set(restricoes_de_auth_tokens(conexao, "u"))
+        indices = dict(
+            conexao.execute(text("SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'auth_tokens'")).all()
+        )
+    assert colunas == {
+        "id": "NO",
+        "user_id": "NO",
+        "tipo": "NO",
+        "token_hash": "NO",
+        "expira_em": "NO",
+        "used_at": "YES",
+        "invalidado_em": "YES",
+        "criado_por_user_id": "YES",
+        "created_at": "NO",
+    }
+    assert estrangeiras == {"auth_tokens_user_id_fkey": "c", "auth_tokens_criado_por_user_id_fkey": "n"}
+    assert checks == {"ck_auth_tokens_tipo", "ck_auth_tokens_token_hash_sha256"}
+    assert unicas == {"uq_auth_tokens_token_hash"}
+    assert "(user_id, tipo, created_at DESC)" in indices["ix_auth_tokens_user_id_tipo_created_at"]
+    assert "WHERE ((used_at IS NULL) AND (invalidado_em IS NULL))" in indices["ix_auth_tokens_pendentes_expira_em"]
+
+    with banco_de_migracao.engine.begin() as conexao:
+        user_id = inserir(conexao, "users", name="Paciente", email="paciente@teste.com", role="paciente")
+        inserir(
+            conexao,
+            "auth_tokens",
+            user_id=user_id,
+            tipo="primeiro_acesso",
+            token_hash=hash_token(gerar_token()),
+            expira_em="2026-10-17T12:00:00Z",
+        )
+    # o tamanho de um token em claro sem ser um: a falha do match mostraria o valor nos parâmetros do INSERT
+    for coluna, valor, restricao in (
+        ("token_hash", "x" * 43, "ck_auth_tokens_token_hash_sha256"),
+        ("tipo", "convite", "ck_auth_tokens_tipo"),
+    ):
+        linha = {"user_id": user_id, "tipo": "reset_senha", "token_hash": hash_token(gerar_token()), coluna: valor}
+        with pytest.raises(IntegrityError, match=restricao):
+            with banco_de_migracao.engine.begin() as conexao:
+                inserir(conexao, "auth_tokens", expira_em="2026-10-17T12:00:00Z", **linha)
+
+    banco_de_migracao.descer("0006")
+    assert not tabela_auth_tokens_existe(banco_de_migracao.engine)
+
+    banco_de_migracao.subir("0007")
+    assert tabela_auth_tokens_existe(banco_de_migracao.engine)

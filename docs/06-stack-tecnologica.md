@@ -51,6 +51,7 @@ O `config.py` (pydantic-settings) lê o `backend/.env` pelo **caminho absoluto**
 | `CORS_ORIGINS` | ✅ | — | Origens de navegador aceitas, em lista JSON (ex.: `["http://localhost:4200"]`) |
 | `GEMINI_API_KEY` | — | vazio | Chave do Google Gemini (sem ela o laudo não é gerado) |
 | `FRONTEND_URL` | — | `http://localhost:4200` | Endereço do frontend, para links enviados ao usuário |
+| `EXPOR_LINK_ACESSO` | — | `false` | Com `true`, a resposta da geração do link de primeiro acesso traz o próprio link, para a demonstração funcionar sem e-mail. Fora do desenvolvimento fica `false`: o link sai só no e-mail do paciente |
 | `UPLOAD_DIR` | — | `backend/uploads/audios` | Pasta dos áudios das consultas |
 | `UPLOAD_DIR_DOCUMENTOS` | — | `backend/uploads/documentos` | Pasta dos documentos importados |
 | `MAX_UPLOAD_BYTES` | — | `26214400` (25 MB) | Tamanho máximo de upload |
