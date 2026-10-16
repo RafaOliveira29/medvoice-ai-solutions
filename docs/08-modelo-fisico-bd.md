@@ -3,7 +3,7 @@
 **Última atualização:** 2026-10-16
 **SGBD:** PostgreSQL 16 (container Docker `medvoice-postgres`)
 
-Modelo relacional com **4 tabelas de domínio**, **1 tabela de junção** e **1 tabela de credenciais** (`auth_tokens`), e **8 relacionamentos** (seis 1:N, um 1:1 opcional e um N:N). Descrito pelos `models/` (SQLAlchemy) e versionado por migrações Alembic em `backend/alembic/versions/`: `0001_baseline` (o schema da parte 1), `0002_integridade` (paciente obrigatório, exclusão em cascata, datas com fuso, `created_at`/`updated_at`), `0003_email_unico` (e-mail de paciente único, sem diferenciar maiúsculas), `0004_status_consulta` (status da consulta restrito ao vocabulário do `enums.py` por CHECK), `0005_users` (as contas de acesso dos três perfis — médico, recepcionista e paciente — e o vínculo opcional entre paciente e conta), `0006_autoria` (o médico dono de cada consulta e de cada receita) e `0007_auth_tokens` (os links descartáveis de primeiro acesso e de redefinição de senha, guardados só como hash). Além delas, o banco guarda a tabela técnica `alembic_version`, com uma linha: a revisão aplicada. A DDL abaixo é a do `pg_dump --schema-only` do banco real, e o dicionário de dados separa **o que o banco garante** do **que só a aplicação valida**.
+Modelo relacional com **4 tabelas de domínio**, **1 tabela de junção** e **1 tabela de credenciais** (`auth_tokens`), e **8 relacionamentos** (seis 1:N, um 1:1 opcional e um N:N). Descrito pelos `models/` (SQLAlchemy) e versionado por migrações Alembic em `backend/alembic/versions/`: `0001_baseline` (o schema da parte 1), `0002_integridade` (paciente obrigatório, exclusão em cascata, datas com fuso, `created_at`/`updated_at`), `0003_email_unico` (e-mail de paciente único, sem diferenciar maiúsculas), `0004_status_consulta` (status da consulta restrito ao vocabulário do `enums.py` por CHECK), `0005_users` (as contas de acesso dos três perfis — médico, recepcionista e paciente — e o vínculo opcional entre paciente e conta), `0006_autoria` (o médico dono de cada consulta e de cada receita), `0007_auth_tokens` (os links descartáveis de primeiro acesso e de redefinição de senha, guardados só como hash) e `0008_liberado_em` (quando o laudo revisado pelo médico foi liberado ao paciente). Além delas, o banco guarda a tabela técnica `alembic_version`, com uma linha: a revisão aplicada. A DDL abaixo é a do `pg_dump --schema-only` do banco real, e o dicionário de dados separa **o que o banco garante** do **que só a aplicação valida**.
 
 ---
 
@@ -57,6 +57,7 @@ erDiagram
         text transcricao
         text laudo
         varchar status
+        timestamptz liberado_em
         timestamptz updated_at
     }
     prescriptions {
@@ -113,7 +114,7 @@ Criar uma coluna `NOT NULL` direto numa tabela com linhas falha: as linhas exist
 
 ---
 
-## DDL real (extraída do PostgreSQL via `pg_dump --schema-only`, revisão `0007`)
+## DDL real (extraída do PostgreSQL via `pg_dump --schema-only`, revisão `0008`)
 
 ```sql
 CREATE TABLE public.users (
@@ -159,6 +160,7 @@ CREATE TABLE public.consultations (
     status character varying(20),
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     medico_id integer NOT NULL,
+    liberado_em timestamp with time zone,
     CONSTRAINT ck_consultations_status CHECK (((status)::text = ANY ((ARRAY['pendente'::character varying, 'processando'::character varying, 'finalizada'::character varying, 'erro_processamento'::character varying])::text[])))
 );
 
@@ -285,6 +287,7 @@ Cada tabela separa **duas camadas de regra**:
 | `transcricao` | text | pode ser nulo | preenchida pelo Whisper; editável |
 | `laudo` | text | pode ser nulo | laudo em Markdown gerado pelo Gemini; editável pelo médico |
 | `status` | varchar(20) | **CHECK `ck_consultations_status`**: `pendente`, `processando`, `finalizada`, `erro_processamento`; **sem `DEFAULT` e pode ser nulo** (a CHECK aceita nulo) | enum `StatusConsulta`; valor fora da lista → **422**; o default `pendente` existe **só na aplicação** (schema e ORM) |
+| `liberado_em` | timestamptz | pode ser nulo: **nulo = laudo ainda não liberado ao paciente** (revisão `0008`, sem preenchimento das consultas antigas) | gravado na **primeira** vez que o médico salva um laudo não vazio pelo `PUT /consultations/{id}`, com o processamento já terminado (`finalizada` ou `erro_processamento`); edições seguintes não mudam a data; um áudio novo o volta a nulo; o processamento da IA nunca o grava |
 | `updated_at` | timestamptz | `NOT NULL`, `DEFAULT now()` **só na inserção** | o ORM a atualiza a cada alteração |
 
 ### `prescriptions`

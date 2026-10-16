@@ -28,6 +28,7 @@ class ConsultationResponse(ConsultationBase):
     id: int
     medico_id: int
     data: datetime
+    liberado_em: Optional[datetime] = None
 
     class Config:
         from_attributes = True

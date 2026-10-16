@@ -89,6 +89,13 @@ O link de primeiro acesso do paciente e o de redefinição de senha são o mesmo
 - **Uma só mensagem:** link inexistente, já usado, invalidado, vencido ou de outro tipo levanta a mesma `AuthenticationError("Link inválido ou expirado.")` (401 pelo handler do `main.py`). Dizer qual checagem falhou orientaria um atacante.
 - **O relógio é o da aplicação:** o "agora" das três operações vem do `agora()` (UTC) e entra no SQL como parâmetro, em vez do `now()` do banco. Os testes controlam o prazo trocando o relógio — o link vale até 1 segundo antes de vencer e falha 1 segundo depois, nos dois tipos — sem esperar 48 horas.
 
+### Laudo liberado: o paciente só vê o que o médico revisou
+O laudo nasce de um rascunho da IA: o processamento grava a transcrição e o laudo do Gemini **antes** de qualquer revisão. A coluna `consultations.liberado_em` (revisão `0008`) separa o rascunho do laudo que o médico assumiu, e o portal do paciente mostra só o que tem data de liberação.
+- **Analogia:** o **exame no laboratório**: o resultado sai do aparelho, mas só vai para o paciente depois que o responsável técnico o assina.
+- **Quem libera:** o `ConsultationService.update_consultation`, na **primeira** vez que o médico salva pelo `PUT /consultations/{id}` um laudo **não vazio**, com o processamento já terminado (`finalizada`, ou `erro_processamento`, quando o médico escreveu o laudo à mão). Edições seguintes não mudam a data — "liberado em" é o momento da liberação, e o paciente vê sempre a versão atual. O processamento da IA nunca grava a coluna (`atualizar_processamento` não a conhece).
+- **Duas brechas fechadas:** salvar o laudo com a consulta `pendente` ou `processando` **não** libera, porque a IA ainda vai reescrever o laudo com o rascunho dela; e enviar um **áudio novo** volta `liberado_em` a nulo, porque o processamento vai gerar outro laudo — a consulta some do portal até o médico salvar de novo. Sem as duas, o paciente leria um rascunho do Gemini como laudo liberado.
+- **Sem preenchimento:** as consultas que já existiam na revisão `0008` nascem com `liberado_em` nulo: não há como saber se um laudo antigo foi revisado, e na dúvida o rascunho não chega ao paciente.
+
 ### Sessão de primeiro acesso: presa ao link que a abriu
 O paciente que abre o link do e-mail recebe uma sessão própria, mais fraca que a do login, que só serve para terminar o cadastro e criar a senha (`services/onboarding.py`, `OnboardingService`; rotas em `routers/auth.py`).
 - **Analogia:** a **senha provisória do cofre do hotel**: abre só o cofre do quarto, vale por pouco tempo e deixa de funcionar quando o hóspede grava a dele — ou quando a recepção emite outra.

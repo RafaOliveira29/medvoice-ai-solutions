@@ -26,6 +26,7 @@ class Consultation(Base):
         ),
         default=StatusConsulta.PENDENTE,
     )
+    liberado_em = Column(DateTime(timezone=True), nullable=True)
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
 
     __table_args__ = (Index("ix_consultations_medico_id_data", medico_id, data.desc()),)
