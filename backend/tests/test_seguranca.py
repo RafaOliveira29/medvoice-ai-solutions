@@ -105,6 +105,20 @@ def test_token_de_onboarding_nao_vale_como_sessao() -> None:
         decodificar_token(token)
     assert decodificar_token(token, EscopoJwt.ONBOARDING)["scope"] == EscopoJwt.ONBOARDING.value
 
+def test_token_de_onboarding_leva_o_link_assinado_e_a_sessao_comum_nao() -> None:
+    onboarding = criar_access_token(7, 3, escopo=EscopoJwt.ONBOARDING, duracao=timedelta(minutes=30), link=42)
+
+    payload = decodificar_token(onboarding, *EscopoJwt)
+
+    assert (payload["scope"], payload["lnk"]) == (EscopoJwt.ONBOARDING.value, 42)
+    assert "lnk" not in decodificar_token(criar_access_token(7, 3))
+
+def test_escopo_fora_do_vocabulario_e_recusado_mesmo_aceitando_todos() -> None:
+    token = jwt.encode({**claims_validos(), "scope": "admin"}, settings.JWT_SECRET, algorithm="HS256")
+
+    with pytest.raises(jwt.InvalidTokenError):
+        decodificar_token(token, *EscopoJwt)
+
 def test_token_assinado_com_outro_segredo_e_recusado() -> None:
     token = jwt.encode(claims_validos(), secrets.token_urlsafe(48), algorithm="HS256")
 

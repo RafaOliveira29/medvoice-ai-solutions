@@ -136,8 +136,11 @@ def test_todo_token_recusado_devolve_o_mesmo_401(cliente: TestClient) -> None:
     tokens_recusados: dict[str, Optional[str]] = {
         "sem-token": None,
         "expirado": criar_access_token(medico.id, medico.token_version, duracao=timedelta(seconds=-1)),
-        "onboarding": criar_access_token(
-            medico.id, medico.token_version, escopo=EscopoJwt.ONBOARDING, duracao=timedelta(minutes=30)
+        "onboarding-vencido": criar_access_token(
+            medico.id, medico.token_version, escopo=EscopoJwt.ONBOARDING, duracao=timedelta(seconds=-1)
+        ),
+        "escopo-desconhecido": jwt.encode(
+            {**claims_de(medico), "scope": "admin"}, settings.JWT_SECRET, algorithm="HS256"
         ),
         "outro-segredo": jwt.encode(claims_de(medico), secrets.token_urlsafe(48), algorithm="HS256"),
         "sub-nao-numerico": jwt.encode(
@@ -201,3 +204,34 @@ def test_excecao_de_dominio_aceita_mensagem_propria(cliente: TestClient) -> None
 
 def test_app_principal_registra_os_quatro_handlers_de_dominio() -> None:
     assert set(EXCECOES.values()) <= set(app.exception_handlers)
+
+def onboarding_de(usuario: User) -> dict[str, str]:
+    return bearer(
+        criar_access_token(usuario.id, usuario.token_version, escopo=EscopoJwt.ONBOARDING, duracao=timedelta(minutes=30))
+    )
+
+def test_token_valido_de_onboarding_em_rota_comum_recebe_403_de_escopo(cliente: TestClient) -> None:
+    resposta = cliente.get("/logado", headers=onboarding_de(criar_usuario(Papel.PACIENTE)))
+
+    assert resposta.status_code == 403
+    assert resposta.json() == CORPO_403
+    assert resposta.headers["WWW-Authenticate"] == 'Bearer error="insufficient_scope"'
+
+def test_token_de_onboarding_revogado_continua_401(cliente: TestClient) -> None:
+    paciente = criar_usuario(Papel.PACIENTE)
+    sessao = onboarding_de(paciente)
+    with engine.begin() as connection:
+        connection.execute(
+            text("UPDATE users SET token_version = token_version + 1 WHERE id = :id"), {"id": paciente.id}
+        )
+
+    resposta = cliente.get("/logado", headers=sessao)
+
+    assert resposta.status_code == 401
+    assert resposta.json() == CORPO_401
+
+def test_o_403_de_papel_nao_traz_o_cabecalho_de_escopo(cliente: TestClient) -> None:
+    resposta = cliente.get("/medico", headers=sessao_de(criar_usuario(Papel.RECEPCIONISTA)))
+
+    assert resposta.status_code == 403
+    assert "WWW-Authenticate" not in resposta.headers

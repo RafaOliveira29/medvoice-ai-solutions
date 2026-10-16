@@ -43,9 +43,9 @@ class AccessService:
         except IntegrityError:
             raise BusinessRuleError(MENSAGEM_EMAIL_DE_OUTRA_CONTA) from None
         expira_em = self.tokens.espiar(token, TipoToken.PRIMEIRO_ACESSO).expira_em
-        link = f"{settings.FRONTEND_URL.rstrip('/')}/acesso/{token}"
+        link = link_de_primeiro_acesso(token)
         # o envio vem depois do commit: o e-mail nunca leva o link de um token desfeito
-        entregue = get_email_service().enviar(email, ASSUNTO_DO_LINK, self._corpo_do_link(nome, link, expira_em))
+        entregue = get_email_service().enviar(email, ASSUNTO_DO_LINK, corpo_do_primeiro_acesso(nome, link, expira_em))
         return AccessLinkResponse(
             email_mascarado=mascarar_email(email),
             expira_em=expira_em,
@@ -73,14 +73,16 @@ class AccessService:
         if self.users.get_by_email(email) is not None:
             raise BusinessRuleError(MENSAGEM_EMAIL_DE_OUTRA_CONTA)
 
-    @staticmethod
-    def _corpo_do_link(nome: str, link: str, expira_em: datetime) -> str:
-        validade = expira_em.astimezone(fuso_local())
-        return (
-            f"Olá, {nome}.\n\n"
-            "A clínica liberou o seu acesso ao portal do paciente MedVoice. "
-            "Para criar a sua senha, abra o link abaixo:\n\n"
-            f"{link}\n\n"
-            f"O link vale até {validade:%d/%m/%Y às %H:%M} e funciona uma vez só. "
-            "Se você não esperava este e-mail, pode ignorá-lo.\n"
-        )
+def link_de_primeiro_acesso(token: str) -> str:
+    return f"{settings.FRONTEND_URL.rstrip('/')}/acesso/{token}"
+
+def corpo_do_primeiro_acesso(nome: str, link: str, expira_em: datetime) -> str:
+    validade = expira_em.astimezone(fuso_local())
+    return (
+        f"Olá, {nome}.\n\n"
+        "A clínica liberou o seu acesso ao portal do paciente MedVoice. "
+        "Para criar a sua senha, abra o link abaixo:\n\n"
+        f"{link}\n\n"
+        f"O link vale até {validade:%d/%m/%Y às %H:%M} e funciona uma vez só. "
+        "Se você não esperava este e-mail, pode ignorá-lo.\n"
+    )

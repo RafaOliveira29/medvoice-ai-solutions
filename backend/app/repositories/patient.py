@@ -14,6 +14,9 @@ class PatientRepository:
     def get_by_id(self, patient_id: int):
         return self.db.query(Patient).filter(Patient.id == patient_id).first()
 
+    def get_by_user_id(self, user_id: int) -> Optional[Patient]:
+        return self.db.query(Patient).filter(Patient.user_id == user_id).first()
+
     # populate_existing: quem esperou a trava relê a ficha já com o vínculo que o pedido anterior gravou
     def get_by_id_para_atualizar(self, patient_id: int) -> Optional[Patient]:
         return (

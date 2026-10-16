@@ -12,10 +12,12 @@ from app.exceptions import (
     AuthenticationError,
     BusinessRuleError,
     ForbiddenError,
+    InsufficientScopeError,
     InvalidDataError,
     NotFoundError,
 )
 from app.routers import auth, patient, consultation, prescription
+from app.utils.logs import instalar_mascara_no_access_log
 
 if shutil.which("ffmpeg") is None:
     print(
@@ -46,6 +48,11 @@ def registrar_handlers_de_dominio(aplicacao: FastAPI) -> None:
     aplicacao.add_exception_handler(InvalidDataError, _responder(status.HTTP_400_BAD_REQUEST))
     aplicacao.add_exception_handler(NotFoundError, _responder(status.HTTP_404_NOT_FOUND))
     aplicacao.add_exception_handler(ForbiddenError, _responder(status.HTTP_403_FORBIDDEN))
+    # RFC 6750, 3.1: o token é válido, mas o escopo dele não abre esta rota
+    aplicacao.add_exception_handler(
+        InsufficientScopeError,
+        _responder(status.HTTP_403_FORBIDDEN, {"WWW-Authenticate": 'Bearer error="insufficient_scope"'}),
+    )
     aplicacao.add_exception_handler(BusinessRuleError, _responder(status.HTTP_409_CONFLICT))
     aplicacao.add_exception_handler(
         AuthenticationError, _responder(status.HTTP_401_UNAUTHORIZED, {"WWW-Authenticate": "Bearer"})
@@ -60,6 +67,7 @@ app = FastAPI(
 
 registrar_handlers_de_dominio(app)
 app.add_exception_handler(RequestValidationError, _responder_validacao)
+instalar_mascara_no_access_log()
 
 app.add_middleware(
     CORSMiddleware,
