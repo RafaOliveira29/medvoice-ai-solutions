@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Optional
-from sqlalchemy import case, func, update
+from sqlalchemy import case, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.models.user import User
@@ -14,6 +14,9 @@ class UserRepository:
 
     def get_by_email(self, email: str) -> Optional[User]:
         return self.db.query(User).filter(func.lower(User.email) == email.strip().lower()).first()
+
+    def travar(self, user_id: int) -> bool:
+        return self.db.execute(select(User.id).where(User.id == user_id).with_for_update()).first() is not None
 
     def create(self, user: User) -> User:
         self.db.add(user)
