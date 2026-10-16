@@ -49,9 +49,13 @@ export class AuthService extends BaseService {
     const body = new HttpParams().set('username', email).set('password', senha);
     const headers = new HttpHeaders({ 'Content-Type': 'application/x-www-form-urlencoded' });
     return this.http.post<LoginResponse>(`${this.apiUrl}/auth/login`, body, { headers }).pipe(
-      tap(resposta => this.guardarSessao({ access_token: resposta.access_token, usuario: resposta.usuario })),
+      tap(resposta => this.iniciarSessao(resposta)),
       map(resposta => resposta.usuario)
     );
+  }
+
+  iniciarSessao(resposta: LoginResponse): void {
+    this.guardarSessao({ access_token: resposta.access_token, usuario: resposta.usuario });
   }
 
   logout(): Observable<void> {
