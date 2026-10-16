@@ -17,6 +17,7 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 | `POST /patients/` · `GET /patients/` · `PUT /patients/{id}` (cadastro) | ✅ | ✅ | — |
 | `GET /patients/{id}` (dados cadastrais, sem histórico clínico) | ✅ | ✅ | só o próprio |
 | `GET /patients/{id}/consultations` · `GET /patients/{id}/prescriptions` (histórico clínico) | ✅ | **403** | só o próprio |
+| `POST /patients/{id}/access-link` (liberar o acesso do paciente ao portal) | ✅ | ✅ | — |
 | `DELETE /patients/{id}` (apaga o prontuário em cascata) | ✅ | — | — |
 | `/consultations/…` — **ler** (`GET` da consulta e das receitas vinculadas) | ✅ de qualquer médico | — | — |
 | `/consultations/…` — **alterar** (`PUT`, `DELETE`, enviar o áudio) | ✅ só as suas | — | — |
@@ -25,7 +26,7 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 
 - **Duas checagens, nesta ordem:** o **papel** é conferido na rota (quem está fora da coluna recebe 403); o **dono** do registro, depois, no service. O que um médico não pode alterar — a consulta ou a receita de outro médico — e o que um paciente não pode ver — o prontuário de outro — devolvem **404**, com a **mesma** resposta de um id que não existe (`{"detail": "Consulta não encontrada"}`, `"Receita não encontrada"`, `"Paciente não encontrado"`): a resposta não revela que o registro existe. A regra de produto por trás está no [02-arquitetura.md](02-arquitetura.md#quem-vê-e-quem-altera-o-prontuário).
 - **A recepcionista** cadastra, lista e edita pacientes, mas não lê conteúdo clínico: o histórico de um paciente devolve 403 para ela — a função dela não exige laudo nem receita. Excluir um paciente também não é dela, porque a exclusão apaga, em cascata, consultas, laudos e receitas.
-- **O paciente** só vê o próprio cadastro e o próprio histórico (a conta dele é ligada a uma ficha, `patients.user_id`); o de qualquer outro paciente devolve 404. As contas de paciente nascem no fluxo de primeiro acesso, numa próxima entrega.
+- **O paciente** só vê o próprio cadastro e o próprio histórico (a conta dele é ligada a uma ficha, `patients.user_id`); o de qualquer outro paciente devolve 404. A conta do paciente nasce quando a equipe gera o link de primeiro acesso, e a senha, quando ele abre o link (Passo 1); as telas chegam na entrega do frontend.
 - **Médico com médico:** qualquer médico **lê** consultas, laudos, receitas e áudio de qualquer paciente — o prontuário é da clínica —, mas só **altera** o que ele mesmo criou: editar o laudo, excluir, enviar o áudio, editar ou excluir a receita de outro médico devolve 404. Um upload recusado não chega a gravar o arquivo no disco.
 - **Listagens gerais:** `GET /consultations/` e `GET /prescriptions/` devolvem **só os registros do médico logado**, do mais recente ao mais antigo, em páginas: `?limit=` (padrão 50, de 1 a 100) e `?offset=` (a partir de 0); fora dessas faixas, **422**. O histórico de um paciente, com os registros de todos os médicos, continua em `GET /patients/{id}/consultations` e `/prescriptions`.
 - Uma rota nova nesses routers só passa no teste `tests/test_matriz_de_acesso.py` se ganhar a sua linha nesta tabela.
@@ -36,21 +37,23 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 
 | Tela | Médico | Recepcionista | Paciente |
 |------|:------:|:-------------:|:--------:|
-| `/` (início) | vai para `/patients` | vai para `/patients` | vai para `/portal`¹ |
+| `/` (início) | vai para `/patients` | vai para `/patients` | vai para `/portal` |
 | Lista, cadastro e edição de paciente (`/patients`, `/patients/new`, `/patients/edit/:id`) | ✅ | ✅ | sem acesso |
 | Perfil do paciente (`/patients/:id`, com histórico clínico) | ✅ | vai para a **edição do cadastro** (`/patients/edit/:id`) | sem acesso |
 | Consulta (iniciar, gravar, processar, laudo) e receita | ✅ | sem acesso | sem acesso |
+| Portal do paciente (`/portal`)¹ | sem acesso | sem acesso | ✅ |
+| Primeiro acesso do paciente (`/acesso/:token`), aberto **sem sessão** | vai para `/patients` | vai para `/patients` | vai para `/portal` |
 
 - **"Sem acesso"** é a tela `/sem-acesso`: "Seu perfil não tem acesso a esta área", com "Voltar ao início" — em vez de uma tela em branco ou de dados de outro perfil.
 - **A recepcionista** clica num paciente da lista e cai direto no formulário de cadastro: ela edita os dados do paciente, mas não vê laudos nem receitas.
 - **Endereço que não existe** cai na página 404, com "Voltar ao início".
-- ¹ O portal do paciente ainda não existe (chega numa entrega futura, junto com as contas de paciente): por enquanto, `/portal` cai na página 404.
+- ¹ O portal do paciente ainda é mínimo: "Olá, {nome}", o aviso de que o acesso está pronto e o botão **Sair**. Os agendamentos e os dados do paciente chegam numa próxima entrega.
 
 **O menu lateral também muda com o perfil** (`components/sidebar`), e só aparece com sessão — a tela de login não tem menu:
 
 | Médico | Recepcionista | Paciente |
 |--------|---------------|----------|
-| Agenda *(em breve)* · **Pacientes** · Buscar laudos *(em breve)* | Agenda geral *(em breve)* · **Pacientes** · **Novo paciente** | Início · Meus agendamentos · Meus dados *(os três em breve)* |
+| Agenda *(em breve)* · **Pacientes** · Buscar laudos *(em breve)* | Agenda geral *(em breve)* · **Pacientes** · **Novo paciente** | **Início** · Meus agendamentos *(em breve)* · Meus dados *(em breve)* |
 
 - Item de tela que ainda não existe aparece desabilitado, com "em breve", e sem link — nunca leva a um 404.
 - Fica aceso o item da tela aberta; dentro do perfil e das consultas de um paciente, "Pacientes" continua aceso.
@@ -59,10 +62,16 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 
 | Rota | Quem chama | Entrada | Resposta |
 |------|-----------|---------|----------|
-| `POST /auth/login` | qualquer um (a **única** rota pública de autenticação) | formulário `application/x-www-form-urlencoded`: `username` (o **e-mail**) e `password` | **200** `{"access_token", "token_type": "bearer", "usuario"}` · **401** · **429** |
+| `POST /auth/login` | qualquer um (pública) | formulário `application/x-www-form-urlencoded`: `username` (o **e-mail**) e `password` | **200** `{"access_token", "token_type": "bearer", "usuario"}` · **401** · **429** |
 | `GET /auth/me` | quem tem sessão | cabeçalho `Authorization: Bearer <token>` | **200** com o `usuario` (o mesmo do login) · **401** |
 | `POST /auth/logout` | quem tem sessão | cabeçalho `Authorization: Bearer <token>` | **204** (sem corpo) · **401** |
 | `POST /auth/senha` | quem tem sessão | JSON `{"senha_atual", "nova_senha"}` + cabeçalho `Authorization` | **200** com o mesmo formato do login (token novo) · **409** · **422** · **429** · **401** |
+| `GET /auth/primeiro-acesso/{token}` | qualquer um com o link (pública) | o token do link, na URL | **200** `{"nome", "email_mascarado", "expira_em"}` · **401** |
+| `POST /auth/patient-access` | qualquer um com o link (pública) | JSON `{"token"}` | **200** `{"access_token", "token_type": "bearer"}` (sessão de primeiro acesso, 30 min) · **401** · **422** |
+| `PUT /auth/completar-cadastro` | sessão de primeiro acesso | JSON com qualquer um de `age`, `gender`, `phone`, `observations` | **200** com os quatro campos gravados · **401** · **403** · **422** |
+| `POST /auth/definir-senha` | sessão de primeiro acesso | JSON `{"nova_senha"}` | **200** com o mesmo formato do login · **401** · **403** · **422** |
+| `POST /auth/esqueci-senha` | qualquer um (pública) | JSON `{"email"}` | **202** `{"mensagem"}`, sempre o mesmo · **422** (e-mail fora do formato) |
+| `POST /auth/redefinir-senha/{token}` | qualquer um com o link (pública) | o token na URL + JSON `{"nova_senha"}` | **204** (sem corpo) · **401** · **422** |
 
 - **O token:** o `access_token` é um JWT de 8 horas. Toda chamada protegida o envia no cabeçalho `Authorization: Bearer <token>`. O `usuario` traz `id`, `name`, `email`, `role` (`medico`, `recepcionista`, `paciente`), `specialty` e `patient_id` — nunca o hash da senha nem os controles internos da conta.
 - **No backend:** `routers/auth.py` → `AuthService.login()` → `UserRepository`. O `GET /auth/me` usa a mesma conferência de sessão de toda rota protegida (`get_current_user`), que relê a conta no banco a cada requisição — é a rota que o frontend chama para reidratar a sessão depois de um F5.
@@ -71,8 +80,24 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 - **Bloqueio por tentativas:** a 10ª senha errada seguida trava a conta por 5 minutos (e ainda devolve 401); enquanto ela estiver travada, o login devolve **429** com o cabeçalho `Retry-After` (segundos até liberar), mesmo com a senha certa. Login certo zera o contador; trava vencida libera a conta com 10 tentativas novas.
 - **Sair:** o logout invalida **todas** as sessões da conta (incrementa a versão de token dela): o token usado, e qualquer outro emitido antes, passam a receber 401.
 - **Trocar a senha:** a senha atual errada devolve **409** "A senha atual não confere." — e não 401, que o frontend entenderia como sessão vencida e deslogaria o usuário. Esse erro conta no mesmo bloqueio de tentativas do login, para uma sessão roubada não conseguir adivinhar a senha atual. A nova senha precisa ter de 8 caracteres a 72 bytes (senão, **422**). Trocada a senha, a resposta traz um **token novo** — quem trocou continua logado — e todas as outras sessões da conta caem.
-- **Sem cache e sem eco:** as respostas com token (login e troca de senha) saem com `Cache-Control: no-store` e `Pragma: no-cache`, para nenhum navegador ou proxy guardar o token. E nenhum erro 422 da API devolve o valor enviado: a lista de erros traz o campo, o tipo e a mensagem, nunca a senha digitada.
+- **Sem cache e sem eco:** as respostas que podem carregar token ou partir de um link (login, troca de senha, geração do link de acesso, espiada do link, sessão de primeiro acesso e criação da senha) saem com `Cache-Control: no-store` e `Pragma: no-cache` — a mesma dependency `sem_cache` em todas —, para nenhum navegador ou proxy guardar o token. E nenhum erro 422 da API devolve o valor enviado: a lista de erros traz o campo, o tipo e a mensagem, nunca a senha digitada.
 - **No Swagger (`/docs`):** o botão **Authorize** pede e-mail e senha, chama o `POST /auth/login` e passa a enviar o token em todas as rotas protegidas.
+- **Esqueci a senha:** `POST /auth/esqueci-senha` responde **sempre** `202 {"mensagem": "Se o e-mail estiver cadastrado, enviaremos um link para criar uma nova senha."}` — para e-mail cadastrado ou não, byte a byte, para a rota não servir de "fulano é paciente desta clínica?". Para a conta ativa com senha, gera um link de redefinição de **30 minutos** e o envia por e-mail para `FRONTEND_URL/redefinir-senha/<token>`; para a conta que ainda não criou a senha, reenvia o link de **primeiro acesso**. No máximo **3 links por hora** para cada conta: do 4º em diante, a resposta é a mesma e nada é criado nem enviado. O e-mail sai **depois** da resposta, em segundo plano, para o tempo de resposta também não denunciar se o e-mail existe.
+- **Redefinir a senha:** `POST /auth/redefinir-senha/{token}` com `{"nova_senha"}` (a mesma regra de 8 caracteres a 72 bytes) grava a senha, **derruba todas as sessões abertas da conta** — se o motivo foi invasão, o invasor cai na hora —, zera o contador de tentativas e a trava da conta e queima o link: **204**, sem token (a pessoa entra de novo pelo login). Link inválido, já usado, vencido ou de primeiro acesso: **401** "Link inválido ou expirado.". As telas dessas duas rotas ficaram para depois ([07-pontos-de-atencao.md](07-pontos-de-atencao.md)); hoje elas se usam pelo Swagger.
+
+### Primeiro acesso do paciente (frontend)
+
+A conta do paciente nasce de um link de primeiro acesso enviado pela clínica. O link abre a tela `/acesso/<token>` (`pages/primeiro-acesso`): pública, sem menu lateral e pensada primeiro para a tela do celular. O que cada rota faz no servidor está em [O paciente abre o link e cria a senha](#o-paciente-abre-o-link-e-cria-a-senha-primeiro-acesso), no Passo 1.
+
+1. **Conferir o link:** ao abrir, a tela chama `GET /auth/primeiro-acesso/{token}`, que confere o link **sem gastá-lo**, e mostra "Olá, {nome}", o e-mail (mascarado) com que o paciente vai entrar e a validade do link. Recarregar a página (F5) neste passo só confere de novo.
+2. **Começar:** só o clique em **Começar** troca o link por um token de onboarding (`POST /auth/patient-access`), que serve apenas para os dois passos seguintes. Feita a troca, o token do link sai da barra de endereço e do histórico (a tela passa a ser `/acesso`), e o andamento — o token de onboarding, o nome, o e-mail mascarado e o passo — fica no `sessionStorage` da aba: um F5 no meio retoma o mesmo passo.
+3. **Seus dados:** idade, sexo, telefone (com máscara) e observações, todos opcionais (`PUT /auth/completar-cadastro`), com a mesma régua do servidor: idade inteira de 0 a 150 e observações de até 1000 caracteres — fora dela a tela avisa no campo e nem envia. Só os campos preenchidos são enviados: o que ficar em branco continua como a recepção cadastrou.
+4. **Sua senha:** senha e confirmação, com a regra do backend — pelo menos 8 caracteres e no máximo 72 bytes (letras acentuadas ocupam 2). O `POST /auth/definir-senha` responde no formato do login: a sessão do paciente começa ali mesmo, o andamento é apagado e a tela leva ao portal do paciente (`/portal`, "Olá, {nome} — o seu acesso está pronto"), sem passar pelo login.
+
+- **Link inválido, já usado ou vencido:** "Link inválido ou expirado", com **Ir para o login** e a orientação de pedir um novo link à recepção. **Sem conexão:** "Não foi possível conectar", com **Tentar novamente**. **Tempo do onboarding esgotado** (401 num dos passos): "O tempo para concluir acabou", e o andamento é apagado — o link continua valendo até a senha ser criada.
+- **Com uma sessão aberta na aba** (a da recepcionista, por exemplo), `/acesso` leva à tela inicial dessa sessão, como o `/login`: a sessão de quem está trabalhando nunca é trocada pela do paciente.
+- **O endereço com o token não sai da página:** o `index.html` declara `<meta name="referrer" content="no-referrer">`, então nenhum pedido feito a partir da página (fontes, links) leva o endereço no cabeçalho `Referer`.
+- Os passos são uma lista de dados (`pages/primeiro-acesso/passos.ts`): um passo novo entra acrescentando um item.
 
 ## Passo 1 — Cadastrar / selecionar o paciente
 
@@ -84,6 +109,34 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 - **Depois de cadastrar**, a tela abre a **edição do paciente novo**, e não a lista: é ali que fica o botão **Gerar acesso**, que médico e recepcionista veem (a recepcionista não abre o perfil). Salvar uma edição continua voltando para a lista.
 - **Gerar acesso** (`components/access-link-modal`, pelo `AccessLinkService`): chama `POST /patients/{id}/access-link` e abre um modal com o resultado real do envio — "Enviado por e-mail para m***@…" ou "Não foi possível enviar o e-mail — use o link abaixo" —, o link num campo só de leitura com o botão **Copiar link**, e a validade. O Copiar usa a área de transferência do navegador; quando ela não está disponível, o link fica selecionado e o modal pede o Ctrl+C. O link só aparece quando o servidor o devolve (no desenvolvimento); sem ele, o modal mostra só o envio e a validade e, se o e-mail não saiu, orienta gerar de novo em alguns minutos. Gerar outro acesso cancela o anterior.
 - **Sem e-mail salvo**, o botão fica desabilitado, com "Cadastre e salve o e-mail para gerar o acesso". Se ainda assim o servidor recusar — sem e-mail (**400**), e-mail de outra conta ou paciente que já criou a senha (**409**) —, o modal mostra a explicação que veio dele.
+
+### Liberar o acesso do paciente ao portal (link de primeiro acesso)
+
+> Backend pronto; o botão da recepção e as telas do paciente chegam na entrega do frontend.
+
+| Rota | Quem chama | Entrada | Resposta |
+|------|-----------|---------|----------|
+| `POST /patients/{id}/access-link` | médico ou recepcionista (paciente: **403**) | nenhuma — o e-mail é o da ficha | **201** `{"email_mascarado", "expira_em", "link", "envio"}` · **400** · **404** · **409** |
+
+- **No backend:** `routers/patient.py` → `AccessService.liberar_acesso()` → `PatientRepository` + `UserRepository` + `AuthTokenService.gerar()` → o e-mail por `get_email_service()`.
+- **A conta:** na primeira vez, nasce a conta do paciente — sem senha, com o nome e o e-mail da ficha — e fica ligada à ficha (`patients.user_id`). Pedir de novo reaproveita a conta e **invalida o link anterior**: só o mais novo funciona. Se a equipe corrigiu o e-mail da ficha, o e-mail da conta acompanha.
+- **Os "nãos":** ficha sem e-mail → **400** "O paciente precisa de e-mail cadastrado para receber o link"; e-mail que já é de **outra** conta do sistema → **409** "Este e-mail já pertence a outra conta do sistema. Confira o e-mail cadastrado do paciente.", e a ficha continua sem conta; paciente que já criou a senha → **409** "Este paciente já criou a senha e entra pela tela de login com o e-mail e a senha dele."; ficha inexistente → **404**.
+- **O e-mail:** sai dentro do próprio pedido, depois de gravado o link, com o endereço `FRONTEND_URL/acesso/<token>` e a validade (48 horas). A resposta diz o resultado: `envio` = `"enviado"` ou `"falhou"` — a falha não desfaz o link, e a equipe pode pedir de novo. Com o SMTP lento, o pedido espera até 10 segundos.
+- **A resposta:** traz o e-mail mascarado (`p***@exemplo.com`) e a validade (`expira_em`). O `link` só vem preenchido com `EXPOR_LINK_ACESSO=true` no `.env` (para a demonstração funcionar sem e-mail); com `false`, o padrão, ele vem `null`, e o token não aparece em nenhum campo nem cabeçalho. A resposta sai sempre com `Cache-Control: no-store`.
+
+### O paciente abre o link e cria a senha (primeiro acesso)
+
+> Backend pronto (rotas na tabela do Passo 0); a tela `/acesso/<token>` vem na entrega do frontend.
+
+1. **Ver o link** — `GET /auth/primeiro-acesso/{token}`: confere o link **sem gastá-lo** e devolve o nome, o e-mail mascarado e a validade. Pode ser chamado quantas vezes for preciso: o cliente de e-mail, a pré-visualização do WhatsApp e o antivírus abrem o link antes do paciente, e ele pode recarregar a página no meio do cadastro.
+2. **Abrir a sessão de primeiro acesso** — `POST /auth/patient-access` com o token: também não gasta o link. Devolve um token de **30 minutos** e escopo `onboarding`, que só abre as duas rotas seguintes — em qualquer outra (`GET /consultations/`, o prontuário, a agenda) ele recebe **403**. Um link interceptado não lê dado clínico: só cria uma senha.
+3. **Completar o cadastro** (opcional) — `PUT /auth/completar-cadastro`: grava só os campos enviados (idade, gênero, telefone, observações) na ficha do próprio paciente; o que a recepção já tinha gravado e não veio continua como estava.
+4. **Criar a senha** — `POST /auth/definir-senha`: é **aqui** que o link queima. A senha segue a mesma regra da troca de senha (de 8 caracteres a 72 bytes; fora disso, **422**, sem o link gastar). A resposta é a mesma do login — o paciente já entra logado —, e depois dela o link, o `GET` do passo 1 e a sessão de primeiro acesso devolvem **401** "Link inválido ou expirado.".
+
+- **Um "não" só:** link inexistente, já usado, substituído, vencido ou de redefinição de senha devolve o mesmo **401** `{"detail": "Link inválido ou expirado."}`, e o mesmo vale para qualquer falha da sessão de primeiro acesso.
+- **Link novo derruba o antigo, até no meio do caminho:** se a recepção gerar outro link enquanto o paciente está no cadastro, a sessão aberta pelo link antigo cai na hora (401) — a recepção pode ter descoberto que mandou para o e-mail errado.
+- **No backend:** `routers/auth.py` → `OnboardingService` (`services/onboarding.py`) → `AuthTokenService`; a sessão de primeiro acesso é conferida pela dependency `get_onboarding_session`.
+- **No Swagger (`/docs`):** além do login, o **Authorize** tem uma caixa **HTTPBearer** onde se cola um token pronto — é por ela que se testa a sessão de primeiro acesso.
 
 ## Passo 2 — Iniciar a consulta
 

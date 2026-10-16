@@ -51,6 +51,7 @@ O `config.py` (pydantic-settings) lê o `backend/.env` pelo **caminho absoluto**
 | `CORS_ORIGINS` | ✅ | — | Origens de navegador aceitas, em lista JSON (ex.: `["http://localhost:4200"]`) |
 | `GEMINI_API_KEY` | — | vazio | Chave do Google Gemini (sem ela o laudo não é gerado) |
 | `FRONTEND_URL` | — | `http://localhost:4200` | Endereço do frontend, para links enviados ao usuário |
+| `EXPOR_LINK_ACESSO` | — | `false` | Com `true`, a resposta da geração do link de primeiro acesso traz o próprio link, para a demonstração funcionar sem e-mail. Fora do desenvolvimento fica `false`: o link sai só no e-mail do paciente |
 | `UPLOAD_DIR` | — | `backend/uploads/audios` | Pasta dos áudios das consultas |
 | `UPLOAD_DIR_DOCUMENTOS` | — | `backend/uploads/documentos` | Pasta dos documentos importados |
 | `MAX_UPLOAD_BYTES` | — | `26214400` (25 MB) | Tamanho máximo de upload |
@@ -89,7 +90,7 @@ Rodam no Node, com o jsdom fazendo o papel do navegador: de dentro de `frontend/
 - **Nenhum teste chama a API:** o HTTP passa pelo `HttpTestingController` (`provideHttpClientTesting`), que confere cada pedido — método, cabeçalho `Authorization`, contexto do 401 — e devolve a resposta que o teste escolher, inclusive 401, 429 com `Retry-After` e falta de conexão.
 - **As peças de segurança rodam de verdade:** os testes de sessão usam o `AuthService` e o interceptor reais, e os de rota usam a tabela real do `app.routes.ts` (`RouterTestingHarness`), com os guards. O polling e a gravação usam relógio falso (`vi.useFakeTimers()`): o polling percorre as 90 tentativas sem esperar 3 minutos, e o cronômetro da gravação anda só quando o teste manda. Senhas e tokens dos testes saem de `crypto.randomUUID()`, nunca de um valor fixo.
 - **Folga de tempo:** cada teste pode levar até 15 s — o padrão do Vitest é 5 s. O valor está em `frontend/vitest-base.config.ts`, o nome de arquivo que o `ng test` procura quando o `angular.json` liga `runnerConfig`; o arquivo só define o `testTimeout`, e o build e o `ng serve` não o leem. Nenhum teste espera tempo real: a folga só protege a suíte numa máquina ocupada (o backend rodando a própria suíte e as migrações ao mesmo tempo).
-- **O que cobrem:** a sessão (F5, acentos, revalidação, logout), o interceptor (token só para a API, 401 num lugar só), os guards e a matriz de telas por papel, as mensagens do login (401 e 429), a gravação com a sessão vencida, o polling com teto, o menu por papel com o Sair, o cadastro que leva à edição e o modal do Gerar acesso (copiar, falha de envio, link ausente, 400 e 409), e o rótulo e a cor de cada status da consulta.
+- **O que cobrem:** a sessão (F5, acentos, revalidação, logout), o interceptor (token só para a API, rotas públicas, o token de onboarding no lugar do da sessão, 401 num lugar só), as chamadas e a tela do primeiro acesso do paciente (conferir o link sem gastá-lo, F5 em cada passo, link usado, tempo esgotado, a régua da senha e a sessão aberta no fim), os guards e a matriz de telas por papel, as mensagens do login (401 e 429), a gravação com a sessão vencida, o polling com teto, o menu por papel com o Sair, o cadastro que leva à edição e o modal do Gerar acesso (copiar, falha de envio, link ausente, 400 e 409), e o rótulo e a cor de cada status da consulta.
 
 ## Integração
 

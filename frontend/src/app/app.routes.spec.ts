@@ -50,15 +50,27 @@ describe('rotas por papel', () => {
       expect(chegada.harness.routeNativeElement?.querySelector('app-login-form')).toBeTruthy();
     });
 
+    it('/acesso/:token sem sessão abre o primeiro acesso, carregado sob demanda', async () => {
+      const token = crypto.randomUUID();
+      const chegada = await navegar(`/acesso/${token}`, null);
+
+      expect(chegada.url).toBe(`/acesso/${token}`);
+      expect(chegada.harness.routeNativeElement?.tagName.toLowerCase()).toBe('app-primeiro-acesso');
+    });
+
+    it('/acesso/:token com uma sessão aberta na aba leva à tela inicial dela, sem trocá-la pela do paciente', async () => {
+      expect((await navegar(`/acesso/${crypto.randomUUID()}`, 'recepcionista')).url).toBe('/patients');
+    });
+
     it('/patients sem sessão leva a /login com returnUrl', async () => {
       expect((await navegar('/patients', null)).url).toBe('/login?returnUrl=%2Fpatients');
     });
 
-    it('/portal como médico mostra o 404 enquanto o portal do paciente não existe', async () => {
-      const chegada = await navegar('/portal', 'medico');
+    it('/portal como paciente mostra o portal, carregado sob demanda', async () => {
+      const chegada = await navegar('/portal', 'paciente');
 
       expect(chegada.url).toBe('/portal');
-      expect(chegada.tela).toContain('Página não encontrada');
+      expect(chegada.tela).toContain('acesso ao MedVoice está pronto');
     });
 
     it('/url-invalida mostra o 404 com o botão de voltar ao início', async () => {
@@ -99,7 +111,10 @@ describe('rotas por papel', () => {
       ['/patients/5/consultations/9/report', 'recepcionista', '/sem-acesso'],
       ['/patients/5/prescriptions/new', 'recepcionista', '/sem-acesso'],
       ['/patients/5/consultations/new', 'medico', '/patients/5/consultations/new'],
-      ['/sem-acesso', null, '/login?returnUrl=%2Fsem-acesso']
+      ['/sem-acesso', null, '/login?returnUrl=%2Fsem-acesso'],
+      ['/portal', 'medico', '/sem-acesso'],
+      ['/portal', 'recepcionista', '/sem-acesso'],
+      ['/portal', null, '/login?returnUrl=%2Fportal']
     ] as const)('%s como %s chega em %s', async (url, role, destino) => {
       expect((await navegar(url, role)).url).toBe(destino);
     });

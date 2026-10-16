@@ -18,7 +18,7 @@ from app.repositories.user import UserRepository
 from app.services import auth_token as auth_token_service
 from app.services.auth_token import MENSAGEM_LINK_INVALIDO, TTL_POR_TIPO, AuthTokenService
 from app.utils.datetime import agora
-from app.utils.security import gerar_token, hash_token
+from app.utils.security import gerar_token, hash_senha, hash_token
 
 PRIMEIRO_ACESSO = TipoToken.PRIMEIRO_ACESSO
 RESET_SENHA = TipoToken.RESET_SENHA
@@ -106,14 +106,18 @@ def test_espiar_nao_consome_e_o_segundo_consumo_falha() -> None:
     token = gerar(paciente, PRIMEIRO_ACESSO)
     efeitos: list[int] = []
 
-    assert espiar(token, PRIMEIRO_ACESSO) == espiar(token, PRIMEIRO_ACESSO)
-    assert linha_do_token(token).used_at is None
+    primeira_espiada, segunda_espiada = espiar(token, PRIMEIRO_ACESSO), espiar(token, PRIMEIRO_ACESSO)
+    antes_do_consumo = linha_do_token(token)
+    assert primeira_espiada == segunda_espiada
+    assert antes_do_consumo.used_at is None
 
-    assert consumir(token, PRIMEIRO_ACESSO, efeitos.append) == paciente
+    dono = consumir(token, PRIMEIRO_ACESSO, efeitos.append)
+    assert dono == paciente
     assert recusado(lambda: consumir(token, PRIMEIRO_ACESSO, efeitos.append))
     assert recusado(lambda: espiar(token, PRIMEIRO_ACESSO))
     assert efeitos == [paciente]
-    assert linha_do_token(token).used_at is not None
+    depois_do_consumo = linha_do_token(token)
+    assert depois_do_consumo.used_at is not None
 
 @pytest.mark.parametrize(("gerado", "apresentado"), [(RESET_SENHA, PRIMEIRO_ACESSO), (PRIMEIRO_ACESSO, RESET_SENHA)])
 def test_token_de_outro_tipo_falha_igual_e_nao_queima(gerado: TipoToken, apresentado: TipoToken) -> None:
@@ -124,9 +128,11 @@ def test_token_de_outro_tipo_falha_igual_e_nao_queima(gerado: TipoToken, apresen
     assert recusado(lambda: consumir(token, apresentado, efeitos.append))
     assert recusado(lambda: espiar(token, apresentado))
     assert efeitos == []
-    assert linha_do_token(token).used_at is None
+    linha = linha_do_token(token)
+    assert linha.used_at is None
 
-    assert consumir(token, gerado, efeitos.append) == paciente
+    dono = consumir(token, gerado, efeitos.append)
+    assert dono == paciente
     assert efeitos == [paciente]
 
 def test_gerar_invalida_o_pendente_do_mesmo_tipo_e_preserva_o_do_outro() -> None:
@@ -135,12 +141,14 @@ def test_gerar_invalida_o_pendente_do_mesmo_tipo_e_preserva_o_do_outro() -> None
     de_reset = gerar(paciente, RESET_SENHA)
     novo = gerar(paciente, PRIMEIRO_ACESSO)
 
-    assert linha_do_token(anterior).invalidado_em is not None
+    linha_anterior, linha_de_reset = linha_do_token(anterior), linha_do_token(de_reset)
+    assert linha_anterior.invalidado_em is not None
     assert recusado(lambda: espiar(anterior, PRIMEIRO_ACESSO))
     assert recusado(lambda: consumir(anterior, PRIMEIRO_ACESSO))
-    assert linha_do_token(de_reset).invalidado_em is None
+    assert linha_de_reset.invalidado_em is None
     espiar(de_reset, RESET_SENHA)
-    assert consumir(novo, PRIMEIRO_ACESSO) == paciente
+    dono = consumir(novo, PRIMEIRO_ACESSO)
+    assert dono == paciente
 
 @pytest.mark.parametrize("tipo", list(TipoToken))
 def test_token_vale_ate_um_segundo_antes_do_prazo_do_tipo(tipo: TipoToken, relogio: Relogio) -> None:
@@ -149,9 +157,11 @@ def test_token_vale_ate_um_segundo_antes_do_prazo_do_tipo(tipo: TipoToken, relog
     token = gerar(paciente, tipo)
     relogio.momento = gerado_em + TTL_POR_TIPO[tipo] - UM_SEGUNDO
 
-    assert linha_do_token(token).expira_em == gerado_em + TTL_POR_TIPO[tipo]
+    linha = linha_do_token(token)
+    assert linha.expira_em == gerado_em + TTL_POR_TIPO[tipo]
     espiar(token, tipo)
-    assert consumir(token, tipo) == paciente
+    dono = consumir(token, tipo)
+    assert dono == paciente
 
 @pytest.mark.parametrize("tipo", list(TipoToken))
 def test_token_vencido_falha_e_segue_sem_uso(tipo: TipoToken, relogio: Relogio) -> None:
@@ -161,7 +171,8 @@ def test_token_vencido_falha_e_segue_sem_uso(tipo: TipoToken, relogio: Relogio) 
 
     assert recusado(lambda: espiar(token, tipo))
     assert recusado(lambda: consumir(token, tipo))
-    assert linha_do_token(token).used_at is None
+    linha = linha_do_token(token)
+    assert linha.used_at is None
 
 def token_inexistente(paciente: int, relogio: Relogio) -> str:
     return gerar_token()
@@ -200,10 +211,12 @@ def test_efeito_grava_no_mesmo_commit_do_consumo() -> None:
     token = gerar(paciente, PRIMEIRO_ACESSO)
 
     with SessionLocal() as db:
-        assert AuthTokenService(db).consumir(token, PRIMEIRO_ACESSO, efeito_que_renomeia(db, falhar=False)) == paciente
+        dono = AuthTokenService(db).consumir(token, PRIMEIRO_ACESSO, efeito_que_renomeia(db, falhar=False))
 
+    assert dono == paciente
     assert nome_do_usuario(paciente) == NOME_DO_EFEITO
-    assert linha_do_token(token).used_at is not None
+    linha = linha_do_token(token)
+    assert linha.used_at is not None
 
 def test_efeito_que_falha_desfaz_tudo_e_o_token_segue_pendente() -> None:
     paciente = criar_usuario()
@@ -214,9 +227,11 @@ def test_efeito_que_falha_desfaz_tudo_e_o_token_segue_pendente() -> None:
             AuthTokenService(db).consumir(token, PRIMEIRO_ACESSO, efeito_que_renomeia(db, falhar=True))
 
     assert nome_do_usuario(paciente) == NOME_ORIGINAL
-    assert linha_do_token(token).used_at is None
+    linha = linha_do_token(token)
+    assert linha.used_at is None
     espiar(token, PRIMEIRO_ACESSO)
-    assert consumir(token, PRIMEIRO_ACESSO) == paciente
+    dono = consumir(token, PRIMEIRO_ACESSO)
+    assert dono == paciente
 
 def em_paralelo(tarefa: Callable[[], Any]) -> list[Any]:
     largada = threading.Barrier(CONCORRENTES)
@@ -240,7 +255,7 @@ def test_consumos_simultaneos_so_um_vence_e_o_efeito_roda_uma_vez() -> None:
 
     def efeito_demorado(user_id: int) -> None:
         efeitos.append(user_id)
-        # o vencedor segura a linha travada: sem o FOR UPDATE, os outros leriam o token ainda pendente e venceriam também
+        # o vencedor segura as travas: sem elas, os outros leriam o token ainda pendente e venceriam também
         time.sleep(0.2)
 
     def tentar() -> Optional[int]:
@@ -294,15 +309,137 @@ def test_apagar_quem_gerou_esquece_o_autor_e_o_link_segue_valido() -> None:
     recepcionista = criar_usuario(Papel.RECEPCIONISTA)
     paciente = criar_usuario()
     token = gerar(paciente, PRIMEIRO_ACESSO, criado_por=recepcionista)
-    assert linha_do_token(token).criado_por_user_id == recepcionista
+    antes = linha_do_token(token)
+    assert antes.criado_por_user_id == recepcionista
 
     apagar_usuario(recepcionista)
 
-    assert linha_do_token(token).criado_por_user_id is None
-    assert consumir(token, PRIMEIRO_ACESSO) == paciente
+    depois = linha_do_token(token)
+    assert depois.criado_por_user_id is None
+    dono = consumir(token, PRIMEIRO_ACESSO)
+    assert dono == paciente
 
 def test_gerar_para_usuario_inexistente_falha_sem_gravar() -> None:
     with pytest.raises(NotFoundError):
         gerar(999, PRIMEIRO_ACESSO)
 
     assert consultar("SELECT count(*) FROM auth_tokens") == 0
+
+def link_de(token: str) -> int:
+    return consultar("SELECT id FROM auth_tokens WHERE token_hash = :token_hash", token_hash=hash_token(token))
+
+def espiar_link(link_id: int, user_id: int, tipo: TipoToken) -> int:
+    with SessionLocal() as db:
+        return AuthTokenService(db).espiar_link(link_id, user_id, tipo).id
+
+def consumir_link(link_id: int, user_id: int, tipo: TipoToken, efeito: Callable[[int], None] = sem_efeito) -> int:
+    with SessionLocal() as db:
+        return AuthTokenService(db).consumir_link(link_id, user_id, tipo, efeito)
+
+def test_pelo_id_o_link_so_vale_para_a_conta_e_o_tipo_dele() -> None:
+    paciente, outro = criar_usuario(), criar_usuario()
+    token = gerar(paciente, PRIMEIRO_ACESSO)
+    link = link_de(token)
+
+    assert recusado(lambda: espiar_link(link, outro, PRIMEIRO_ACESSO))
+    assert recusado(lambda: espiar_link(link, paciente, RESET_SENHA))
+    assert recusado(lambda: consumir_link(link, outro, PRIMEIRO_ACESSO))
+    assert recusado(lambda: consumir_link(link, paciente, RESET_SENHA))
+    assert espiar_link(link, paciente, PRIMEIRO_ACESSO) == link
+
+    dono = consumir_link(link, paciente, PRIMEIRO_ACESSO)
+    assert dono == paciente
+    assert recusado(lambda: consumir_link(link, paciente, PRIMEIRO_ACESSO))
+    assert recusado(lambda: espiar(token, PRIMEIRO_ACESSO))
+
+def test_pelo_id_o_link_substituido_ou_vencido_e_recusado(relogio: Relogio) -> None:
+    paciente = criar_usuario()
+    substituido = link_de(gerar(paciente, PRIMEIRO_ACESSO))
+    vigente = link_de(gerar(paciente, PRIMEIRO_ACESSO))
+
+    assert recusado(lambda: consumir_link(substituido, paciente, PRIMEIRO_ACESSO))
+    relogio.momento += TTL_POR_TIPO[PRIMEIRO_ACESSO] + UM_SEGUNDO
+    assert recusado(lambda: espiar_link(vigente, paciente, PRIMEIRO_ACESSO))
+    assert recusado(lambda: consumir_link(vigente, paciente, PRIMEIRO_ACESSO))
+
+def test_consumos_simultaneos_pelo_link_so_um_vence() -> None:
+    paciente = criar_usuario()
+    link = link_de(gerar(paciente, PRIMEIRO_ACESSO))
+
+    def tentar() -> Optional[int]:
+        try:
+            return consumir_link(link, paciente, PRIMEIRO_ACESSO)
+        except AuthenticationError:
+            return None
+
+    resultados = em_paralelo(tentar)
+
+    assert resultados.count(paciente) == 1
+    assert resultados.count(None) == CONCORRENTES - 1
+
+def senha_e_versao(user_id: int) -> Any:
+    with engine.connect() as connection:
+        return connection.execute(
+            text("SELECT password_hash IS NOT NULL AS tem_senha, token_version FROM users WHERE id = :id"),
+            {"id": user_id},
+        ).one()
+
+def efeito_que_grava_a_senha(db: Session, password_hash: str, falhar: bool) -> Callable[[int], None]:
+    def efeito(user_id: int) -> None:
+        UserRepository(db).gravar_senha(user_id, password_hash, agora())
+        if falhar:
+            raise FalhaNoEfeito()
+
+    return efeito
+
+def test_gravar_senha_como_efeito_so_vale_no_commit_do_consumo() -> None:
+    paciente = criar_usuario()
+    token = gerar(paciente, PRIMEIRO_ACESSO)
+    antes = senha_e_versao(paciente)
+    novo_hash = hash_senha(secrets.token_urlsafe(16))
+
+    with SessionLocal() as db:
+        with pytest.raises(FalhaNoEfeito):
+            AuthTokenService(db).consumir(token, PRIMEIRO_ACESSO, efeito_que_grava_a_senha(db, novo_hash, falhar=True))
+    depois_da_falha = senha_e_versao(paciente)
+    with SessionLocal() as db:
+        AuthTokenService(db).consumir(token, PRIMEIRO_ACESSO, efeito_que_grava_a_senha(db, novo_hash, falhar=False))
+    depois_do_consumo = senha_e_versao(paciente)
+
+    assert tuple(depois_da_falha) == (False, antes.token_version)
+    assert tuple(depois_do_consumo) == (True, antes.token_version + 1)
+
+def test_reenvio_simultaneo_ao_consumo_nao_trava_em_deadlock() -> None:
+    paciente = criar_usuario()
+    token = gerar(paciente, PRIMEIRO_ACESSO)
+    novo_hash = hash_senha(secrets.token_urlsafe(16))
+    efeito_comecou = threading.Event()
+
+    def consumir_gravando_a_senha() -> int:
+        with SessionLocal() as db:
+            def efeito(user_id: int) -> None:
+                efeito_comecou.set()
+                # o reenvio sai agora: com o link travado antes da conta, ele pegaria a conta e esperaria o link,
+                # enquanto este UPDATE da conta esperaria por ele
+                time.sleep(0.3)
+                UserRepository(db).gravar_senha(user_id, novo_hash, agora())
+
+            return AuthTokenService(db).consumir(token, PRIMEIRO_ACESSO, efeito)
+
+    def reenviar() -> str:
+        efeito_comecou.wait(timeout=ESPERA_MAXIMA)
+        return gerar(paciente, PRIMEIRO_ACESSO)
+
+    executor = ThreadPoolExecutor(max_workers=2)
+    try:
+        consumo, reenvio = executor.submit(consumir_gravando_a_senha), executor.submit(reenviar)
+        dono, novo = consumo.result(timeout=ESPERA_MAXIMA), reenvio.result(timeout=ESPERA_MAXIMA)
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
+
+    consumido = linha_do_token(token)
+    novo_vale = not recusado(lambda: espiar(novo, PRIMEIRO_ACESSO))
+    assert dono == paciente
+    assert consumido.used_at is not None
+    assert novo_vale
+    assert senha_e_versao(paciente).tem_senha

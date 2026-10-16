@@ -184,8 +184,9 @@ def test_0007_cria_auth_tokens_so_com_hash_fks_checks_e_indices_e_desce_e_sobe(
             token_hash=hash_token(gerar_token()),
             expira_em="2026-10-17T12:00:00Z",
         )
+    # o tamanho de um token em claro sem ser um: a falha do match mostraria o valor nos parâmetros do INSERT
     for coluna, valor, restricao in (
-        ("token_hash", gerar_token(), "ck_auth_tokens_token_hash_sha256"),
+        ("token_hash", "x" * 43, "ck_auth_tokens_token_hash_sha256"),
         ("tipo", "convite", "ck_auth_tokens_tipo"),
     ):
         linha = {"user_id": user_id, "tipo": "reset_senha", "token_hash": hash_token(gerar_token()), coluna: valor}

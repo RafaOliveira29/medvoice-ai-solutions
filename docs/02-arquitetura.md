@@ -71,9 +71,9 @@ A regra de ouro: **cada camada só fala com a camada imediatamente abaixo**. Nen
 
 ## Comunicação Frontend ↔ Backend
 
-- O frontend nunca usa `HttpClient` diretamente nas telas: passa por uma **camada de serviço** (`PatientService`, `ConsultationService`, `PrescriptionService`, `AuthService` e `AccessLinkService`) que herda de uma `BaseService` comum (centraliza a URL da API).
+- O frontend nunca usa `HttpClient` diretamente nas telas: passa por uma **camada de serviço** (`PatientService`, `ConsultationService`, `PrescriptionService`, `AuthService`, `OnboardingService` e `AccessLinkService`) que herda de uma `BaseService` comum (centraliza a URL da API).
 - A URL base fica em `frontend/src/environments/environment.ts` (`apiUrl`) no desenvolvimento; no build de produção, vem da configuração do build (`environment.prod.ts`), sem editar código — ver [06-stack-tecnologica.md](06-stack-tecnologica.md).
-- **Sessão:** depois do login, o token fica no `sessionStorage` da aba (fechou a aba, acabou a sessão; cada aba pode ter um perfil diferente). Um **interceptor** HTTP (`interceptors/auth.interceptor.ts`) põe o cabeçalho `Authorization: Bearer <token>` em toda chamada à API, menos no `POST /auth/login`, e nunca o envia para outro endereço. Uma resposta **401** em rota protegida encerra a sessão e leva a pessoa para `/login`, guardando de onde ela veio (`returnUrl`); 403, 409 e falha de conexão voltam para a tela tratar, sem deslogar.
+- **Sessão:** depois do login, o token fica no `sessionStorage` da aba (fechou a aba, acabou a sessão; cada aba pode ter um perfil diferente). Um **interceptor** HTTP (`interceptors/auth.interceptor.ts`) põe o cabeçalho `Authorization: Bearer <token>` em toda chamada à API, menos nas rotas públicas — o `POST /auth/login` e as duas que abrem o link de primeiro acesso do paciente, `GET /auth/primeiro-acesso/{token}` (confere o link sem gastá-lo) e `POST /auth/patient-access` (troca o link pelo token de onboarding) —, e nunca o envia para outro endereço. As duas chamadas seguintes do primeiro acesso, completar o cadastro e criar a senha, levam o **token de onboarding** no lugar do da sessão, declarado na própria chamada; um 401 nelas é do link, não da sessão, e volta para a tela tratar. Uma resposta **401** em rota protegida encerra a sessão e leva a pessoa para `/login`, guardando de onde ela veio (`returnUrl`); 403, 409 e falha de conexão voltam para a tela tratar, sem deslogar.
 
 ## Autenticação e autorização
 
@@ -111,6 +111,9 @@ limpa a sessão e leva a /login?returnUrl
 |---------|:------:|:-------------:|:--------:|
 | Cadastro de pacientes (criar, listar, editar) | ✅ | ✅ | — |
 | Dados cadastrais de um paciente | ✅ | ✅ | só o próprio¹ |
+| Liberar o acesso do paciente ao portal (link de primeiro acesso por e-mail) | ✅ | ✅ | — |
+| Primeiro acesso: abrir o link, completar o cadastro e criar a senha | — | — | quem tem o link³ |
+| Recuperar a senha: pedir o link por e-mail e redefinir | ✅ | ✅ | ✅ (rota pública: a resposta é a mesma para todo e-mail) |
 | Histórico clínico (consultas, laudos e receitas do paciente) | ✅ | **403** | só o próprio¹ |
 | Consulta: ler o laudo | ✅ de qualquer médico | — | — |
 | Consulta: gravar, enviar o áudio, editar o laudo, excluir | ✅ só as suas² | — | — |
@@ -119,8 +122,9 @@ limpa a sessão e leva a /login?returnUrl
 | Áudio da consulta | ✅ de qualquer médico | — | só o do próprio prontuário |
 | Excluir paciente (apaga o prontuário em cascata) | ✅ | — | — |
 
-- ¹ A conta do paciente é ligada a uma ficha (`patients.user_id`); o cadastro e o histórico de qualquer outro paciente devolvem 404. As contas de paciente nascem no fluxo de primeiro acesso, numa próxima entrega, junto com o portal dele.
+- ¹ A conta do paciente é ligada a uma ficha (`patients.user_id`); o cadastro e o histórico de qualquer outro paciente devolvem 404. A conta do paciente nasce quando a equipe gera o link de primeiro acesso — e nunca é ligada a um e-mail que já pertence a outra conta; a tela em que ele cria a senha e o portal chegam nas próximas entregas.
 - ² Toda consulta e toda receita registram o médico que as criou (`medico_id`), tirado da **sessão**, nunca do corpo da requisição — e só ele as altera.
+- ³ O link abre uma **sessão de primeiro acesso** de 30 minutos, que só completa o cadastro do próprio paciente e cria a senha: qualquer outra rota recusa essa sessão com 403, e um link substituído pela recepção derruba a sessão aberta por ele. Criada a senha, o link queima e o paciente passa a entrar pelo login.
 - A tabela rota a rota (com os códigos de resposta) e a de telas e menu do frontend estão no [04-fluxo-ponta-a-ponta.md](04-fluxo-ponta-a-ponta.md); os padrões por trás, no [05-padroes-de-projeto.md](05-padroes-de-projeto.md).
 - **A exceção nomeada:** o processamento da IA roda em segundo plano, fora de qualquer requisição — portanto **sem usuário**. A autorização é conferida uma vez, na rota que o dispara (`POST /consultations/{id}/audio`, só o médico dono da consulta); a tarefa recebe só o id da consulta e grava só o que a IA produz (status, transcrição e laudo), por um caminho próprio, fora das checagens de dono. Detalhe no [05-padroes-de-projeto.md](05-padroes-de-projeto.md).
 

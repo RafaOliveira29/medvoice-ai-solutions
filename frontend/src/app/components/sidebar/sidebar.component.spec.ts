@@ -117,8 +117,18 @@ describe('SidebarComponent', () => {
   it('o logo leva à tela inicial do perfil', async () => {
     await entrar('paciente', 'Conta de teste');
 
-    expect(elementos('.sidebar__nav a')).toHaveLength(0);
     expect(elementos('.sidebar__brand')[0].getAttribute('href')).toBe('/portal');
+  });
+
+  it('o paciente tem só o Início como link; agendamentos e dados seguem em breve', async () => {
+    await entrar('paciente', 'Conta de teste');
+    const [inicio, agendamentos, dados] = elementos('.sidebar__nav .sidebar__item');
+
+    expect(inicio.getAttribute('href')).toBe('/portal');
+    for (const item of [agendamentos, dados]) {
+      expect(item.tagName).toBe('SPAN');
+      expect(item.textContent).toContain('em breve');
+    }
   });
 
   it.each([
@@ -126,7 +136,8 @@ describe('SidebarComponent', () => {
     ['recepcionista', '/patients/edit/5', ['Pacientes']],
     ['recepcionista', '/patients?busca=ana', ['Pacientes']],
     ['medico', '/patients/3/consultations/new', ['Pacientes']],
-    ['medico', '/sem-acesso', []]
+    ['medico', '/sem-acesso', []],
+    ['paciente', '/portal', ['Início']]
   ] as const)('perfil %s em %s acende só %j', async (role, url, esperado) => {
     await entrar(role, 'Conta de teste');
 
