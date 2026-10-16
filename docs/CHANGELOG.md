@@ -5,6 +5,10 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ---
 
+## 2026-10-16
+
+- 📦 **Build de produção de verdade.** O `npm run build` já usava a configuração de produção, mas o pacote saía com o arquivo de ambiente do desenvolvimento. Agora a configuration `production` do `angular.json` troca o `environment.ts` pelo novo `environment.prod.ts` (`production: true`), e o endereço da API vem da própria configuração do build: a opção `define` preenche a constante `MEDVOICE_API_URL` com `http://localhost:8000` por padrão, e `npx ng build --define "MEDVOICE_API_URL='https://…'"` gera o pacote para outro servidor sem editar nenhum arquivo. Como o interceptor só manda o token para esse endereço, trocar o servidor no build troca também o único destino do token. O desenvolvimento (`ng serve`, `ng test`) segue com o `environment.ts`. Abrir o sistema em outro aparelho ficou registrado como trabalho futuro de deploy. Build no [06-stack-tecnologica.md](06-stack-tecnologica.md); item resolvido e trabalho futuro no [07-pontos-de-atencao.md](07-pontos-de-atencao.md).
+
 ## 2026-10-15
 
 - 🚪 **Sair nunca fica preso.** Com o backend travado — aceitando a conexão sem responder —, o botão Sair ficava em "saindo" para sempre. O `AuthService.logout()` agora desiste do servidor depois de 5 segundos (`timeout` do RxJS) e limpa a sessão da aba do mesmo jeito que faz com um 401 ou com o servidor fora do ar. Fluxo no [04-fluxo-ponta-a-ponta.md](04-fluxo-ponta-a-ponta.md). 1 teste novo.

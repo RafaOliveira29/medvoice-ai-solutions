@@ -1,6 +1,6 @@
 # 03 — Estrutura de Pastas
 
-**Última atualização:** 2026-10-15
+**Última atualização:** 2026-10-16
 
 ---
 
@@ -65,7 +65,7 @@ Fora de `app/`, na própria pasta `backend/`:
 | `guards/` | Os "porteiros" das rotas: `auth.guard.ts` (`authGuard` exige sessão, `papelGuard` exige um papel, `publicOnlyGuard` deixa entrar só quem não está logado) e `perfil-paciente.guard.ts` (o perfil do paciente é do médico; a recepcionista que chega nele vai para a edição do cadastro) |
 | `pages/` | Telas "inteligentes" (Smart Components) que buscam dados |
 | `components/` | Componentes reutilizáveis: `consultation-card` (card de consulta, apresentacional), `sidebar` (navegação lateral retrátil global: logo, o menu do perfil logado — definido em `menu-por-papel.ts` —, nome e perfil de quem entrou e o botão "Sair"), `login-form` (o formulário de entrada, usado na tela `/login` e dentro da gravação quando a sessão expira) e `session-expired` (o aviso "Sua sessão expirou" com o `login-form` dentro, usado no laudo e na receita para entrar de novo sem perder o texto) |
-| `environments/` | Configuração de ambiente (URL da API) |
+| `environments/` | Configuração de ambiente (URL da API): `environment.ts` no desenvolvimento e `environment.prod.ts` no build de produção, com o endereço definido pelo build (ver [06-stack-tecnologica.md](06-stack-tecnologica.md)) |
 
 ### Smart vs Dumb Components
 

@@ -1,6 +1,6 @@
 # 07 — Pontos de Atenção (Backlog Técnico)
 
-**Última atualização:** 2026-10-15
+**Última atualização:** 2026-10-16
 
 Itens identificados na análise do código. Marque como ✅ conforme forem resolvidos.
 
@@ -39,7 +39,7 @@ Itens identificados na análise do código. Marque como ✅ conforme forem resol
 ## ⚪ Prioridade baixa — Dívidas menores
 
 - [x] **2026-10-07 —** Teste `app.spec.ts` corrigido (esperava um `<h1>` que não existe e não tinha o roteador); `ng test` roda verde, com os testes de sessão, login, gravação e processamento.
-- [ ] Sem `environment.prod.ts` (a URL `localhost` vaza para builds de produção).
+- [x] **2026-10-16 —** Build de produção com `environment.prod.ts`: o `npm run build` troca o arquivo de ambiente (`fileReplacements`), sai com `production: true` e o endereço da API vem da configuração do build (`define`), sobreposto na linha de comando sem editar código — ver [06-stack-tecnologica.md](06-stack-tecnologica.md).
 - [ ] Import não usado de `Consultation` em `patient.service.ts`.
 - [ ] `return report` inalcançável no `report/mock_service.py`.
 - [ ] Método morto `get_by_paciente_id` no repositório de consulta.
@@ -53,6 +53,7 @@ Limites conhecidos do controle de acesso atual, aceitos para o escopo do TCC e r
 - [ ] **Auditoria de leitura de prontuário.** O sistema controla **quem pode** ler, mas não registra **quem leu**: a LGPD pede rastreabilidade do acesso a dado de saúde. Falta uma trilha gravada a cada leitura de histórico, laudo e áudio (quem, qual paciente, quando).
 - [ ] **Rate limit por IP.** O bloqueio de tentativas de login é por conta (ver "Bloqueio por conta, não por origem", acima): um contador por IP na borda — no proxy reverso ou num Redis — fecharia a descoberta de contas pelo 429 e o travamento proposital da conta de outra pessoa.
 - [ ] **HTTPS fora da máquina local.** Hoje tudo escuta só em `127.0.0.1`, o banco inclusive. Fora dela, a senha e o token trafegariam em texto claro: produção exige HTTPS (TLS no proxy reverso).
+- [ ] **Abrir o sistema em outro aparelho (deploy).** Hoje a demonstração inteira roda na mesma máquina — o link de primeiro acesso do paciente é aberto numa aba anônima dela. O build de produção já sai com o endereço da API definido na hora do build, sem editar código, mas abrir o sistema num celular ou noutro computador ainda exigiria: o backend escutando fora do `127.0.0.1`, o `CORS_ORIGINS` com o endereço público do frontend e HTTPS (item acima) — sem contexto seguro, o navegador nem libera o microfone (`getUserMedia`) para a gravação.
 - [ ] **Token legível por script (`sessionStorage`).** O token da aba fica no `sessionStorage`, que um script injetado na página conseguiria ler (XSS). Mitigação atual: nenhum texto de laudo ou transcrição é inserido como HTML (`innerHTML`) — o Angular escapa todo texto exibido. Próximo passo: uma Content-Security-Policy que proíba script de outra origem. A alternativa, um cookie `HttpOnly`, tiraria o token do alcance do script, mas exigiria proteção contra CSRF.
 
 ---
