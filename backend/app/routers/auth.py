@@ -2,10 +2,19 @@ from fastapi import APIRouter, Depends, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.dependencies.auth import logado_required
+from app.dependencies.auth import get_onboarding_session, logado_required
 from app.dependencies.cache import sem_cache
-from app.schemas.auth import CurrentUser, TokenResponse, TrocaSenhaRequest
+from app.schemas.auth import CurrentUser, SessaoDeOnboarding, TokenResponse, TrocaSenhaRequest
+from app.schemas.onboarding import (
+    CadastroDoPacienteResponse,
+    CompletarCadastroRequest,
+    DefinirSenhaRequest,
+    EspiadaDoLinkResponse,
+    OnboardingTokenResponse,
+    PatientAccessRequest,
+)
 from app.services.auth import AuthService
+from app.services.onboarding import OnboardingService
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -28,3 +37,27 @@ def trocar_senha(
     db: Session = Depends(get_db),
 ) -> TokenResponse:
     return AuthService(db).trocar_senha(usuario.id, dados.senha_atual, dados.nova_senha)
+
+@router.get("/primeiro-acesso/{token}", response_model=EspiadaDoLinkResponse, dependencies=[Depends(sem_cache)])
+def espiar_primeiro_acesso(token: str, db: Session = Depends(get_db)) -> EspiadaDoLinkResponse:
+    return OnboardingService(db).espiar_link(token)
+
+@router.post("/patient-access", response_model=OnboardingTokenResponse, dependencies=[Depends(sem_cache)])
+def abrir_sessao_de_onboarding(dados: PatientAccessRequest, db: Session = Depends(get_db)) -> OnboardingTokenResponse:
+    return OnboardingService(db).abrir_sessao(dados.token)
+
+@router.put("/completar-cadastro", response_model=CadastroDoPacienteResponse)
+def completar_cadastro(
+    dados: CompletarCadastroRequest,
+    sessao: SessaoDeOnboarding = Depends(get_onboarding_session),
+    db: Session = Depends(get_db),
+) -> CadastroDoPacienteResponse:
+    return OnboardingService(db).completar_cadastro(sessao, dados)
+
+@router.post("/definir-senha", response_model=TokenResponse, dependencies=[Depends(sem_cache)])
+def definir_senha(
+    dados: DefinirSenhaRequest,
+    sessao: SessaoDeOnboarding = Depends(get_onboarding_session),
+    db: Session = Depends(get_db),
+) -> TokenResponse:
+    return OnboardingService(db).definir_senha(sessao, dados.nova_senha)

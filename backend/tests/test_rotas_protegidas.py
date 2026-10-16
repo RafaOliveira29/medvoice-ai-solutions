@@ -3,7 +3,7 @@ import pytest
 from fastapi.dependencies.models import Dependant
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
-from app.dependencies.auth import get_current_user
+from app.dependencies.auth import get_current_user, get_onboarding_session
 from app.exceptions import AuthenticationError
 from app.main import app
 
@@ -11,6 +11,14 @@ from app.main import app
 ROTAS_PUBLICAS = {
     ("GET", "/"),
     ("POST", "/auth/login"),
+    ("GET", "/auth/primeiro-acesso/{token}"),
+    ("POST", "/auth/patient-access"),
+}
+
+# a sessão de primeiro acesso só abre estas: rota nova com ela, ou rota que a perdeu, faz o teste falhar
+ROTAS_DE_ONBOARDING = {
+    ("PUT", "/auth/completar-cadastro"),
+    ("POST", "/auth/definir-senha"),
 }
 
 ROTAS_DE_DOCUMENTACAO = {
@@ -23,15 +31,36 @@ ROTAS_DE_DOCUMENTACAO = {
 def depende_de(dependant: Dependant, alvo: Callable[..., object]) -> bool:
     return any(sub.call is alvo or depende_de(sub, alvo) for sub in dependant.dependencies)
 
-def test_toda_rota_da_api_exige_sessao_ou_esta_na_allowlist() -> None:
-    sem_sessao = {
+def rotas_onde(condicao: Callable[[Dependant], bool]) -> set[tuple[str, str]]:
+    return {
         (metodo, rota.path)
         for rota in app.routes
-        if isinstance(rota, APIRoute) and not depende_de(rota.dependant, get_current_user)
+        if isinstance(rota, APIRoute) and condicao(rota.dependant)
         for metodo in rota.methods
     }
 
+def test_toda_rota_da_api_exige_sessao_ou_esta_na_allowlist() -> None:
+    sem_sessao = rotas_onde(
+        lambda dependant: not depende_de(dependant, get_current_user)
+        and not depende_de(dependant, get_onboarding_session)
+    )
+
     assert sem_sessao == ROTAS_PUBLICAS
+
+def test_so_as_rotas_de_onboarding_aceitam_a_sessao_de_primeiro_acesso() -> None:
+    com_onboarding = rotas_onde(lambda dependant: depende_de(dependant, get_onboarding_session))
+    com_as_duas = rotas_onde(
+        lambda dependant: depende_de(dependant, get_onboarding_session) and depende_de(dependant, get_current_user)
+    )
+
+    assert com_onboarding == ROTAS_DE_ONBOARDING
+    assert com_as_duas == set()
+
+def test_o_swagger_oferece_a_caixa_de_colar_o_token_alem_do_login() -> None:
+    esquemas = app.openapi()["components"]["securitySchemes"]
+
+    assert esquemas["HTTPBearer"] == {"type": "http", "scheme": "bearer"}
+    assert esquemas["OAuth2PasswordBearer"]["type"] == "oauth2"
 
 def test_nada_fora_da_api_escapa_da_varredura() -> None:
     fora_da_api = {(type(rota).__name__, rota.path) for rota in app.routes if not isinstance(rota, APIRoute)}

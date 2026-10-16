@@ -24,6 +24,12 @@ class CurrentUser(BaseModel):
     specialty: Optional[Especialidade] = None
     patient_id: Optional[int] = None
 
+class SessaoDeOnboarding(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    user_id: int
+    link_id: int
+
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"

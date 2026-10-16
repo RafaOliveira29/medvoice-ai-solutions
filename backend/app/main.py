@@ -17,6 +17,7 @@ from app.exceptions import (
     NotFoundError,
 )
 from app.routers import auth, patient, consultation, prescription
+from app.utils.logs import instalar_mascara_no_access_log
 
 if shutil.which("ffmpeg") is None:
     print(
@@ -66,6 +67,7 @@ app = FastAPI(
 
 registrar_handlers_de_dominio(app)
 app.add_exception_handler(RequestValidationError, _responder_validacao)
+instalar_mascara_no_access_log()
 
 app.add_middleware(
     CORSMiddleware,

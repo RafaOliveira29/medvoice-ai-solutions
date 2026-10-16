@@ -4,10 +4,11 @@ from typing import Any, Optional
 import jwt
 from sqlalchemy.orm import Session
 from app.exceptions import AccountLockedError, AuthenticationError, BusinessRuleError, InsufficientScopeError
-from app.models.enums import EscopoJwt
+from app.models.enums import EscopoJwt, TipoToken
 from app.models.user import User
 from app.repositories.user import UserRepository
-from app.schemas.auth import CurrentUser, TokenResponse
+from app.schemas.auth import CurrentUser, SessaoDeOnboarding, TokenResponse
+from app.services.auth_token import MENSAGEM_LINK_INVALIDO, AuthTokenService
 from app.utils.datetime import agora
 from app.utils.security import criar_access_token, decodificar_token, gerar_token, hash_senha, verificar_senha
 
@@ -22,6 +23,7 @@ HASH_FICTICIO = hash_senha(gerar_token())
 class AuthService:
     def __init__(self, db: Session):
         self.repository = UserRepository(db)
+        self.tokens = AuthTokenService(db)
 
     def autenticar_por_token(self, token: Optional[str], escopo: EscopoJwt = EscopoJwt.FULL) -> CurrentUser:
         user, payload = self._conta_do_token(token)
@@ -29,6 +31,22 @@ class AuthService:
         if payload["scope"] != escopo.value:
             raise InsufficientScopeError()
         return CurrentUser.model_validate(user)
+
+    def autenticar_onboarding(self, token: Optional[str]) -> SessaoDeOnboarding:
+        # para o paciente, toda falha aqui é o link que venceu: a mesma mensagem do link, e não a da sessão
+        try:
+            user, payload = self._conta_do_token(token)
+        except AuthenticationError:
+            raise AuthenticationError(MENSAGEM_LINK_INVALIDO) from None
+        if payload["scope"] != EscopoJwt.ONBOARDING.value:
+            raise InsufficientScopeError()
+        try:
+            link_id = int(payload["lnk"])
+        except (KeyError, TypeError, ValueError):
+            raise AuthenticationError(MENSAGEM_LINK_INVALIDO) from None
+        # o link precisa seguir pendente: um link novo gerado pela recepção derruba a sessão aberta pelo antigo
+        self.tokens.espiar_link(link_id, user.id, TipoToken.PRIMEIRO_ACESSO)
+        return SessaoDeOnboarding(user_id=user.id, link_id=link_id)
 
     def _conta_do_token(self, token: Optional[str]) -> tuple[User, dict[str, Any]]:
         # uma só mensagem para toda falha: dizer qual checagem falhou orientaria um atacante

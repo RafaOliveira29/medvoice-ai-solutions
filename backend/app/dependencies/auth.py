@@ -1,20 +1,31 @@
 from typing import Callable, Optional
 from fastapi import Depends
-from fastapi.security import OAuth2PasswordBearer
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer, OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.exceptions import ForbiddenError
 from app.models.enums import Papel
-from app.schemas.auth import CurrentUser
+from app.schemas.auth import CurrentUser, SessaoDeOnboarding
 from app.services.auth import AuthService
 
 # sem auto_error: o token ausente cai no mesmo 401 (corpo e mensagem) dos outros casos
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login", auto_error=False)
+# o mesmo cabeçalho lido de novo: só existe para o Swagger mostrar uma caixa onde colar um token pronto
+bearer_colado = HTTPBearer(auto_error=False)
 
-def get_current_user(
-    token: Optional[str] = Depends(oauth2_scheme), db: Session = Depends(get_db)
-) -> CurrentUser:
+def token_da_requisicao(
+    token: Optional[str] = Depends(oauth2_scheme),
+    colado: Optional[HTTPAuthorizationCredentials] = Depends(bearer_colado),
+) -> Optional[str]:
+    return token or (colado.credentials if colado else None)
+
+def get_current_user(token: Optional[str] = Depends(token_da_requisicao), db: Session = Depends(get_db)) -> CurrentUser:
     return AuthService(db).autenticar_por_token(token)
+
+def get_onboarding_session(
+    token: Optional[str] = Depends(token_da_requisicao), db: Session = Depends(get_db)
+) -> SessaoDeOnboarding:
+    return AuthService(db).autenticar_onboarding(token)
 
 def require_role(*papeis: Papel) -> Callable[[CurrentUser], CurrentUser]:
     def dependency(usuario: CurrentUser = Depends(get_current_user)) -> CurrentUser:
