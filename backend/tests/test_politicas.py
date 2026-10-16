@@ -16,6 +16,7 @@ from app.services.policies import (
     assert_pode_ver_consulta,
     assert_pode_ver_paciente,
     assert_pode_ver_receita,
+    prontuario_da_sessao,
 )
 
 PRONTUARIO_DO_PACIENTE = 16
@@ -126,6 +127,18 @@ def test_medico_e_recepcionista_liberam_o_acesso_do_paciente(papel: Papel) -> No
 def test_paciente_nao_libera_acesso_nem_o_proprio() -> None:
     with pytest.raises(ForbiddenError):
         assert_pode_liberar_acesso(usuario(Papel.PACIENTE, patient_id=PRONTUARIO_DO_PACIENTE))
+
+def test_o_prontuario_do_portal_vem_da_sessao_do_paciente() -> None:
+    assert prontuario_da_sessao(usuario(Papel.PACIENTE, patient_id=PRONTUARIO_DO_PACIENTE)) == PRONTUARIO_DO_PACIENTE
+
+@pytest.mark.parametrize(
+    ("papel", "patient_id"),
+    [(Papel.PACIENTE, None), (Papel.MEDICO, None), (Papel.RECEPCIONISTA, None)],
+    ids=["paciente-sem-prontuario", "medico", "recepcionista"],
+)
+def test_sem_prontuario_na_sessao_o_portal_falha_fechado(papel: Papel, patient_id: Optional[int]) -> None:
+    with pytest.raises(ForbiddenError):
+        prontuario_da_sessao(usuario(papel, patient_id=patient_id))
 
 def test_politica_nao_carrega_o_fastapi() -> None:
     codigo = "import sys, app.services.policies; print('fastapi' in sys.modules)"

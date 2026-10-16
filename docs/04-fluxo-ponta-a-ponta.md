@@ -15,21 +15,37 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 | Rota | Médico | Recepcionista | Paciente |
 |------|:------:|:-------------:|:--------:|
 | `POST /patients/` · `GET /patients/` · `PUT /patients/{id}` (cadastro) | ✅ | ✅ | — |
-| `GET /patients/{id}` (dados cadastrais, sem histórico clínico) | ✅ | ✅ | só o próprio |
-| `GET /patients/{id}/consultations` · `GET /patients/{id}/prescriptions` (histórico clínico) | ✅ | **403** | só o próprio |
+| `GET /patients/{id}` (dados cadastrais, sem histórico clínico) | ✅ | ✅ | — |
+| `GET /patients/{id}/consultations` · `GET /patients/{id}/prescriptions` (histórico clínico) | ✅ | **403** | — |
 | `POST /patients/{id}/access-link` (liberar o acesso do paciente ao portal) | ✅ | ✅ | — |
 | `DELETE /patients/{id}` (apaga o prontuário em cascata) | ✅ | — | — |
 | `/consultations/…` — **ler** (`GET` da consulta e das receitas vinculadas) | ✅ de qualquer médico | — | — |
 | `/consultations/…` — **alterar** (`PUT`, `DELETE`, enviar o áudio) | ✅ só as suas | — | — |
-| `GET /consultations/{id}/audio` (ouvir a gravação) | ✅ de qualquer médico | — | só a do próprio prontuário |
+| `GET /consultations/{id}/audio` (ouvir a gravação) | ✅ de qualquer médico | — | — |
 | `/prescriptions/…` — ler / alterar (`PUT`, `DELETE`) | ✅ lê de qualquer médico; altera só as suas | — | — |
+| `GET /me/patient` · `PUT /me/patient` · `GET /me/consultations` (portal do paciente) | — | — | ✅ só o próprio |
 
-- **Duas checagens, nesta ordem:** o **papel** é conferido na rota (quem está fora da coluna recebe 403); o **dono** do registro, depois, no service. O que um médico não pode alterar — a consulta ou a receita de outro médico — e o que um paciente não pode ver — o prontuário de outro — devolvem **404**, com a **mesma** resposta de um id que não existe (`{"detail": "Consulta não encontrada"}`, `"Receita não encontrada"`, `"Paciente não encontrado"`): a resposta não revela que o registro existe. A regra de produto por trás está no [02-arquitetura.md](02-arquitetura.md#quem-vê-e-quem-altera-o-prontuário).
+- **Duas checagens, nesta ordem:** o **papel** é conferido na rota (quem está fora da coluna recebe 403); o **dono** do registro, depois, no service. O que um médico não pode alterar — a consulta ou a receita de outro médico — devolve **404**, com a **mesma** resposta de um id que não existe (`{"detail": "Consulta não encontrada"}`, `"Receita não encontrada"`, `"Paciente não encontrado"`): a resposta não revela que o registro existe. A regra de produto por trás está no [02-arquitetura.md](02-arquitetura.md#quem-vê-e-quem-altera-o-prontuário).
 - **A recepcionista** cadastra, lista e edita pacientes, mas não lê conteúdo clínico: o histórico de um paciente devolve 403 para ela — a função dela não exige laudo nem receita. Excluir um paciente também não é dela, porque a exclusão apaga, em cascata, consultas, laudos e receitas.
-- **O paciente** só vê o próprio cadastro e o próprio histórico (a conta dele é ligada a uma ficha, `patients.user_id`); o de qualquer outro paciente devolve 404. A conta do paciente nasce quando a equipe gera o link de primeiro acesso, e a senha, quando ele abre o link (Passo 1); as telas chegam na entrega do frontend.
+- **O paciente** não usa nenhuma rota por id — nem a do próprio prontuário (403): lê o que é dele só pelo portal (`/me`, abaixo). A conta dele é ligada a uma ficha (`patients.user_id`); ela nasce quando a equipe gera o link de primeiro acesso, e a senha, quando ele abre o link (Passo 1).
 - **Médico com médico:** qualquer médico **lê** consultas, laudos, receitas e áudio de qualquer paciente — o prontuário é da clínica —, mas só **altera** o que ele mesmo criou: editar o laudo, excluir, enviar o áudio, editar ou excluir a receita de outro médico devolve 404. Um upload recusado não chega a gravar o arquivo no disco.
 - **Listagens gerais:** `GET /consultations/` e `GET /prescriptions/` devolvem **só os registros do médico logado**, do mais recente ao mais antigo, em páginas: `?limit=` (padrão 50, de 1 a 100) e `?offset=` (a partir de 0); fora dessas faixas, **422**. O histórico de um paciente, com os registros de todos os médicos, continua em `GET /patients/{id}/consultations` e `/prescriptions`.
 - Uma rota nova nesses routers só passa no teste `tests/test_matriz_de_acesso.py` se ganhar a sua linha nesta tabela.
+
+### O portal do paciente (`/me`)
+
+> Backend pronto; a tela `/portal` com esses dados vem na entrega do frontend.
+
+| Rota | Entrada | Resposta |
+|------|---------|----------|
+| `GET /me/patient` | — | **200** `{"name", "email", "age", "gender", "phone", "observations"}` |
+| `PUT /me/patient` | JSON com qualquer um de `age`, `gender`, `phone`, `observations` | **200** no mesmo formato · **422** |
+| `GET /me/consultations` | — | **200** `[{"id", "data", "liberado_em", "laudo", "medico_nome"}]`, da mais recente à mais antiga |
+
+- **Sem id na URL:** o portal acha a ficha pela sessão (`patient_id` do usuário logado). Não há id para trocar: a classe inteira de "mudar o número na URL e ler o de outra pessoa" não existe aqui.
+- **Só o paciente, e só com ficha:** médico e recepcionista recebem 403; conta de paciente sem ficha ligada recebe **403** `{"detail": "Sua conta ainda não está ligada a um prontuário."}` — nunca uma lista vazia, que esconderia o problema.
+- **O cadastro:** o paciente altera só telefone, idade, gênero e observações (parcial: o que não vier fica como estava); `name` e `email` enviados são ignorados — o e-mail é o login, e o nome é o do prontuário.
+- **As consultas:** só as do próprio prontuário cujo laudo o médico **liberou** (`liberado_em`, ver Passo 8), com o laudo e o nome do médico — sem a transcrição, sem o áudio e sem o status. Um laudo que só a IA escreveu não aparece.
 
 ### Quais telas cada perfil abre (frontend)
 
@@ -215,4 +231,5 @@ Se algo falhar em qualquer ponto, um bloco `try/except` grava `status="erro_proc
 - **Sessão vencida ao salvar (401):** o texto editado só existe na tela, então ela não sai do lugar. O `PUT` desliga o redirecionamento do interceptor, e a tela mostra "Sua sessão expirou, entre novamente para salvar." com o formulário de login ali mesmo (`components/session-expired`); o texto continua nos campos e o "Salvar Alterações" fica bloqueado até entrar. Entrando **com a mesma conta**, o laudo é salvo sozinho, num único `PUT` com o mesmo texto. Entrando com **outra conta**, nada é salvo sozinho — o texto fica na tela, um aviso pede para conferir e o "Salvar Alterações" volta a valer no clique: quem entrou é que decide salvar o que outra pessoa digitou. Outros erros ao salvar — inclusive o 404 de quem não é o médico dono da consulta — mostram "Não foi possível salvar o laudo. Tente novamente.", com o texto preservado.
 - **A receita segue o mesmo desenho** (`prescription-form`): criar (`POST /prescriptions/`) ou editar (`PUT /prescriptions/{id}`) com a sessão vencida mantém título e conteúdo na tela, mostra o login, e a mesma conta salva sozinha num único pedido. Com outra conta, a receita não é criada sozinha — ela seria registrada em nome do médico da nova sessão.
 - O `PUT /consultations/{id}` aceita **só** o `laudo` e as receitas vinculadas (`prescription_ids`); qualquer outro campo enviado é ignorado. Status, transcrição e caminho do áudio só mudam pelo upload e pelo processamento (Passos 4 a 7). Do mesmo jeito, `POST /consultations/` aceita só o `paciente_id`: toda consulta nasce `pendente`, sem laudo e com o médico da sessão como dono, que nenhuma edição troca.
-- O histórico de consultas do perfil vem de `GET /patients/{id}/consultations` (só médico e paciente); `GET /patients/{id}` traz apenas os dados cadastrais, sem laudos nem transcrições, porque também é lido pela recepcionista.
+- **Salvar é liberar ao paciente:** a primeira vez que o médico salva um laudo não vazio, com o processamento já terminado (`finalizada` ou `erro_processamento`), grava `liberado_em` — a resposta passa a trazer a data, e o laudo aparece no portal do paciente. Edições seguintes não mudam a data (o paciente vê sempre a versão atual). Salvar com a consulta ainda `pendente` ou `processando` não libera, e enviar um áudio novo tira a liberação até o médico salvar de novo — a IA vai reescrever o laudo.
+- O histórico de consultas do perfil vem de `GET /patients/{id}/consultations` (só o médico); `GET /patients/{id}` traz apenas os dados cadastrais, sem laudos nem transcrições, porque também é lido pela recepcionista. O paciente usa o portal (`/me`), nunca essas rotas.

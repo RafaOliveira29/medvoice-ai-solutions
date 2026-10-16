@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from typing import List
 
 from app.database import get_db
-from app.dependencies.auth import require_clinico, require_medico
+from app.dependencies.auth import require_medico
 from app.dependencies.paginacao import Paginacao, paginacao
 from app.models.enums import StatusConsulta
 from app.schemas.auth import CurrentUser
@@ -88,7 +88,7 @@ def upload_audio(
 
 @router.get("/{consultation_id}/audio", response_class=FileResponse)
 def read_audio(
-    consultation_id: int, usuario: CurrentUser = Depends(require_clinico), db: Session = Depends(get_db)
+    consultation_id: int, usuario: CurrentUser = Depends(require_medico), db: Session = Depends(get_db)
 ) -> FileResponse:
     caminho = ConsultationService(db).arquivo_de_audio(consultation_id, usuario)
     # gravação de consulta: nenhum cache de navegador ou de proxy pode guardar

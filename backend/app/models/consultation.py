@@ -32,6 +32,7 @@ class Consultation(Base):
     __table_args__ = (Index("ix_consultations_medico_id_data", medico_id, data.desc()),)
 
     paciente = relationship("Patient", back_populates="consultas")
+    medico = relationship("User")
     receitas = relationship(
         "Prescription",
         secondary=consultation_prescriptions,

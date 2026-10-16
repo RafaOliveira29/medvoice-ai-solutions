@@ -20,7 +20,9 @@ def test_perfil_nao_embute_o_historico_clinico_em_nenhum_papel(
     consultation_id = cliente_medico.post("/consultations/", json={"paciente_id": patient_id}).json()["id"]
     cliente_medico.put(f"/consultations/{consultation_id}", json={"laudo": "laudo-sigiloso"})
 
-    perfis = [cliente.get(f"/patients/{patient_id}") for cliente in (cliente_medico, cliente_recepcionista, cliente_paciente)]
+    # o paciente lê o próprio cadastro só pelo /me: a rota por id é da equipe
+    perfis = [cliente.get(f"/patients/{patient_id}") for cliente in (cliente_medico, cliente_recepcionista)]
+    perfis.append(cliente_paciente.get("/me/patient"))
     historico = cliente_medico.get(f"/patients/{patient_id}/consultations")
 
     assert [perfil.status_code for perfil in perfis] == [200, 200, 200]

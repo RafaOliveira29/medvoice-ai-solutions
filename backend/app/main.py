@@ -16,7 +16,7 @@ from app.exceptions import (
     InvalidDataError,
     NotFoundError,
 )
-from app.routers import auth, patient, consultation, prescription
+from app.routers import auth, me, patient, consultation, prescription
 from app.utils.logs import instalar_mascara_no_access_log
 
 if shutil.which("ffmpeg") is None:
@@ -84,6 +84,7 @@ app.include_router(auth.router)
 app.include_router(patient.router, dependencies=SESSAO_OBRIGATORIA)
 app.include_router(consultation.router, dependencies=SESSAO_OBRIGATORIA)
 app.include_router(prescription.router, dependencies=SESSAO_OBRIGATORIA)
+app.include_router(me.router, dependencies=SESSAO_OBRIGATORIA)
 
 @app.get("/")
 def root():
