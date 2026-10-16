@@ -307,7 +307,7 @@ Cada tabela separa **duas camadas de regra**:
 > A junção liga laudos e receitas **do mesmo paciente**. Essa restrição não é estrutural (o banco só garante as FKs); ela é aplicada na **camada de serviço** (`PrescriptionService` / `ConsultationService`).
 
 ### `auth_tokens` (links descartáveis)
-> Credencial de uso único para o primeiro acesso do paciente e para a redefinição de senha. O token em claro só existe no link entregue à pessoa; a tabela guarda apenas o hash. Ainda sem rota de API: o serviço que gera, valida e consome os links e as rotas de primeiro acesso e de redefinição chegam nas próximas entregas.
+> Credencial de uso único para o primeiro acesso do paciente e para a redefinição de senha. O token em claro só existe no link entregue à pessoa; a tabela guarda apenas o hash. Quem grava e lê a tabela é o `AuthTokenService` (`services/auth_token.py`: gerar, espiar e consumir — ver o [05-padroes-de-projeto.md](05-padroes-de-projeto.md)); as rotas de primeiro acesso e de redefinição chegam nas próximas entregas.
 
 | Coluna | Tipo | Banco (PostgreSQL) | Aplicação (API, serviço, script) |
 |--------|------|--------------------|----------------------------------|
@@ -315,9 +315,9 @@ Cada tabela separa **duas camadas de regra**:
 | `user_id` | integer | `NOT NULL`; **FK → `users.id`**, `ON DELETE CASCADE` | a conta que o link libera |
 | `tipo` | varchar(20) | `NOT NULL`; **CHECK `ck_auth_tokens_tipo`**: `primeiro_acesso`, `reset_senha` | enum `TipoToken` (`enums.py`); entra no critério de busca, para um link de um tipo nunca valer como o outro |
 | `token_hash` | char(64) | `NOT NULL`; **único** (`uq_auth_tokens_token_hash`); **CHECK `ck_auth_tokens_token_hash_sha256`**: só 64 caracteres hexadecimais | sha256 do token (`hash_token`); o token em claro (`gerar_token`, 256 bits) nunca é gravado |
-| `expira_em` | timestamptz | `NOT NULL`; índice parcial dos pendentes (`ix_auth_tokens_pendentes_expira_em`) | — |
-| `used_at` | timestamptz | pode ser nulo: **nulo = ainda não usado** | — |
-| `invalidado_em` | timestamptz | pode ser nulo: **nulo = não substituído** por um link mais novo | — |
+| `expira_em` | timestamptz | `NOT NULL`; índice parcial dos pendentes (`ix_auth_tokens_pendentes_expira_em`) | `agora()` + o prazo do tipo (`TTL_POR_TIPO`: 48 horas no primeiro acesso, 30 minutos na redefinição) |
+| `used_at` | timestamptz | pode ser nulo: **nulo = ainda não usado** | gravado pelo `consumir`, no mesmo commit do efeito (a senha nova) |
+| `invalidado_em` | timestamptz | pode ser nulo: **nulo = não substituído** por um link mais novo | gravado pelo `gerar` nos pendentes do mesmo tipo e da mesma conta |
 | `criado_por_user_id` | integer | pode ser nulo; **FK → `users.id`**, `ON DELETE SET NULL` | quem gerou o link (ex.: a recepcionista) |
 | `created_at` | timestamptz | `NOT NULL`, `DEFAULT now()`; índice `(user_id, tipo, created_at DESC)` | o ORM grava `agora()` |
 
@@ -329,6 +329,7 @@ Um `INSERT` ou `UPDATE` feito direto no banco — fora da API — **não** respe
 - **Mesmo paciente:** o vínculo laudo↔receita só entre registros do mesmo paciente.
 - **O dono é um médico, e é quem está logado:** a FK de `medico_id` só garante que a conta existe — o banco não confere o **papel** dela. É a API que grava sempre o médico da sessão (as rotas de criação exigem o papel médico) e ignora qualquer `medico_id` enviado.
 - **Senha:** gravada só como hash bcrypt, com o limite de 72 bytes (o banco guarda qualquer texto em `password_hash`).
+- **Link descartável:** um só link pendente por conta e tipo, uso único e prazo por tipo são do `AuthTokenService` — o banco aceitaria dois pendentes da mesma conta, um `used_at` gravado duas vezes e qualquer `expira_em`.
 
 Qualquer uma delas pode virar constraint numa revisão futura, depois de conferir que os dados existentes já a respeitam.
 
