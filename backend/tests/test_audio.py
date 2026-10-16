@@ -118,25 +118,22 @@ def test_excluir_a_consulta_apaga_o_arquivo(cliente_medico: TestClient, audios: 
     assert resposta.status_code == 204
     assert not (audios / audio_path).exists()
 
-def test_excluir_o_paciente_apaga_os_arquivos_de_todas_as_consultas(cliente_medico: TestClient, audios: Path) -> None:
+def test_paciente_com_consultas_gravadas_nao_e_excluido_e_os_arquivos_ficam(
+    cliente_medico: TestClient, audios: Path
+) -> None:
     patient_id = criar_paciente(cliente_medico, "a@teste.com")
-    gravacoes = [consulta_com_audio(cliente_medico, patient_id)[1] for _ in range(2)]
-    antes = sorted(arquivo.name for arquivo in audios.iterdir())
+    gravacoes = sorted(consulta_com_audio(cliente_medico, patient_id)[1] for _ in range(2))
 
     resposta = cliente_medico.delete(f"/patients/{patient_id}")
 
-    assert antes == sorted(gravacoes)
-    assert resposta.status_code == 204
-    assert list(audios.iterdir()) == []
+    assert resposta.status_code == 409
+    assert sorted(arquivo.name for arquivo in audios.iterdir()) == gravacoes
 
-@pytest.mark.parametrize("rota", ["consulta", "paciente"])
-def test_arquivo_que_ja_sumiu_nao_impede_a_exclusao(cliente_medico: TestClient, audios: Path, rota: str) -> None:
-    patient_id = criar_paciente(cliente_medico, "a@teste.com")
-    consultation_id, audio_path = consulta_com_audio(cliente_medico, patient_id)
+def test_arquivo_que_ja_sumiu_nao_impede_a_exclusao_da_consulta(cliente_medico: TestClient, audios: Path) -> None:
+    consultation_id, audio_path = consulta_com_audio(cliente_medico, criar_paciente(cliente_medico, "a@teste.com"))
     (audios / audio_path).unlink()
 
-    caminho = f"/consultations/{consultation_id}" if rota == "consulta" else f"/patients/{patient_id}"
-    resposta = cliente_medico.delete(caminho)
+    resposta = cliente_medico.delete(f"/consultations/{consultation_id}")
 
     assert resposta.status_code == 204
 

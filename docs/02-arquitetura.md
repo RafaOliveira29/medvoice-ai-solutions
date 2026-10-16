@@ -120,7 +120,7 @@ limpa a sessão e leva a /login?returnUrl
 | Receitas: ler | ✅ de qualquer médico | — | — |
 | Receitas: criar, editar, excluir | ✅ só as suas² | — | — |
 | Áudio da consulta | ✅ de qualquer médico | — | só o do próprio prontuário |
-| Excluir paciente (apaga o prontuário em cascata) | ✅ | — | — |
+| Excluir paciente (só o cadastro sem histórico clínico: com consulta ou receita, **409**) | ✅ | — | — |
 
 - ¹ A conta do paciente é ligada a uma ficha (`patients.user_id`); o cadastro e o histórico de qualquer outro paciente devolvem 404. A conta do paciente nasce quando a equipe gera o link de primeiro acesso — e nunca é ligada a um e-mail que já pertence a outra conta; a tela em que ele cria a senha e o portal chegam nas próximas entregas.
 - ² Toda consulta e toda receita registram o médico que as criou (`medico_id`), tirado da **sessão**, nunca do corpo da requisição — e só ele as altera.
