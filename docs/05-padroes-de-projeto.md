@@ -116,6 +116,12 @@ Quem pode chamar cada rota é declarado na própria rota, com uma dependency do 
 ### Standalone Components
 Componentes independentes, sem o antigo sistema de `NgModule`.
 
+### Carregamento sob demanda (`loadComponent`)
+Uma tela só é baixada pelo navegador quando alguém a abre, em vez de vir no pacote inicial do app.
+- **No código:** a rota aponta para uma função que importa o componente (`loadComponent: () => import('./pages/login/login.component').then(m => m.LoginComponent)`); o build gera um arquivo separado para ela ("Lazy chunk files" na saída do `npm run build`). Os guards continuam na rota e rodam antes do download.
+- **A regra:** **toda tela nova nasce com `loadComponent`** — hoje, o login, o sem-acesso e a página 404; o wizard de primeiro acesso já nasce assim. As 10 telas do MVP seguem com import direto até uma mudança própria, para não mexer em telas que funcionam sem motivo.
+- **Limite:** o ganho é o código da própria tela. O que ela usa e outras telas também usam continua no pacote inicial — o formulário de login, por exemplo, também está na gravação, no laudo e na receita.
+
 ### Signals + OnPush
 Estado reativo moderno (`signal()`, `computed()`) com detecção de mudança otimizada (`ChangeDetectionStrategy.OnPush`).
 - **Analogia:** em vez de o Angular "checar tudo o tempo todo", ele só reage quando um signal específico muda.
