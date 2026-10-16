@@ -27,7 +27,7 @@ export const MENU_POR_PAPEL: Record<Papel, readonly ItemMenu[]> = {
     { rotulo: 'Novo paciente', icone: ICONE.novoPaciente, rota: '/patients/new' }
   ],
   paciente: [
-    { rotulo: 'Início', icone: ICONE.inicio, rota: null },
+    { rotulo: 'Início', icone: ICONE.inicio, rota: '/portal' },
     { rotulo: 'Meus agendamentos', icone: ICONE.agenda, rota: null },
     { rotulo: 'Meus dados', icone: ICONE.dados, rota: null }
   ]

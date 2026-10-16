@@ -1,0 +1,12 @@
+<div class="status-page">
+  <div class="status-card">
+    <div class="icon-circle">
+      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+    </div>
+    <h1>Olá, {{ usuario()?.name }}</h1>
+    <p>O seu acesso ao MedVoice está pronto. Em breve, os seus agendamentos e os seus dados vão aparecer aqui.</p>
+    <button type="button" class="btn-primary" (click)="sair()" [disabled]="saindo()">
+      {{ saindo() ? 'Saindo...' : 'Sair' }}
+    </button>
+  </div>
+</div>

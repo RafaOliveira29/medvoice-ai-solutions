@@ -3,7 +3,7 @@ import { HttpClient, HttpContext, HttpErrorResponse, provideHttpClient, withInte
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router, provideRouter } from '@angular/router';
 import { authInterceptor } from './auth.interceptor';
-import { REDIRECIONAR_EM_401 } from './contexto-http';
+import { REDIRECIONAR_EM_401, comTokenDeOnboarding } from './contexto-http';
 import { AuthService } from '../services/auth.service';
 import { UsuarioSessao } from '../models/auth.model';
 import { environment } from '../../environments/environment';
@@ -69,11 +69,39 @@ describe('authInterceptor', () => {
     pedido.flush(USUARIO);
   });
 
-  it('não anexa o Bearer no POST /auth/login', () => {
-    http.post(`${API}/auth/login`, {}).subscribe();
-    const pedido = controle.expectOne(`${API}/auth/login`);
+  it.each([
+    ['POST', '/auth/login'],
+    ['POST', '/auth/patient-access'],
+    ['GET', `/auth/primeiro-acesso/${crypto.randomUUID()}`]
+  ])('não anexa o Bearer na rota pública %s %s', (metodo, caminho) => {
+    http.request(metodo, `${API}${caminho}`, { body: {} }).subscribe();
+    const pedido = controle.expectOne(`${API}${caminho}`);
     expect(pedido.request.headers.has('Authorization')).toBe(false);
     pedido.flush({});
+  });
+
+  it('o prefixo público vale só para o método declarado', () => {
+    const url = `${API}/auth/primeiro-acesso/${crypto.randomUUID()}`;
+    http.post(url, {}).subscribe();
+    const pedido = controle.expectOne(url);
+    expect(pedido.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
+    pedido.flush({});
+  });
+
+  it('com o token de onboarding no contexto, anexa esse Bearer no lugar do da sessão', () => {
+    const tokenDeOnboarding = crypto.randomUUID();
+    http.put(`${API}/auth/completar-cadastro`, {}, { context: comTokenDeOnboarding(tokenDeOnboarding) }).subscribe();
+    const pedido = controle.expectOne(`${API}/auth/completar-cadastro`);
+    expect(pedido.request.headers.get('Authorization')).toBe(`Bearer ${tokenDeOnboarding}`);
+    pedido.flush(null);
+  });
+
+  it('401 com o token de onboarding não mexe na sessão nem navega', () => {
+    const erros = falhar(`${API}/auth/definir-senha`, 401, 'POST', comTokenDeOnboarding(crypto.randomUUID()));
+
+    expect(auth.logado()).toBe(true);
+    expect(router.navigate).not.toHaveBeenCalled();
+    expect(erros[0].status).toBe(401);
   });
 
   it('não envia o token para outra origem', () => {
@@ -92,8 +120,12 @@ describe('authInterceptor', () => {
     expect(erros[0].status).toBe(401);
   });
 
-  it('401 do próprio login não navega e não mexe na sessão', () => {
-    const erros = falhar(`${API}/auth/login`, 401, 'POST');
+  it.each([
+    ['POST', '/auth/login'],
+    ['POST', '/auth/patient-access'],
+    ['GET', `/auth/primeiro-acesso/${crypto.randomUUID()}`]
+  ])('401 da rota pública %s %s não navega e não mexe na sessão', (metodo, caminho) => {
+    const erros = falhar(`${API}${caminho}`, 401, metodo);
 
     expect(auth.logado()).toBe(true);
     expect(router.navigate).not.toHaveBeenCalled();

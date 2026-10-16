@@ -53,21 +53,23 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 
 | Tela | Médico | Recepcionista | Paciente |
 |------|:------:|:-------------:|:--------:|
-| `/` (início) | vai para `/patients` | vai para `/patients` | vai para `/portal`¹ |
+| `/` (início) | vai para `/patients` | vai para `/patients` | vai para `/portal` |
 | Lista, cadastro e edição de paciente (`/patients`, `/patients/new`, `/patients/edit/:id`) | ✅ | ✅ | sem acesso |
 | Perfil do paciente (`/patients/:id`, com histórico clínico) | ✅ | vai para a **edição do cadastro** (`/patients/edit/:id`) | sem acesso |
 | Consulta (iniciar, gravar, processar, laudo) e receita | ✅ | sem acesso | sem acesso |
+| Portal do paciente (`/portal`)¹ | sem acesso | sem acesso | ✅ |
+| Primeiro acesso do paciente (`/acesso/:token`), aberto **sem sessão** | vai para `/patients` | vai para `/patients` | vai para `/portal` |
 
 - **"Sem acesso"** é a tela `/sem-acesso`: "Seu perfil não tem acesso a esta área", com "Voltar ao início" — em vez de uma tela em branco ou de dados de outro perfil.
 - **A recepcionista** clica num paciente da lista e cai direto no formulário de cadastro: ela edita os dados do paciente, mas não vê laudos nem receitas.
 - **Endereço que não existe** cai na página 404, com "Voltar ao início".
-- ¹ O portal do paciente ainda não existe (chega numa entrega futura, junto com as contas de paciente): por enquanto, `/portal` cai na página 404.
+- ¹ O portal do paciente ainda é mínimo: "Olá, {nome}", o aviso de que o acesso está pronto e o botão **Sair**. Os agendamentos e os dados do paciente chegam numa próxima entrega.
 
 **O menu lateral também muda com o perfil** (`components/sidebar`), e só aparece com sessão — a tela de login não tem menu:
 
 | Médico | Recepcionista | Paciente |
 |--------|---------------|----------|
-| Agenda *(em breve)* · **Pacientes** · Buscar laudos *(em breve)* | Agenda geral *(em breve)* · **Pacientes** · **Novo paciente** | Início · Meus agendamentos · Meus dados *(os três em breve)* |
+| Agenda *(em breve)* · **Pacientes** · Buscar laudos *(em breve)* | Agenda geral *(em breve)* · **Pacientes** · **Novo paciente** | **Início** · Meus agendamentos *(em breve)* · Meus dados *(em breve)* |
 
 - Item de tela que ainda não existe aparece desabilitado, com "em breve", e sem link — nunca leva a um 404.
 - Fica aceso o item da tela aberta; dentro do perfil e das consultas de um paciente, "Pacientes" continua aceso.
@@ -99,6 +101,20 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 - **Esqueci a senha:** `POST /auth/esqueci-senha` responde **sempre** `202 {"mensagem": "Se o e-mail estiver cadastrado, enviaremos um link para criar uma nova senha."}` — para e-mail cadastrado ou não, byte a byte, para a rota não servir de "fulano é paciente desta clínica?". Para a conta ativa com senha, gera um link de redefinição de **30 minutos** e o envia por e-mail para `FRONTEND_URL/redefinir-senha/<token>`; para a conta que ainda não criou a senha, reenvia o link de **primeiro acesso**. No máximo **3 links por hora** para cada conta: do 4º em diante, a resposta é a mesma e nada é criado nem enviado. O e-mail sai **depois** da resposta, em segundo plano, para o tempo de resposta também não denunciar se o e-mail existe.
 - **Redefinir a senha:** `POST /auth/redefinir-senha/{token}` com `{"nova_senha"}` (a mesma regra de 8 caracteres a 72 bytes) grava a senha, **derruba todas as sessões abertas da conta** — se o motivo foi invasão, o invasor cai na hora —, zera o contador de tentativas e a trava da conta e queima o link: **204**, sem token (a pessoa entra de novo pelo login). Link inválido, já usado, vencido ou de primeiro acesso: **401** "Link inválido ou expirado.". As telas dessas duas rotas ficaram para depois ([07-pontos-de-atencao.md](07-pontos-de-atencao.md)); hoje elas se usam pelo Swagger.
 
+### Primeiro acesso do paciente (frontend)
+
+A conta do paciente nasce de um link de primeiro acesso enviado pela clínica. O link abre a tela `/acesso/<token>` (`pages/primeiro-acesso`): pública, sem menu lateral e pensada primeiro para a tela do celular. O que cada rota faz no servidor está em [O paciente abre o link e cria a senha](#o-paciente-abre-o-link-e-cria-a-senha-primeiro-acesso), no Passo 1.
+
+1. **Conferir o link:** ao abrir, a tela chama `GET /auth/primeiro-acesso/{token}`, que confere o link **sem gastá-lo**, e mostra "Olá, {nome}", o e-mail (mascarado) com que o paciente vai entrar e a validade do link. Recarregar a página (F5) neste passo só confere de novo.
+2. **Começar:** só o clique em **Começar** troca o link por um token de onboarding (`POST /auth/patient-access`), que serve apenas para os dois passos seguintes. Feita a troca, o token do link sai da barra de endereço e do histórico (a tela passa a ser `/acesso`), e o andamento — o token de onboarding, o nome, o e-mail mascarado e o passo — fica no `sessionStorage` da aba: um F5 no meio retoma o mesmo passo.
+3. **Seus dados:** idade, sexo, telefone (com máscara) e observações, todos opcionais (`PUT /auth/completar-cadastro`), com a mesma régua do servidor: idade inteira de 0 a 150 e observações de até 1000 caracteres — fora dela a tela avisa no campo e nem envia. Só os campos preenchidos são enviados: o que ficar em branco continua como a recepção cadastrou.
+4. **Sua senha:** senha e confirmação, com a regra do backend — pelo menos 8 caracteres e no máximo 72 bytes (letras acentuadas ocupam 2). O `POST /auth/definir-senha` responde no formato do login: a sessão do paciente começa ali mesmo, o andamento é apagado e a tela leva ao portal do paciente (`/portal`, "Olá, {nome} — o seu acesso está pronto"), sem passar pelo login.
+
+- **Link inválido, já usado ou vencido:** "Link inválido ou expirado", com **Ir para o login** e a orientação de pedir um novo link à recepção. **Sem conexão:** "Não foi possível conectar", com **Tentar novamente**. **Tempo do onboarding esgotado** (401 num dos passos): "O tempo para concluir acabou", e o andamento é apagado — o link continua valendo até a senha ser criada.
+- **Com uma sessão aberta na aba** (a da recepcionista, por exemplo), `/acesso` leva à tela inicial dessa sessão, como o `/login`: a sessão de quem está trabalhando nunca é trocada pela do paciente.
+- **O endereço com o token não sai da página:** o `index.html` declara `<meta name="referrer" content="no-referrer">`, então nenhum pedido feito a partir da página (fontes, links) leva o endereço no cabeçalho `Referer`.
+- Os passos são uma lista de dados (`pages/primeiro-acesso/passos.ts`): um passo novo entra acrescentando um item.
+
 ## Passo 1 — Cadastrar / selecionar o paciente
 
 - **Telas:** `patient-list` (lista) e `patient-form` (cadastro/edição).
@@ -106,6 +122,9 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 - Ao salvar: `PatientService` faz `POST /patients`.
 - No backend: `routers/patient.py` → `PatientService.create_patient()` → `PatientRepository.create()` → grava no PostgreSQL.
 - **E-mail único:** o `PatientService` normaliza o e-mail (sem espaços, em minúsculas) antes de gravar, e o banco garante a unicidade com o índice `uq_patients_email_lower`. Um segundo paciente com o mesmo e-mail — `Joao@X.com` e `joao@x.com` contam como iguais — recebe **409** ("Já existe um paciente com este e-mail."), no cadastro e na edição, e a tela mostra essa mensagem.
+- **Depois de cadastrar**, a tela abre a **edição do paciente novo**, e não a lista: é ali que fica o botão **Gerar acesso**, que médico e recepcionista veem (a recepcionista não abre o perfil). Salvar uma edição continua voltando para a lista.
+- **Gerar acesso** (`components/access-link-modal`, pelo `AccessLinkService`): chama `POST /patients/{id}/access-link` e abre um modal com o resultado real do envio — "Enviado por e-mail para m***@…" ou "Não foi possível enviar o e-mail — use o link abaixo" —, o link num campo só de leitura com o botão **Copiar link**, e a validade. O Copiar usa a área de transferência do navegador; quando ela não está disponível, o link fica selecionado e o modal pede o Ctrl+C. O link só aparece quando o servidor o devolve (no desenvolvimento); sem ele, o modal mostra só o envio e a validade e, se o e-mail não saiu, orienta gerar de novo em alguns minutos. Gerar outro acesso cancela o anterior.
+- **Sem e-mail salvo**, o botão fica desabilitado, com "Cadastre e salve o e-mail para gerar o acesso". Se ainda assim o servidor recusar — sem e-mail (**400**), e-mail de outra conta ou paciente que já criou a senha (**409**) —, o modal mostra a explicação que veio dele.
 
 ### Liberar o acesso do paciente ao portal (link de primeiro acesso)
 
