@@ -13,6 +13,8 @@ ROTAS_PUBLICAS = {
     ("POST", "/auth/login"),
     ("GET", "/auth/primeiro-acesso/{token}"),
     ("POST", "/auth/patient-access"),
+    ("POST", "/auth/esqueci-senha"),
+    ("POST", "/auth/redefinir-senha/{token}"),
 }
 
 # a sessão de primeiro acesso só abre estas: rota nova com ela, ou rota que a perdeu, faz o teste falhar

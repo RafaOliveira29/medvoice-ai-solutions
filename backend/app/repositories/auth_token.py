@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Optional
-from sqlalchemy import ColumnElement, Select, select, update
+from sqlalchemy import ColumnElement, Select, func, select, update
 from sqlalchemy.orm import Session
 from app.models.auth_token import AuthToken
 from app.models.enums import TipoToken
@@ -21,6 +21,13 @@ class AuthTokenRepository:
             .values(invalidado_em=momento)
             .execution_options(synchronize_session=False)
         )
+
+    def contar_desde(self, user_id: int, tipo: TipoToken, desde: datetime) -> int:
+        return self.db.execute(
+            select(func.count())
+            .select_from(AuthToken)
+            .where(AuthToken.user_id == user_id, AuthToken.tipo == tipo, AuthToken.created_at >= desde)
+        ).scalar_one()
 
     def criar(self, auth_token: AuthToken) -> AuthToken:
         self.db.add(auth_token)

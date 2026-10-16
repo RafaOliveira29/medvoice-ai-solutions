@@ -113,6 +113,7 @@ limpa a sessão e leva a /login?returnUrl
 | Dados cadastrais de um paciente | ✅ | ✅ | só o próprio¹ |
 | Liberar o acesso do paciente ao portal (link de primeiro acesso por e-mail) | ✅ | ✅ | — |
 | Primeiro acesso: abrir o link, completar o cadastro e criar a senha | — | — | quem tem o link³ |
+| Recuperar a senha: pedir o link por e-mail e redefinir | ✅ | ✅ | ✅ (rota pública: a resposta é a mesma para todo e-mail) |
 | Histórico clínico (consultas, laudos e receitas do paciente) | ✅ | **403** | só o próprio¹ |
 | Consulta: ler o laudo | ✅ de qualquer médico | — | — |
 | Consulta: gravar, enviar o áudio, editar o laudo, excluir | ✅ só as suas² | — | — |

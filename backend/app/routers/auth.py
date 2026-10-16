@@ -1,10 +1,18 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, BackgroundTasks, Depends, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.dependencies.auth import get_onboarding_session, logado_required
 from app.dependencies.cache import sem_cache
-from app.schemas.auth import CurrentUser, SessaoDeOnboarding, TokenResponse, TrocaSenhaRequest
+from app.schemas.auth import (
+    CurrentUser,
+    EsqueciSenhaRequest,
+    MensagemResponse,
+    RedefinirSenhaRequest,
+    SessaoDeOnboarding,
+    TokenResponse,
+    TrocaSenhaRequest,
+)
 from app.schemas.onboarding import (
     CadastroDoPacienteResponse,
     CompletarCadastroRequest,
@@ -15,6 +23,7 @@ from app.schemas.onboarding import (
 )
 from app.services.auth import AuthService
 from app.services.onboarding import OnboardingService
+from app.services.password_reset import RESPOSTA_DO_PEDIDO, PasswordResetService, enviar_email
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -61,3 +70,17 @@ def definir_senha(
     db: Session = Depends(get_db),
 ) -> TokenResponse:
     return OnboardingService(db).definir_senha(sessao, dados.nova_senha)
+
+@router.post("/esqueci-senha", response_model=MensagemResponse, status_code=status.HTTP_202_ACCEPTED)
+def esqueci_senha(
+    dados: EsqueciSenhaRequest, tarefas: BackgroundTasks, db: Session = Depends(get_db)
+) -> MensagemResponse:
+    email = PasswordResetService(db).pedir_redefinicao(dados.email)
+    # em segundo plano: esperar o SMTP só quando o e-mail existe faria do tempo de resposta um oráculo
+    if email is not None:
+        tarefas.add_task(enviar_email, email)
+    return MensagemResponse(mensagem=RESPOSTA_DO_PEDIDO)
+
+@router.post("/redefinir-senha/{token}", status_code=status.HTTP_204_NO_CONTENT)
+def redefinir_senha(token: str, dados: RedefinirSenhaRequest, db: Session = Depends(get_db)) -> None:
+    PasswordResetService(db).redefinir_senha(token, dados.nova_senha)

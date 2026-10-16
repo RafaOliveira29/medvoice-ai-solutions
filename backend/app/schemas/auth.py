@@ -38,3 +38,12 @@ class TokenResponse(BaseModel):
 class TrocaSenhaRequest(BaseModel):
     senha_atual: str
     nova_senha: Senha
+
+class EsqueciSenhaRequest(BaseModel):
+    email: str = Field(..., pattern=r"^\S+@\S+\.\S+$", max_length=100)
+
+class RedefinirSenhaRequest(BaseModel):
+    nova_senha: Senha
+
+class MensagemResponse(BaseModel):
+    mensagem: str

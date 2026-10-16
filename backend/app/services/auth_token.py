@@ -18,19 +18,30 @@ TTL_POR_TIPO = {
 # uma só mensagem para inexistente, usado, invalidado, expirado e tipo errado: dizer qual falhou orientaria um atacante
 MENSAGEM_LINK_INVALIDO = "Link inválido ou expirado."
 MENSAGEM_USUARIO_NAO_ENCONTRADO = "Usuário não encontrado."
+JANELA_DO_LIMITE = timedelta(hours=1)
+
+class LimiteDeLinksAtingido(Exception):
+    pass
 
 class AuthTokenService:
     def __init__(self, db: Session):
         self.repository = AuthTokenRepository(db)
         self.users = UserRepository(db)
 
-    def gerar(self, user_id: int, tipo: TipoToken, criado_por: Optional[int]) -> str:
+    def gerar(
+        self, user_id: int, tipo: TipoToken, criado_por: Optional[int], limite_por_hora: Optional[int] = None
+    ) -> str:
         token = gerar_token()
         try:
             # a trava no usuário serializa dois gerar simultâneos: sem ela, nenhum veria o pendente do outro
             if not self.users.travar(user_id):
                 raise NotFoundError(MENSAGEM_USUARIO_NAO_ENCONTRADO)
             momento = agora()
+            # contado dentro da trava: pedidos simultâneos não passam juntos pelo limite
+            if limite_por_hora is not None and (
+                self.repository.contar_desde(user_id, tipo, momento - JANELA_DO_LIMITE) >= limite_por_hora
+            ):
+                raise LimiteDeLinksAtingido()
             self.repository.invalidar_pendentes(user_id, tipo, momento)
             self.repository.criar(
                 AuthToken(
@@ -39,6 +50,7 @@ class AuthTokenService:
                     token_hash=hash_token(token),
                     expira_em=momento + TTL_POR_TIPO[tipo],
                     criado_por_user_id=criado_por,
+                    created_at=momento,
                 )
             )
             self.repository.confirmar()
