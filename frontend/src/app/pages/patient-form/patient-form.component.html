@@ -9,6 +9,13 @@
       <h1>{{ isEditMode() ? 'Editar Paciente' : 'Novo Paciente' }}</h1>
       <p>{{ isEditMode() ? 'Atualize as informações do paciente selecionado.' : 'Preencha as informações para cadastrar um novo paciente no sistema.' }}</p>
     </div>
+    <div class="header-acesso" *ngIf="isEditMode() && pacienteSalvo()">
+      <button type="button" class="btn-acesso" (click)="mostrarAcesso.set(true)" [disabled]="!pacienteSalvo()?.email">
+        <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path></svg>
+        Gerar acesso
+      </button>
+      <p class="acesso-dica" *ngIf="!pacienteSalvo()?.email">Cadastre e salve o e-mail para gerar o acesso.</p>
+    </div>
   </header>
 
   <div class="state-container" *ngIf="isLoading()">
@@ -104,6 +111,13 @@
     </form>
   </div>
 </div>
+
+<app-access-link-modal
+  *ngIf="mostrarAcesso() && patientId"
+  [pacienteId]="patientId"
+  [nomeDoPaciente]="pacienteSalvo()?.name ?? ''"
+  (fechar)="mostrarAcesso.set(false)">
+</app-access-link-modal>
 
 <div class="toast-container" [class.show]="showSuccessToast()">
   <div class="toast-success">
