@@ -1,10 +1,13 @@
 import re
 import secrets
 import threading
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any, Optional
+import httpx
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import text
 from app.config import settings
 from app.database import SessionLocal, engine
@@ -23,6 +26,7 @@ from app.services.access import (
 )
 from app.services.auth_token import AuthTokenService
 from app.services.email.base import BaseEmailService
+from app.services.policies import MENSAGEM_PACIENTE_NAO_ENCONTRADO
 from app.utils.security import hash_senha
 
 ENDERECO_DO_FRONT = "http://front.teste:4200"
@@ -58,11 +62,11 @@ class EmailFalso(BaseEmailService):
     def links_validos(self) -> int:
         return sum(self.dono_do_link(indice) is not None for indice in range(len(self.enviados)))
 
-    def resposta_traz_o_token(self, resposta: AccessLinkResponse, indice: int) -> bool:
-        return token_do_corpo(self.enviados[indice][1]) in resposta.model_dump_json()
+    def token_aparece_em(self, texto: str, indice: int) -> bool:
+        return token_do_corpo(self.enviados[indice][1]) in texto
 
-    def link_da_resposta_e_o_do_email(self, resposta: AccessLinkResponse, indice: int) -> bool:
-        return resposta.link == f"{ENDERECO_DO_FRONT}/acesso/{token_do_corpo(self.enviados[indice][1])}"
+    def link_e_o_do_email(self, link: Optional[str], indice: int) -> bool:
+        return link == f"{ENDERECO_DO_FRONT}/acesso/{token_do_corpo(self.enviados[indice][1])}"
 
 @pytest.fixture
 def email_falso(monkeypatch: pytest.MonkeyPatch) -> EmailFalso:
@@ -291,8 +295,8 @@ def test_o_token_so_sai_na_resposta_com_a_exposicao_ligada(
     resposta = liberar(criar_paciente(), recepcionista)
 
     # só booleanos no assert: a falha mostraria a resposta, e com a exposição ligada ela traz o link
-    traz_o_token = email_falso.resposta_traz_o_token(resposta, 0)
-    link_e_o_do_email = email_falso.link_da_resposta_e_o_do_email(resposta, 0)
+    traz_o_token = email_falso.token_aparece_em(resposta.model_dump_json(), 0)
+    link_e_o_do_email = email_falso.link_e_o_do_email(resposta.link, 0)
     sem_link = resposta.link is None
     assert traz_o_token is expor
     assert link_e_o_do_email is expor
@@ -320,3 +324,105 @@ def test_pedidos_simultaneos_para_o_mesmo_paciente_criam_uma_conta_so(
     assert envios == [StatusEnvio.ENVIADO] * CONCORRENTES
     assert contar("users") == contas_antes + 1
     assert email_falso.links_validos() == 1
+
+def pedir_link(cliente: TestClient, patient_id: int) -> httpx.Response:
+    return cliente.post(f"/patients/{patient_id}/access-link")
+
+def sem_cache(resposta: httpx.Response) -> bool:
+    return resposta.headers.get("Cache-Control") == "no-store" and resposta.headers.get("Pragma") == "no-cache"
+
+@pytest.mark.parametrize("perfil", ["cliente_recepcionista", "cliente_medico"])
+def test_rota_libera_o_acesso_para_a_equipe_sem_cache_e_sem_o_token(
+    request: pytest.FixtureRequest, email_falso: EmailFalso, perfil: str
+) -> None:
+    cliente: TestClient = request.getfixturevalue(perfil)
+    paciente = criar_paciente()
+
+    resposta = pedir_link(cliente, paciente)
+
+    assert resposta.status_code == 201
+    corpo = resposta.json()
+    assert set(corpo) == {"email_mascarado", "expira_em", "link", "envio"}
+    assert (corpo["email_mascarado"], corpo["link"], corpo["envio"]) == ("p***@teste.com", None, "enviado")
+    assert sem_cache(resposta)
+    no_corpo = email_falso.token_aparece_em(resposta.text, 0)
+    nos_cabecalhos = email_falso.token_aparece_em(str(resposta.headers), 0)
+    assert (no_corpo, nos_cabecalhos) == (False, False)
+    assert email_falso.dono_do_link(0) == conta_do_paciente(paciente)
+
+def test_rota_com_a_exposicao_ligada_devolve_o_link_do_email(
+    monkeypatch: pytest.MonkeyPatch, email_falso: EmailFalso, cliente_recepcionista: TestClient
+) -> None:
+    monkeypatch.setattr(settings, "EXPOR_LINK_ACESSO", True)
+    paciente = criar_paciente()
+
+    resposta = pedir_link(cliente_recepcionista, paciente)
+
+    # só booleanos no assert: com a exposição ligada, o corpo da resposta traz o link
+    status_e_cache = (resposta.status_code, sem_cache(resposta))
+    link_e_o_do_email = email_falso.link_e_o_do_email(resposta.json()["link"], 0)
+    assert status_e_cache == (201, True)
+    assert link_e_o_do_email
+    assert email_falso.dono_do_link(0) == conta_do_paciente(paciente)
+
+def test_paciente_recebe_403_na_rota_e_nada_e_criado(email_falso: EmailFalso, cliente_paciente: TestClient) -> None:
+    paciente = criar_paciente()
+
+    resposta = pedir_link(cliente_paciente, paciente)
+
+    assert resposta.status_code == 403
+    assert conta_do_paciente(paciente) is None
+    assert email_falso.enviados == []
+
+def paciente_sem_email() -> int:
+    return criar_paciente(email=None)
+
+def paciente_que_ja_criou_a_senha() -> int:
+    return criar_paciente(user_id=criar_conta(Papel.PACIENTE, senha=secrets.token_urlsafe(16)).id)
+
+def paciente_inexistente() -> int:
+    return 999999
+
+@pytest.mark.parametrize(
+    ("preparar", "status_esperado", "mensagem"),
+    [
+        (paciente_sem_email, 400, MENSAGEM_PACIENTE_SEM_EMAIL),
+        (paciente_que_ja_criou_a_senha, 409, MENSAGEM_SENHA_JA_CRIADA),
+        (paciente_inexistente, 404, MENSAGEM_PACIENTE_NAO_ENCONTRADO),
+    ],
+    ids=lambda valor: valor.__name__ if callable(valor) else None,
+)
+def test_rota_devolve_o_erro_de_cada_caso_com_o_corpo_exato(
+    email_falso: EmailFalso,
+    cliente_recepcionista: TestClient,
+    preparar: Callable[[], int],
+    status_esperado: int,
+    mensagem: str,
+) -> None:
+    resposta = pedir_link(cliente_recepcionista, preparar())
+
+    assert resposta.status_code == status_esperado
+    assert resposta.json() == {"detail": mensagem}
+    assert email_falso.enviados == []
+
+def test_rota_recusa_o_email_de_outra_conta_e_a_ficha_fica_sem_conta(
+    email_falso: EmailFalso, cliente_recepcionista: TestClient
+) -> None:
+    criar_conta(Papel.RECEPCIONISTA, email="paciente@teste.com")
+    paciente = criar_paciente()
+
+    resposta = pedir_link(cliente_recepcionista, paciente)
+
+    assert resposta.status_code == 409
+    assert resposta.json() == {"detail": MENSAGEM_EMAIL_DE_OUTRA_CONTA}
+    assert conta_do_paciente(paciente) is None
+    assert contar("auth_tokens") == 0
+
+def test_rota_gerar_de_novo_invalida_o_link_anterior(email_falso: EmailFalso, cliente_recepcionista: TestClient) -> None:
+    paciente = criar_paciente()
+
+    primeira, segunda = pedir_link(cliente_recepcionista, paciente), pedir_link(cliente_recepcionista, paciente)
+
+    assert (primeira.status_code, segunda.status_code) == (201, 201)
+    assert email_falso.dono_do_link(0) is None
+    assert email_falso.dono_do_link(1) == conta_do_paciente(paciente)

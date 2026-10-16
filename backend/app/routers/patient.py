@@ -4,10 +4,13 @@ from typing import List
 
 from app.database import get_db
 from app.dependencies.auth import logado_required, require_clinico, require_medico, require_staff
+from app.dependencies.cache import sem_cache
+from app.schemas.access import AccessLinkResponse
 from app.schemas.auth import CurrentUser
 from app.schemas.patient import PatientResponse, PatientCreate, PatientUpdate, PatientListResponse
 from app.schemas.consultation import ConsultationResponse
 from app.schemas.prescription import PrescriptionResponse
+from app.services.access import AccessService
 from app.services.patient import PatientService
 from app.services.prescription import PrescriptionService
 
@@ -44,6 +47,17 @@ def read_patient_prescriptions(
 ):
     service = PrescriptionService(db)
     return service.get_prescriptions_by_patient(patient_id, usuario)
+
+@router.post(
+    "/{patient_id}/access-link",
+    response_model=AccessLinkResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(sem_cache)],
+)
+def create_access_link(
+    patient_id: int, usuario: CurrentUser = Depends(require_staff), db: Session = Depends(get_db)
+) -> AccessLinkResponse:
+    return AccessService(db).liberar_acesso(patient_id, usuario)
 
 @router.put("/{patient_id}", response_model=PatientResponse)
 def update_patient(
