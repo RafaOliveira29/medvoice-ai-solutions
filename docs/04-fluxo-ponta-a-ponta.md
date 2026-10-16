@@ -1,6 +1,6 @@
 # 04 — Fluxo Ponta a Ponta
 
-**Última atualização:** 2026-10-15
+**Última atualização:** 2026-10-16
 
 Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada etapa.
 
@@ -40,6 +40,7 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 | Lista, cadastro e edição de paciente (`/patients`, `/patients/new`, `/patients/edit/:id`) | ✅ | ✅ | sem acesso |
 | Perfil do paciente (`/patients/:id`, com histórico clínico) | ✅ | vai para a **edição do cadastro** (`/patients/edit/:id`) | sem acesso |
 | Consulta (iniciar, gravar, processar, laudo) e receita | ✅ | sem acesso | sem acesso |
+| Primeiro acesso do paciente (`/acesso/:token`), aberto **sem sessão** | vai para `/patients` | vai para `/patients` | vai para `/portal`¹ |
 
 - **"Sem acesso"** é a tela `/sem-acesso`: "Seu perfil não tem acesso a esta área", com "Voltar ao início" — em vez de uma tela em branco ou de dados de outro perfil.
 - **A recepcionista** clica num paciente da lista e cai direto no formulário de cadastro: ela edita os dados do paciente, mas não vê laudos nem receitas.
@@ -73,6 +74,20 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 - **Trocar a senha:** a senha atual errada devolve **409** "A senha atual não confere." — e não 401, que o frontend entenderia como sessão vencida e deslogaria o usuário. Esse erro conta no mesmo bloqueio de tentativas do login, para uma sessão roubada não conseguir adivinhar a senha atual. A nova senha precisa ter de 8 caracteres a 72 bytes (senão, **422**). Trocada a senha, a resposta traz um **token novo** — quem trocou continua logado — e todas as outras sessões da conta caem.
 - **Sem cache e sem eco:** as respostas com token (login e troca de senha) saem com `Cache-Control: no-store` e `Pragma: no-cache`, para nenhum navegador ou proxy guardar o token. E nenhum erro 422 da API devolve o valor enviado: a lista de erros traz o campo, o tipo e a mensagem, nunca a senha digitada.
 - **No Swagger (`/docs`):** o botão **Authorize** pede e-mail e senha, chama o `POST /auth/login` e passa a enviar o token em todas as rotas protegidas.
+
+### Primeiro acesso do paciente (frontend)
+
+A conta do paciente nasce de um link de primeiro acesso enviado pela clínica. O link abre a tela `/acesso/<token>` (`pages/primeiro-acesso`): pública, sem menu lateral e pensada primeiro para a tela do celular.
+
+1. **Conferir o link:** ao abrir, a tela chama `GET /auth/primeiro-acesso/{token}`, que confere o link **sem gastá-lo**, e mostra "Olá, {nome}", o e-mail (mascarado) com que o paciente vai entrar e a validade do link. Recarregar a página (F5) neste passo só confere de novo.
+2. **Começar:** só o clique em **Começar** troca o link por um token de onboarding (`POST /auth/patient-access`), que serve apenas para os dois passos seguintes. Feita a troca, o token do link sai da barra de endereço e do histórico (a tela passa a ser `/acesso`), e o andamento — o token de onboarding, o nome, o e-mail mascarado e o passo — fica no `sessionStorage` da aba: um F5 no meio retoma o mesmo passo.
+3. **Seus dados:** idade, sexo, telefone (com máscara) e observações, todos opcionais (`PUT /auth/completar-cadastro`). Só os campos preenchidos são enviados: o que ficar em branco continua como a recepção cadastrou.
+4. **Sua senha:** senha e confirmação, com a regra do backend — pelo menos 8 caracteres e no máximo 72 bytes (letras acentuadas ocupam 2). O `POST /auth/definir-senha` responde no formato do login: a sessão do paciente começa ali mesmo, o andamento é apagado e a tela leva à tela inicial do paciente, sem passar pelo login.
+
+- **Link inválido, já usado ou vencido:** "Link inválido ou expirado", com **Ir para o login** e a orientação de pedir um novo link à recepção. **Sem conexão:** "Não foi possível conectar", com **Tentar novamente**. **Tempo do onboarding esgotado** (401 num dos passos): "O tempo para concluir acabou", e o andamento é apagado — o link continua valendo até a senha ser criada.
+- **Com uma sessão aberta na aba** (a da recepcionista, por exemplo), `/acesso` leva à tela inicial dessa sessão, como o `/login`: a sessão de quem está trabalhando nunca é trocada pela do paciente.
+- **O endereço com o token não sai da página:** o `index.html` declara `<meta name="referrer" content="no-referrer">`, então nenhum pedido feito a partir da página (fontes, links) leva o endereço no cabeçalho `Referer`.
+- Os passos são uma lista de dados (`pages/primeiro-acesso/passos.ts`): um passo novo entra acrescentando um item.
 
 ## Passo 1 — Cadastrar / selecionar o paciente
 

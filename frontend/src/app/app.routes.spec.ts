@@ -50,6 +50,18 @@ describe('rotas por papel', () => {
       expect(chegada.harness.routeNativeElement?.querySelector('app-login-form')).toBeTruthy();
     });
 
+    it('/acesso/:token sem sessão abre o primeiro acesso, carregado sob demanda', async () => {
+      const token = crypto.randomUUID();
+      const chegada = await navegar(`/acesso/${token}`, null);
+
+      expect(chegada.url).toBe(`/acesso/${token}`);
+      expect(chegada.harness.routeNativeElement?.tagName.toLowerCase()).toBe('app-primeiro-acesso');
+    });
+
+    it('/acesso/:token com uma sessão aberta na aba leva à tela inicial dela, sem trocá-la pela do paciente', async () => {
+      expect((await navegar(`/acesso/${crypto.randomUUID()}`, 'recepcionista')).url).toBe('/patients');
+    });
+
     it('/patients sem sessão leva a /login com returnUrl', async () => {
       expect((await navegar('/patients', null)).url).toBe('/login?returnUrl=%2Fpatients');
     });

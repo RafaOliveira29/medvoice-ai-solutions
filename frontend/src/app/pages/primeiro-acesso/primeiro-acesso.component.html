@@ -1,0 +1,162 @@
+<div class="acesso-page">
+  <div class="acesso-card">
+    <img class="acesso-logo" src="logo.svg" alt="MedVoice AI Solutions" />
+
+    @switch (estado()) {
+      @case ('carregando') {
+        <div class="acesso-carregando" role="status">
+          <div class="spinner"></div>
+          <p>Conferindo o seu link...</p>
+        </div>
+      }
+
+      @case ('invalido') {
+        <h1>Link inválido ou expirado</h1>
+        <p>Este link já foi usado ou não vale mais. Se você ainda não criou a sua senha, peça um novo link à recepção.</p>
+        <a routerLink="/login" class="btn-primary">Ir para o login</a>
+      }
+
+      @case ('expirado') {
+        <h1>O tempo para concluir acabou</h1>
+        <p>Por segurança, depois de começar você tem um tempo curto para concluir. Abra de novo o link que você recebeu; se ele não funcionar, peça um novo à recepção.</p>
+        <a routerLink="/login" class="btn-primary">Ir para o login</a>
+      }
+
+      @case ('sem-conexao') {
+        <h1>Não foi possível conectar</h1>
+        <p>Verifique a sua conexão com a internet e tente de novo.</p>
+        <button type="button" class="btn-primary" (click)="espiar()">Tentar novamente</button>
+      }
+
+      @case ('pronto') {
+        <ol class="acesso-passos" aria-label="Passos do primeiro acesso">
+          <li *ngFor="let item of passos; let i = index" [class.feito]="i < passo()" [class.atual]="i === passo()" [attr.aria-current]="i === passo() ? 'step' : null">
+            {{ item.titulo }}
+          </li>
+        </ol>
+
+        @switch (passoAtual()) {
+          @case ('boas-vindas') {
+            <h1>Olá, {{ paciente()?.nome }}</h1>
+            <p>Este é o seu primeiro acesso ao MedVoice. Você vai conferir os seus dados e criar a sua senha.</p>
+            <p class="acesso-detalhe">
+              Você vai entrar com o e-mail <strong>{{ paciente()?.email_mascarado }}</strong>.
+              @if (validade()) {
+                Este link vale até {{ validade() | date: 'dd/MM/yyyy, HH:mm' }}.
+              }
+            </p>
+
+            @if (errorMessage()) {
+              <div class="form-error-alert" role="alert">{{ errorMessage() }}</div>
+            }
+
+            <button type="button" class="btn-primary" (click)="comecar()" [disabled]="enviando()">
+              @if (enviando()) {
+                <span class="loading-content"><span class="spinner-small"></span> Abrindo...</span>
+              } @else {
+                Começar
+              }
+            </button>
+          }
+
+          @case ('cadastro') {
+            <h1>Seus dados</h1>
+            <p>{{ paciente()?.nome }}, complete o que a clínica precisa saber. Nada aqui é obrigatório: o que ficar em branco continua como a recepção cadastrou.</p>
+
+            <form class="acesso-form" [formGroup]="cadastroForm" (ngSubmit)="salvarCadastro()" novalidate>
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="acesso-idade">Idade</label>
+                  <input id="acesso-idade" type="number" inputmode="numeric" formControlName="age" [class.is-invalid]="campoInvalido(cadastroForm.controls.age)" />
+                  @if (campoInvalido(cadastroForm.controls.age)) {
+                    <div class="error-message">Idade inválida (0 a 150).</div>
+                  }
+                </div>
+
+                <div class="form-group">
+                  <label for="acesso-sexo">Sexo</label>
+                  <select id="acesso-sexo" formControlName="gender">
+                    <option value="">Selecione...</option>
+                    <option value="Feminino">Feminino</option>
+                    <option value="Masculino">Masculino</option>
+                    <option value="Outro">Outro</option>
+                    <option value="Prefiro não informar">Prefiro não informar</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="acesso-telefone">Telefone</label>
+                <input id="acesso-telefone" type="tel" formControlName="phone" placeholder="(11) 99999-9999" mask="(00) 00000-0000" autocomplete="tel" />
+              </div>
+
+              <div class="form-group">
+                <label for="acesso-observacoes">Observações</label>
+                <textarea id="acesso-observacoes" formControlName="observations" rows="3" placeholder="Alergias, medicamentos de uso contínuo..."></textarea>
+              </div>
+
+              @if (errorMessage()) {
+                <div class="form-error-alert" role="alert">{{ errorMessage() }}</div>
+              }
+
+              <button type="submit" class="btn-primary" [disabled]="enviando()">
+                @if (enviando()) {
+                  <span class="loading-content"><span class="spinner-small"></span> Salvando...</span>
+                } @else {
+                  Continuar
+                }
+              </button>
+            </form>
+          }
+
+          @case ('senha') {
+            <h1>Crie a sua senha</h1>
+            <p>Você vai entrar com o e-mail <strong>{{ paciente()?.email_mascarado }}</strong> e esta senha.</p>
+
+            <form class="acesso-form" [formGroup]="senhaForm" (ngSubmit)="criarSenha()" novalidate>
+              <div class="form-group">
+                <label for="acesso-senha">Senha</label>
+                <input id="acesso-senha" type="password" formControlName="senha" autocomplete="new-password" [class.is-invalid]="campoInvalido(senhaForm.controls.senha)" />
+                @if (campoInvalido(senhaForm.controls.senha)) {
+                  <div class="error-message">
+                    @if (senhaForm.controls.senha.hasError('required')) {
+                      Informe a senha.
+                    } @else if (senhaForm.controls.senha.hasError('minlength')) {
+                      Use pelo menos {{ tamanhoMinimoDaSenha }} caracteres.
+                    } @else {
+                      A senha deve ter no máximo {{ limiteDeBytesDaSenha }} bytes (letras acentuadas ocupam 2).
+                    }
+                  </div>
+                } @else {
+                  <div class="form-hint">Pelo menos {{ tamanhoMinimoDaSenha }} caracteres.</div>
+                }
+              </div>
+
+              <div class="form-group">
+                <label for="acesso-confirmacao">Confirme a senha</label>
+                <input id="acesso-confirmacao" type="password" formControlName="confirmacao" autocomplete="new-password" [class.is-invalid]="senhaForm.controls.confirmacao.touched && (senhaForm.controls.confirmacao.invalid || senhaForm.hasError('senhasDiferentes'))" />
+                @if (senhaForm.controls.confirmacao.touched && senhaForm.hasError('senhasDiferentes')) {
+                  <div class="error-message">As senhas não conferem.</div>
+                } @else if (campoInvalido(senhaForm.controls.confirmacao)) {
+                  <div class="error-message">Repita a senha.</div>
+                }
+              </div>
+
+              @if (errorMessage()) {
+                <div class="form-error-alert" role="alert">{{ errorMessage() }}</div>
+              }
+
+              <button type="submit" class="btn-primary" [disabled]="enviando()">
+                @if (enviando()) {
+                  <span class="loading-content"><span class="spinner-small"></span> Criando...</span>
+                } @else {
+                  Criar senha e entrar
+                }
+              </button>
+            </form>
+          }
+        }
+      }
+    }
+  </div>
+</div>
