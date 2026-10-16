@@ -12,6 +12,7 @@ from app.exceptions import (
     AuthenticationError,
     BusinessRuleError,
     ForbiddenError,
+    InvalidDataError,
     NotFoundError,
 )
 from app.routers import auth, patient, consultation, prescription
@@ -42,6 +43,7 @@ def _responder_validacao(request: Request, exc: RequestValidationError) -> JSONR
     return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, content={"detail": jsonable_encoder(erros)})
 
 def registrar_handlers_de_dominio(aplicacao: FastAPI) -> None:
+    aplicacao.add_exception_handler(InvalidDataError, _responder(status.HTTP_400_BAD_REQUEST))
     aplicacao.add_exception_handler(NotFoundError, _responder(status.HTTP_404_NOT_FOUND))
     aplicacao.add_exception_handler(ForbiddenError, _responder(status.HTTP_403_FORBIDDEN))
     aplicacao.add_exception_handler(BusinessRuleError, _responder(status.HTTP_409_CONFLICT))

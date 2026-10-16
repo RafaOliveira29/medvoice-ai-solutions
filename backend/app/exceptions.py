@@ -2,6 +2,10 @@ class NotFoundError(Exception):
     def __init__(self, mensagem: str = "Recurso não encontrado.") -> None:
         super().__init__(mensagem)
 
+class InvalidDataError(Exception):
+    def __init__(self, mensagem: str = "Os dados cadastrados não permitem esta operação.") -> None:
+        super().__init__(mensagem)
+
 class ForbiddenError(Exception):
     def __init__(self, mensagem: str = "Seu perfil não tem acesso a este recurso.") -> None:
         super().__init__(mensagem)

@@ -12,6 +12,7 @@ from app.schemas.auth import CurrentUser
 from app.services.policies import (
     assert_pode_editar_consulta,
     assert_pode_editar_receita,
+    assert_pode_liberar_acesso,
     assert_pode_ver_consulta,
     assert_pode_ver_paciente,
     assert_pode_ver_receita,
@@ -117,6 +118,14 @@ def test_paciente_ve_so_o_proprio_cadastro() -> None:
     for patient_id in (OUTRO_PRONTUARIO, None):
         with pytest.raises(NotFoundError, match="Paciente não encontrado"):
             assert_pode_ver_paciente(usuario(Papel.PACIENTE, patient_id=patient_id), PRONTUARIO_DO_PACIENTE)
+
+@pytest.mark.parametrize("papel", [Papel.MEDICO, Papel.RECEPCIONISTA])
+def test_medico_e_recepcionista_liberam_o_acesso_do_paciente(papel: Papel) -> None:
+    assert assert_pode_liberar_acesso(usuario(papel)) is None
+
+def test_paciente_nao_libera_acesso_nem_o_proprio() -> None:
+    with pytest.raises(ForbiddenError):
+        assert_pode_liberar_acesso(usuario(Papel.PACIENTE, patient_id=PRONTUARIO_DO_PACIENTE))
 
 def test_politica_nao_carrega_o_fastapi() -> None:
     codigo = "import sys, app.services.policies; print('fastapi' in sys.modules)"

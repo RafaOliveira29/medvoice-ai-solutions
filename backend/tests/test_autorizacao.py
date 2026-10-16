@@ -17,7 +17,7 @@ from app.dependencies.auth import (
     require_recepcionista,
     require_staff,
 )
-from app.exceptions import AuthenticationError, BusinessRuleError, ForbiddenError, NotFoundError
+from app.exceptions import AuthenticationError, BusinessRuleError, ForbiddenError, InvalidDataError, NotFoundError
 from app.main import app, registrar_handlers_de_dominio
 from app.models.enums import EscopoJwt, Especialidade, Papel
 from app.models.user import User
@@ -48,6 +48,7 @@ PAPEIS_LIBERADOS = {
 }
 
 EXCECOES = {
+    "dado-invalido": InvalidDataError,
     "nao-encontrado": NotFoundError,
     "proibido": ForbiddenError,
     "regra": BusinessRuleError,
@@ -181,7 +182,7 @@ def test_mudanca_no_banco_derruba_o_token_ja_emitido_no_request_seguinte(
 
 @pytest.mark.parametrize(
     ("tipo", "status_esperado"),
-    [("nao-encontrado", 404), ("proibido", 403), ("regra", 409), ("sessao", 401)],
+    [("dado-invalido", 400), ("nao-encontrado", 404), ("proibido", 403), ("regra", 409), ("sessao", 401)],
 )
 def test_excecao_de_dominio_vira_o_status_combinado_com_o_corpo_do_httpexception(
     cliente: TestClient, tipo: str, status_esperado: int
