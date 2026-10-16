@@ -56,6 +56,7 @@ Fora de `app/`, na própria pasta `backend/`:
 | Pasta / Arquivo | Papel |
 |-----------------|-------|
 | `main.ts` | Ponto de entrada: "liga" a aplicação Angular |
+| `styles.scss` | Estilos globais, de mais de uma tela: a fonte, o spinner dos botões, a página de status (`.status-page`/`.status-card`, do 404 e do sem-acesso) e o modal (`.modal-*`) |
 | `app.config.ts` | Configuração global (rotas, HttpClient com o interceptor de sessão, máscaras de input) e a revalidação da sessão ao abrir o app |
 | `app.routes.ts` | Tabela de rotas: mapeia URLs para telas e diz quem entra em cada uma (o guard de cada rota). A raiz leva cada perfil à sua tela inicial, e uma URL que não existe cai na página 404. As telas novas (login, sem-acesso, 404) são carregadas sob demanda (`loadComponent`) |
 | `app.ts` / `app.html` | Componente raiz (shell do app): hospeda a **sidebar** lateral fixa — só com sessão (`@if (auth.logado())`) — e o `<router-outlet>` (onde as telas aparecem) |
