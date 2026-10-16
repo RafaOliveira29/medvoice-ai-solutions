@@ -27,6 +27,7 @@ interface CadastroDoFormulario {
 
 const TAMANHO_MINIMO_DA_SENHA = 8;
 const LIMITE_DE_BYTES_DA_SENHA = 72;
+const LIMITE_DAS_OBSERVACOES = 1000;
 
 @Component({
   selector: 'app-primeiro-acesso',
@@ -40,6 +41,7 @@ export class PrimeiroAcessoComponent implements OnInit {
   readonly passos = PASSOS;
   readonly tamanhoMinimoDaSenha = TAMANHO_MINIMO_DA_SENHA;
   readonly limiteDeBytesDaSenha = LIMITE_DE_BYTES_DA_SENHA;
+  readonly limiteDasObservacoes = LIMITE_DAS_OBSERVACOES;
 
   estado = signal<Estado>('carregando');
   paciente = signal<Paciente | null>(null);
@@ -60,10 +62,10 @@ export class PrimeiroAcessoComponent implements OnInit {
   private andamento: Andamento | null = null;
 
   cadastroForm = this.fb.nonNullable.group({
-    age: [null as number | null, [Validators.min(0), Validators.max(150)]],
+    age: [null as number | null, [Validators.min(0), Validators.max(150), Validators.pattern(/^\d+$/)]],
     gender: [''],
     phone: [''],
-    observations: ['']
+    observations: ['', Validators.maxLength(LIMITE_DAS_OBSERVACOES)]
   });
 
   senhaForm = this.fb.nonNullable.group({

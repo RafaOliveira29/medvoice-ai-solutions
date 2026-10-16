@@ -200,6 +200,23 @@ describe('PrimeiroAcessoComponent', () => {
     expect(andamentoGuardado()?.passo).toBe('senha');
   });
 
+  it('Seus dados segue a régua do servidor: idade inteira e observações até 1000 caracteres, sem pedido fora dela', async () => {
+    guardarAndamento('cadastro');
+    const { harness, controle } = await abrir('/acesso');
+    const form = componente(harness).cadastroForm;
+
+    form.patchValue({ age: 34.5, observations: 'x'.repeat(1001) });
+    clicar(harness, 'button[type=submit]');
+
+    controle.expectNone(`${API}/auth/completar-cadastro`);
+    expect(tela(harness)).toContain('use um número inteiro de 0 a 150');
+    expect(tela(harness)).toContain('Use no máximo 1000 caracteres');
+    expect(harness.routeNativeElement?.querySelector('#acesso-observacoes')?.getAttribute('maxlength')).toBe('1000');
+
+    form.patchValue({ age: 34, observations: 'x'.repeat(1000) });
+    expect(form.valid).toBe(true);
+  });
+
   it('tempo do onboarding esgotado mostra o aviso, apaga o andamento e não vai ao login', async () => {
     guardarAndamento('cadastro');
     const { harness, controle, router } = await abrir('/acesso');

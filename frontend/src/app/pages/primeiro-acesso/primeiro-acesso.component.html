@@ -67,9 +67,9 @@
               <div class="form-row">
                 <div class="form-group">
                   <label for="acesso-idade">Idade</label>
-                  <input id="acesso-idade" type="number" inputmode="numeric" formControlName="age" [class.is-invalid]="campoInvalido(cadastroForm.controls.age)" />
+                  <input id="acesso-idade" type="number" inputmode="numeric" min="0" max="150" step="1" formControlName="age" [class.is-invalid]="campoInvalido(cadastroForm.controls.age)" />
                   @if (campoInvalido(cadastroForm.controls.age)) {
-                    <div class="error-message">Idade inválida (0 a 150).</div>
+                    <div class="error-message">Idade inválida: use um número inteiro de 0 a 150.</div>
                   }
                 </div>
 
@@ -92,7 +92,10 @@
 
               <div class="form-group">
                 <label for="acesso-observacoes">Observações</label>
-                <textarea id="acesso-observacoes" formControlName="observations" rows="3" placeholder="Alergias, medicamentos de uso contínuo..."></textarea>
+                <textarea id="acesso-observacoes" formControlName="observations" rows="3" [attr.maxlength]="limiteDasObservacoes" placeholder="Alergias, medicamentos de uso contínuo..." [class.is-invalid]="campoInvalido(cadastroForm.controls.observations)"></textarea>
+                @if (campoInvalido(cadastroForm.controls.observations)) {
+                  <div class="error-message">Use no máximo {{ limiteDasObservacoes }} caracteres.</div>
+                }
               </div>
 
               @if (errorMessage()) {
