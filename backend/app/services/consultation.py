@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Union
+from typing import Any, Union
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 from app.exceptions import NotFoundError
@@ -14,7 +14,10 @@ from app.services.policies import (
     assert_pode_editar_consulta,
     assert_pode_ver_consulta,
 )
+from app.utils.datetime import agora
 from app.utils.file_handler import MENSAGEM_AUDIO_NAO_ENCONTRADO, apagar_audio, caminho_do_audio
+
+STATUS_QUE_LIBERAM_O_LAUDO = (StatusConsulta.FINALIZADA, StatusConsulta.ERRO_PROCESSAMENTO)
 
 class ConsultationService:
     def __init__(self, db: Session):
@@ -53,6 +56,11 @@ class ConsultationService:
         db_consultation = self.get_consultation_to_edit(consultation_id, usuario)
         update_data = consultation_update.model_dump(exclude_unset=True)
         prescription_ids = update_data.pop("prescription_ids", None)
+        if "audio_path" in update_data:
+            # áudio novo, laudo novo da IA: o paciente deixa de ver a consulta até o médico salvar de novo
+            update_data["liberado_em"] = None
+        elif self._libera_o_laudo(db_consultation, update_data):
+            update_data["liberado_em"] = agora()
 
         if update_data:
             self.repository.update(db_consultation, update_data)
@@ -62,6 +70,16 @@ class ConsultationService:
             self.repository.set_prescriptions(db_consultation, prescriptions)
 
         return db_consultation
+
+    @staticmethod
+    def _libera_o_laudo(consultation: Consultation, update_data: dict[str, Any]) -> bool:
+        # antes do fim do processamento a IA ainda reescreveria o laudo: liberar ali mostraria o rascunho ao paciente
+        laudo = update_data.get("laudo")
+        return (
+            consultation.liberado_em is None
+            and consultation.status in STATUS_QUE_LIBERAM_O_LAUDO
+            and bool(laudo and laudo.strip())
+        )
 
     # o pipeline roda em background, sem usuário: grava fora dos guards, e só os campos internos
     def atualizar_processamento(self, consultation_id: int, dados: ConsultationInternalUpdate) -> None:

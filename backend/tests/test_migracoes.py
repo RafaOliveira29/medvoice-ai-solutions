@@ -199,3 +199,35 @@ def test_0007_cria_auth_tokens_so_com_hash_fks_checks_e_indices_e_desce_e_sobe(
 
     banco_de_migracao.subir("0007")
     assert tabela_auth_tokens_existe(banco_de_migracao.engine)
+
+def coluna_liberado_em(engine: Engine) -> Optional[tuple[str, str]]:
+    with engine.connect() as conexao:
+        linha = conexao.execute(
+            text(
+                "SELECT data_type, is_nullable FROM information_schema.columns "
+                "WHERE table_name = 'consultations' AND column_name = 'liberado_em'"
+            )
+        ).first()
+    return tuple(linha) if linha else None
+
+def test_0008_cria_liberado_em_nulo_sem_liberar_os_laudos_existentes_e_desce_e_sobe(
+    banco_de_migracao: BancoDeMigracao,
+) -> None:
+    banco_de_migracao.subir("0007")
+    with banco_de_migracao.engine.begin() as conexao:
+        medico_id = inserir_medico(conexao, "medica@teste.com", "000020-SP", ativo=True)
+        paciente_id = inserir(conexao, "patients", name="Paciente")
+        inserir(conexao, "consultations", paciente_id=paciente_id, medico_id=medico_id, status="finalizada", laudo="Laudo")
+
+    banco_de_migracao.subir("0008")
+    with banco_de_migracao.engine.connect() as conexao:
+        liberadas = conexao.execute(text("SELECT count(*) FROM consultations WHERE liberado_em IS NOT NULL")).scalar_one()
+
+    assert coluna_liberado_em(banco_de_migracao.engine) == ("timestamp with time zone", "YES")
+    assert liberadas == 0
+
+    banco_de_migracao.descer("0007")
+    assert coluna_liberado_em(banco_de_migracao.engine) is None
+
+    banco_de_migracao.subir("0008")
+    assert coluna_liberado_em(banco_de_migracao.engine) == ("timestamp with time zone", "YES")

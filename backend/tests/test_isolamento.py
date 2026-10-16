@@ -5,13 +5,14 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from app.database import engine
+from app.exceptions import ForbiddenError
 from app.routers import consultation as consultation_router
 from app.services.consultation import process_consultation_in_background
 from tests.conftest import vincular_conta_do_paciente
 
 BLOB_SINTETICO = b"nao-e-audio"
 ID_INEXISTENTE = 999999
-CORPO_PACIENTE_NAO_ENCONTRADO = {"detail": "Paciente não encontrado"}
+CORPO_403 = {"detail": str(ForbiddenError())}
 
 @pytest.fixture
 def sem_pipeline(pasta_de_audios: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
@@ -103,40 +104,24 @@ def test_o_dono_continua_editando_e_excluindo(cliente_medico: TestClient, client
     assert (titulo.status_code, titulo.json()["titulo"]) == (200, "Revisada pelo dono")
     assert [exclusao.status_code for exclusao in exclusoes] == [204, 204]
 
+# o paciente lê o que é dele só pelo /me: por id, nem o próprio prontuário — a rota inteira é da equipe
 @pytest.mark.parametrize(
     "rota", ["/patients/{id}", "/patients/{id}/consultations", "/patients/{id}/prescriptions"],
     ids=["cadastro", "consultas", "receitas"],
 )
-@pytest.mark.parametrize("vinculado_a_outro_prontuario", [False, True], ids=["sem-prontuario", "outro-prontuario"])
-def test_paciente_recebe_o_404_do_inexistente_no_prontuario_de_outro(
-    cliente_medico: TestClient, cliente_paciente: TestClient, rota: str, vinculado_a_outro_prontuario: bool
+@pytest.mark.parametrize("do_proprio_prontuario", [True, False], ids=["proprio", "alheio"])
+def test_paciente_recebe_403_nas_rotas_por_id_ate_no_proprio_prontuario(
+    cliente_medico: TestClient, cliente_paciente: TestClient, rota: str, do_proprio_prontuario: bool
 ) -> None:
-    alheio = criar_paciente(cliente_medico, "alheio@teste.com")
-    criar_consulta(cliente_medico, alheio)
-    criar_receita(cliente_medico, alheio)
-    if vinculado_a_outro_prontuario:
-        vincular_conta_do_paciente(criar_paciente(cliente_medico, "proprio@teste.com"))
+    alvo = criar_paciente(cliente_medico, "alvo@teste.com")
+    criar_consulta(cliente_medico, alvo)
+    criar_receita(cliente_medico, alvo)
+    vincular_conta_do_paciente(alvo if do_proprio_prontuario else criar_paciente(cliente_medico, "proprio@teste.com"))
 
-    resposta = cliente_paciente.get(rota.format(id=alheio))
-    inexistente = cliente_paciente.get(rota.format(id=ID_INEXISTENTE))
+    resposta = cliente_paciente.get(rota.format(id=alvo))
 
-    assert resposta.status_code == 404
-    assert resposta.json() == inexistente.json() == CORPO_PACIENTE_NAO_ENCONTRADO
-
-def test_paciente_le_o_proprio_cadastro_e_historico(cliente_medico: TestClient, cliente_paciente: TestClient) -> None:
-    proprio = criar_paciente(cliente_medico, "proprio@teste.com")
-    vincular_conta_do_paciente(proprio)
-    consulta_id = criar_consulta(cliente_medico, proprio)
-    receita_id = criar_receita(cliente_medico, proprio)
-
-    cadastro = cliente_paciente.get(f"/patients/{proprio}")
-    consultas = cliente_paciente.get(f"/patients/{proprio}/consultations")
-    receitas = cliente_paciente.get(f"/patients/{proprio}/prescriptions")
-
-    assert [cadastro.status_code, consultas.status_code, receitas.status_code] == [200, 200, 200]
-    assert cadastro.json()["id"] == proprio
-    assert [consulta["id"] for consulta in consultas.json()] == [consulta_id]
-    assert [receita["id"] for receita in receitas.json()] == [receita_id]
+    assert resposta.status_code == 403
+    assert resposta.json() == CORPO_403
 
 LISTAGENS = pytest.mark.parametrize(
     ("rota", "criar"),
