@@ -176,4 +176,50 @@ describe('SidebarComponent', () => {
     controle.expectOne(`${API}/auth/logout`).flush(null, { status: 204, statusText: 'No Content' });
     await fixture.whenStable();
   });
+
+  describe('recolher', () => {
+    const CHAVE = 'medvoice-sidebar-collapsed';
+
+    function telaDe(estreita: boolean): void {
+      vi.stubGlobal('matchMedia', (consulta: string) => ({ matches: estreita && consulta.includes('max-width'), media: consulta }));
+    }
+
+    function criar(): ComponentFixture<SidebarComponent> {
+      const nova = TestBed.createComponent(SidebarComponent);
+      nova.detectChanges();
+      return nova;
+    }
+
+    function recolhida(alvo: ComponentFixture<SidebarComponent>): boolean {
+      return (alvo.nativeElement as HTMLElement).classList.contains('is-collapsed');
+    }
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('no computador começa aberta, e recolher vira a preferência guardada', () => {
+      telaDe(false);
+      const sidebar = criar();
+      expect(recolhida(sidebar)).toBe(false);
+
+      (sidebar.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.sidebar__toggle')?.click();
+      sidebar.detectChanges();
+
+      expect(recolhida(sidebar)).toBe(true);
+      expect(localStorage.getItem(CHAVE)).toBe('1');
+      expect(recolhida(criar())).toBe(true);
+    });
+
+    it('no celular começa recolhida mesmo com a preferência de aberta, e abrir ali não muda a preferência', () => {
+      localStorage.setItem(CHAVE, '0');
+      telaDe(true);
+      const sidebar = criar();
+      expect(recolhida(sidebar)).toBe(true);
+
+      (sidebar.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.sidebar__toggle')?.click();
+      sidebar.detectChanges();
+
+      expect(recolhida(sidebar)).toBe(false);
+      expect(localStorage.getItem(CHAVE)).toBe('0');
+    });
+  });
 });
