@@ -147,6 +147,11 @@ button {
         background: rgba(#ef4444, 0.1);
         color: #ef4444;
 
+        &.info {
+          background: rgba(#0284c7, 0.1);
+          color: #0284c7;
+        }
+
         svg {
           width: 2rem;
           height: 2rem;
@@ -205,6 +210,15 @@ button {
         &:disabled {
           opacity: 0.5;
           cursor: not-allowed;
+        }
+      }
+
+      .btn-primary {
+        background: #0284c7;
+        color: white;
+
+        &:hover:not(:disabled) {
+          background: #0369a1;
         }
       }
 

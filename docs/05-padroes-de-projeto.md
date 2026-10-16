@@ -131,7 +131,7 @@ Cancela automaticamente as subscriptions quando o componente morre.
 - **Qualidade real:** presente em **100% dos `subscribe`** do projeto.
 
 ### BaseService (herança)
-Classe-base que centraliza a URL da API e o `HttpClient`; `PatientService`, `ConsultationService`, `PrescriptionService` e `AuthService` herdam dela (`extends BaseService`).
+Classe-base que centraliza a URL da API e o `HttpClient`; `PatientService`, `ConsultationService`, `PrescriptionService`, `AuthService` e `AccessLinkService` herdam dela (`extends BaseService`).
 
 ### Sessão: signal hidratado, interceptor e guards
 - **Estado da sessão em signal (`AuthService`):** o token e o usuário vivem num `signal`, lido do `sessionStorage` **no momento em que o serviço nasce**, de forma síncrona. É isso que faz o F5 não derrubar ninguém: o guard de rota roda antes de qualquer resposta HTTP chegar, e a sessão já está lá. `usuario`, `papel` e `logado` são `computed` sobre esse signal — como o app não usa zone.js, só estado em signal repinta a tela. Ao abrir o app, um inicializador que não bloqueia (`provideAppInitializer`) confere a sessão em `GET /auth/me`, só se houver token guardado. O nome do usuário vem do JSON do login, nunca de decodificar o JWT (que é base64url: `atob` estragaria os acentos).

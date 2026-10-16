@@ -5,11 +5,13 @@ import { FormBuilder, FormGroup, Validators, ReactiveFormsModule } from '@angula
 import { PatientService } from '../../services/patient.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgxMaskDirective } from 'ngx-mask';
+import { AccessLinkModalComponent } from '../../components/access-link-modal/access-link-modal.component';
+import { Patient } from '../../models/patient.model';
 
 @Component({
   selector: 'app-patient-form',
   standalone: true,
-  imports: [CommonModule, RouterModule, ReactiveFormsModule, NgxMaskDirective],
+  imports: [CommonModule, RouterModule, ReactiveFormsModule, NgxMaskDirective, AccessLinkModalComponent],
   templateUrl: './patient-form.component.html',
   styleUrls: ['./patient-form.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -23,6 +25,8 @@ export class PatientFormComponent implements OnInit {
   showSuccessToast = signal<boolean>(false);
   patientId: number | null = null;
   isEditMode = signal<boolean>(false);
+  pacienteSalvo = signal<Patient | null>(null);
+  mostrarAcesso = signal<boolean>(false);
 
   private destroyRef = inject(DestroyRef);
 
@@ -59,6 +63,7 @@ export class PatientFormComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (patient) => {
+          this.pacienteSalvo.set(patient);
           this.patientForm.patchValue({
             name: patient.name,
             age: patient.age,
@@ -98,11 +103,13 @@ export class PatientFormComponent implements OnInit {
     request$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: () => {
+        next: (salvo) => {
           this.isSaving.set(false);
           this.showSuccessToast.set(true);
+          // O paciente novo abre na edição, onde fica o "Gerar acesso": a recepcionista não vê o perfil.
+          const destino = !this.isEditMode() && salvo.id !== undefined ? ['/patients/edit', salvo.id] : ['/patients'];
           setTimeout(() => {
-            this.router.navigate(['/patients']);
+            this.router.navigate(destino);
           }, 1500);
         },
         error: (err) => {

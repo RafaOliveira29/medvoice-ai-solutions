@@ -1,6 +1,6 @@
 # 04 — Fluxo Ponta a Ponta
 
-**Última atualização:** 2026-10-15
+**Última atualização:** 2026-10-16
 
 Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada etapa.
 
@@ -81,6 +81,9 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 - Ao salvar: `PatientService` faz `POST /patients`.
 - No backend: `routers/patient.py` → `PatientService.create_patient()` → `PatientRepository.create()` → grava no PostgreSQL.
 - **E-mail único:** o `PatientService` normaliza o e-mail (sem espaços, em minúsculas) antes de gravar, e o banco garante a unicidade com o índice `uq_patients_email_lower`. Um segundo paciente com o mesmo e-mail — `Joao@X.com` e `joao@x.com` contam como iguais — recebe **409** ("Já existe um paciente com este e-mail."), no cadastro e na edição, e a tela mostra essa mensagem.
+- **Depois de cadastrar**, a tela abre a **edição do paciente novo**, e não a lista: é ali que fica o botão **Gerar acesso**, que médico e recepcionista veem (a recepcionista não abre o perfil). Salvar uma edição continua voltando para a lista.
+- **Gerar acesso** (`components/access-link-modal`, pelo `AccessLinkService`): chama `POST /patients/{id}/access-link` e abre um modal com o resultado real do envio — "Enviado por e-mail para m***@…" ou "Não foi possível enviar o e-mail — use o link abaixo" —, o link num campo só de leitura com o botão **Copiar link**, e a validade. O Copiar usa a área de transferência do navegador; quando ela não está disponível, o link fica selecionado e o modal pede o Ctrl+C. O link só aparece quando o servidor o devolve (no desenvolvimento); sem ele, o modal mostra só o envio e a validade e, se o e-mail não saiu, orienta gerar de novo em alguns minutos. Gerar outro acesso cancela o anterior.
+- **Sem e-mail salvo**, o botão fica desabilitado, com "Cadastre e salve o e-mail para gerar o acesso". Se ainda assim o servidor recusar — sem e-mail (**400**), e-mail de outra conta ou paciente que já criou a senha (**409**) —, o modal mostra a explicação que veio dele.
 
 ## Passo 2 — Iniciar a consulta
 

@@ -1,0 +1,53 @@
+<div class="modal-overlay">
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="acesso-titulo">
+    <div class="modal-header">
+      <div class="modal-icon info">
+        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path></svg>
+      </div>
+      <h3 id="acesso-titulo">Acesso de {{ nomeDoPaciente }}</h3>
+    </div>
+
+    <div class="modal-body acesso">
+      @switch (estado()) {
+        @case ('gerando') {
+          <p class="acesso-gerando" role="status">Gerando o link de acesso...</p>
+        }
+
+        @case ('falha') {
+          <div class="acesso-aviso falhou" role="alert">{{ errorMessage() }}</div>
+        }
+
+        @case ('pronto') {
+          @if (acesso(); as acesso) {
+            @if (acesso.envio === 'enviado') {
+              <div class="acesso-aviso enviado" role="status">Enviado por e-mail para <strong>{{ acesso.email_mascarado }}</strong>.</div>
+            } @else if (acesso.link) {
+              <div class="acesso-aviso falhou" role="alert">Não foi possível enviar o e-mail para <strong>{{ acesso.email_mascarado }}</strong> — use o link abaixo.</div>
+            } @else {
+              <div class="acesso-aviso falhou" role="alert">Não foi possível enviar o e-mail para <strong>{{ acesso.email_mascarado }}</strong>. Gere o acesso de novo em alguns minutos.</div>
+            }
+
+            @if (acesso.link) {
+              <label class="acesso-rotulo" for="acesso-link">Link de acesso</label>
+              <input #campoDoLink id="acesso-link" class="acesso-link" type="text" readonly [value]="acesso.link" (focus)="campoDoLink.select()" />
+              @if (copia() === 'copiado') {
+                <p class="acesso-dica ok" role="status">Link copiado. Agora é só colar na mensagem para o paciente.</p>
+              } @else if (copia() === 'manual') {
+                <p class="acesso-dica" role="status">Não deu para copiar sozinho: o link está selecionado, pressione Ctrl+C.</p>
+              }
+            }
+
+            <p class="acesso-validade">O link vale até {{ acesso.expira_em | date: 'dd/MM/yyyy, HH:mm' }} e só pode ser usado uma vez. Gerar outro acesso cancela este.</p>
+          }
+        }
+      }
+    </div>
+
+    <div class="modal-actions">
+      <button type="button" class="btn-secondary" (click)="fechar.emit()">Fechar</button>
+      @if (estado() === 'pronto' && acesso()?.link) {
+        <button type="button" class="btn-primary" (click)="copiar()">Copiar link</button>
+      }
+    </div>
+  </div>
+</div>
