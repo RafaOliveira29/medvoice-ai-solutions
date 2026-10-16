@@ -1,9 +1,10 @@
 import math
 from datetime import timedelta
-from typing import Optional
+from typing import Any, Optional
 import jwt
 from sqlalchemy.orm import Session
-from app.exceptions import AccountLockedError, AuthenticationError, BusinessRuleError
+from app.exceptions import AccountLockedError, AuthenticationError, BusinessRuleError, InsufficientScopeError
+from app.models.enums import EscopoJwt
 from app.models.user import User
 from app.repositories.user import UserRepository
 from app.schemas.auth import CurrentUser, TokenResponse
@@ -22,19 +23,26 @@ class AuthService:
     def __init__(self, db: Session):
         self.repository = UserRepository(db)
 
-    def autenticar_por_token(self, token: Optional[str]) -> CurrentUser:
+    def autenticar_por_token(self, token: Optional[str], escopo: EscopoJwt = EscopoJwt.FULL) -> CurrentUser:
+        user, payload = self._conta_do_token(token)
+        # o escopo só depois da conta: token vencido ou revogado continua 401, e só o válido de outro escopo leva 403
+        if payload["scope"] != escopo.value:
+            raise InsufficientScopeError()
+        return CurrentUser.model_validate(user)
+
+    def _conta_do_token(self, token: Optional[str]) -> tuple[User, dict[str, Any]]:
         # uma só mensagem para toda falha: dizer qual checagem falhou orientaria um atacante
         if not token:
             raise AuthenticationError()
         try:
-            payload = decodificar_token(token)
+            payload = decodificar_token(token, *EscopoJwt)
             user_id = int(payload["sub"])
         except (jwt.InvalidTokenError, ValueError):
             raise AuthenticationError() from None
         user = self.repository.get_by_id(user_id)
         if user is None or not user.is_active or user.token_version != payload["ver"]:
             raise AuthenticationError()
-        return CurrentUser.model_validate(user)
+        return user, payload
 
     def login(self, email: str, senha: str) -> TokenResponse:
         user = self.repository.get_by_email(email)

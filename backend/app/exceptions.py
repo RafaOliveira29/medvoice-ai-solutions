@@ -10,6 +10,9 @@ class ForbiddenError(Exception):
     def __init__(self, mensagem: str = "Seu perfil não tem acesso a este recurso.") -> None:
         super().__init__(mensagem)
 
+class InsufficientScopeError(ForbiddenError):
+    pass
+
 class BusinessRuleError(Exception):
     def __init__(self, mensagem: str = "A operação não é permitida pelas regras do sistema.") -> None:
         super().__init__(mensagem)

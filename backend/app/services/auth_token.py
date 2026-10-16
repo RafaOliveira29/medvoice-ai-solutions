@@ -48,19 +48,26 @@ class AuthTokenService:
         return token
 
     def espiar(self, token: str, tipo: TipoToken) -> AuthToken:
-        auth_token = self.repository.buscar_pendente(hash_token(token), tipo, agora())
-        if auth_token is None:
-            raise AuthenticationError(MENSAGEM_LINK_INVALIDO)
-        return auth_token
+        return self._existente(self.repository.buscar_pendente(hash_token(token), tipo, agora()))
+
+    def espiar_link(self, link_id: int, user_id: int, tipo: TipoToken) -> AuthToken:
+        return self._existente(self.repository.buscar_link(link_id, user_id, tipo, agora()))
+
+    def consumir(self, token: str, tipo: TipoToken, efeito: Callable[[int], None]) -> int:
+        try:
+            pendente = self.espiar(token, tipo)
+        except AuthenticationError:
+            self.repository.desfazer()
+            raise
+        return self.consumir_link(pendente.id, pendente.user_id, tipo, efeito)
 
     # o efeito roda na mesma transação e não pode commitar sozinho: se ele falhar, o rollback devolve o token a pendente
-    def consumir(self, token: str, tipo: TipoToken, efeito: Callable[[int], None]) -> int:
-        momento = agora()
+    def consumir_link(self, link_id: int, user_id: int, tipo: TipoToken, efeito: Callable[[int], None]) -> int:
         try:
-            auth_token = self.repository.buscar_pendente_para_consumo(hash_token(token), tipo, momento)
-            if auth_token is None:
-                raise AuthenticationError(MENSAGEM_LINK_INVALIDO)
-            user_id = auth_token.user_id
+            # a conta antes do link, na mesma ordem do gerar: um reenvio simultâneo ao consumo não vira deadlock
+            self.users.travar(user_id)
+            momento = agora()
+            auth_token = self._existente(self.repository.buscar_link_para_consumo(link_id, user_id, tipo, momento))
             self.repository.marcar_usado(auth_token, momento)
             efeito(user_id)
             self.repository.confirmar()
@@ -68,3 +75,9 @@ class AuthTokenService:
             self.repository.desfazer()
             raise
         return user_id
+
+    @staticmethod
+    def _existente(auth_token: Optional[AuthToken]) -> AuthToken:
+        if auth_token is None:
+            raise AuthenticationError(MENSAGEM_LINK_INVALIDO)
+        return auth_token
