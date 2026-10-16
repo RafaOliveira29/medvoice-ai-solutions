@@ -1,6 +1,6 @@
 # 03 — Estrutura de Pastas
 
-**Última atualização:** 2026-10-15
+**Última atualização:** 2026-10-16
 
 ---
 
@@ -57,7 +57,7 @@ Fora de `app/`, na própria pasta `backend/`:
 |-----------------|-------|
 | `main.ts` | Ponto de entrada: "liga" a aplicação Angular |
 | `app.config.ts` | Configuração global (rotas, HttpClient com o interceptor de sessão, máscaras de input) e a revalidação da sessão ao abrir o app |
-| `app.routes.ts` | Tabela de rotas: mapeia URLs para telas e diz quem entra em cada uma (o guard de cada rota). A raiz leva cada perfil à sua tela inicial, e uma URL que não existe cai na página 404 |
+| `app.routes.ts` | Tabela de rotas: mapeia URLs para telas e diz quem entra em cada uma (o guard de cada rota). A raiz leva cada perfil à sua tela inicial, e uma URL que não existe cai na página 404. As telas novas (login, sem-acesso, 404) são carregadas sob demanda (`loadComponent`) |
 | `app.ts` / `app.html` | Componente raiz (shell do app): hospeda a **sidebar** lateral fixa — só com sessão (`@if (auth.logado())`) — e o `<router-outlet>` (onde as telas aparecem) |
 | `models/` | Interfaces TypeScript (`Patient`, `Consultation`, `Prescription`, `UsuarioSessao`) — os contratos de dados. O `enums.ts` espelha o vocabulário do `backend/app/models/enums.py` (papel, especialidade e status da consulta), e o `consultation.model.ts` guarda o rótulo em português de cada status (`ROTULO_STATUS_CONSULTA`) |
 | `services/` | Camada de serviço: toda a comunicação HTTP com o backend + gravação de áudio. O `auth.service.ts` guarda a sessão (token e usuário) e faz o login |
@@ -65,7 +65,7 @@ Fora de `app/`, na própria pasta `backend/`:
 | `guards/` | Os "porteiros" das rotas: `auth.guard.ts` (`authGuard` exige sessão, `papelGuard` exige um papel, `publicOnlyGuard` deixa entrar só quem não está logado) e `perfil-paciente.guard.ts` (o perfil do paciente é do médico; a recepcionista que chega nele vai para a edição do cadastro) |
 | `pages/` | Telas "inteligentes" (Smart Components) que buscam dados |
 | `components/` | Componentes reutilizáveis: `consultation-card` (card de consulta, apresentacional), `sidebar` (navegação lateral retrátil global: logo, o menu do perfil logado — definido em `menu-por-papel.ts` —, nome e perfil de quem entrou e o botão "Sair"), `login-form` (o formulário de entrada, usado na tela `/login` e dentro da gravação quando a sessão expira) e `session-expired` (o aviso "Sua sessão expirou" com o `login-form` dentro, usado no laudo e na receita para entrar de novo sem perder o texto) |
-| `environments/` | Configuração de ambiente (URL da API) |
+| `environments/` | Configuração de ambiente (URL da API): `environment.ts` no desenvolvimento e `environment.prod.ts` no build de produção, com o endereço definido pelo build (ver [06-stack-tecnologica.md](06-stack-tecnologica.md)) |
 
 ### Smart vs Dumb Components
 
