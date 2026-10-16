@@ -24,6 +24,15 @@ class UserRepository:
         self.db.refresh(user)
         return user
 
+    def adicionar(self, user: User) -> User:
+        self.db.add(user)
+        self._flush()
+        return user
+
+    def trocar_email(self, user: User, email: str) -> None:
+        user.email = email
+        self._flush()
+
     def registrar_falha(self, user_id: int, limite: int, bloqueio_ate: datetime) -> None:
         # incremento no próprio UPDATE (o SET lê a linha antiga): duas falhas simultâneas não se perdem
         self.db.execute(
@@ -76,6 +85,13 @@ class UserRepository:
     def _commit(self) -> None:
         try:
             self.db.commit()
+        except IntegrityError:
+            self.db.rollback()
+            raise
+
+    def _flush(self) -> None:
+        try:
+            self.db.flush()
         except IntegrityError:
             self.db.rollback()
             raise

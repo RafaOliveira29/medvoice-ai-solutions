@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     CORS_ORIGINS: list[str]
     GEMINI_API_KEY: str = ""
     FRONTEND_URL: str = "http://localhost:4200"
+    EXPOR_LINK_ACESSO: bool = False
     UPLOAD_DIR: Path = BACKEND_DIR / "uploads" / "audios"
     UPLOAD_DIR_DOCUMENTOS: Path = BACKEND_DIR / "uploads" / "documentos"
     MAX_UPLOAD_BYTES: int = 25 * 1024 * 1024

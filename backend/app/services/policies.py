@@ -37,6 +37,10 @@ def assert_pode_editar_consulta(usuario: CurrentUser, consulta: Consultation) ->
 def assert_pode_editar_receita(usuario: CurrentUser, receita: Prescription) -> None:
     _assert_pode_editar_registro_clinico(usuario, receita.medico_id, MENSAGEM_RECEITA_NAO_ENCONTRADA)
 
+def assert_pode_liberar_acesso(usuario: CurrentUser) -> None:
+    if usuario.role not in (Papel.MEDICO, Papel.RECEPCIONISTA):
+        raise ForbiddenError()
+
 def assert_pode_ver_paciente(usuario: CurrentUser, paciente_id: int) -> None:
     # médico e recepcionista atendem a clínica inteira; o paciente só enxerga o próprio prontuário
     if usuario.role in (Papel.MEDICO, Papel.RECEPCIONISTA):

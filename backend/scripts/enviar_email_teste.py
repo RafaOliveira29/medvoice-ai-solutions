@@ -6,8 +6,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.config import settings
 from app.services.email import get_email_service
-from app.services.email.smtp_service import mascarar_email
 from app.utils.datetime import agora, fuso_local
+from app.utils.mascara import mascarar_email
 
 ASSUNTO = "MedVoice AI Solutions: e-mail de teste"
 USO = "Uso: python backend/scripts/enviar_email_teste.py destinatario@exemplo.com"

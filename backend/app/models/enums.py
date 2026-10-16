@@ -19,6 +19,10 @@ class TipoToken(str, Enum):
     PRIMEIRO_ACESSO = "primeiro_acesso"
     RESET_SENHA = "reset_senha"
 
+class StatusEnvio(str, Enum):
+    ENVIADO = "enviado"
+    FALHOU = "falhou"
+
 class EscopoJwt(str, Enum):
     FULL = "full"
     ONBOARDING = "onboarding"
