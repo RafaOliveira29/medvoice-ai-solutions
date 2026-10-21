@@ -5,6 +5,10 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ---
 
+## 2026-10-21
+
+- ⚡ **O Whisper carrega uma vez só.** A fábrica `get_transcription_service()` passou a guardar o serviço (`@lru_cache`): o modelo do Whisper sai do disco na primeira consulta depois que o backend sobe e é reaproveitado nas seguintes, em vez de ser relido a cada áudio. A transcrição roda sob um `threading.Lock`, porque o modelo compartilhado não aguenta duas transcrições ao mesmo tempo. As duas fábricas da IA importam a estratégia real só quando chamadas. O Gemini ganhou tempo limite (60 s por tentativa, 120 s no total, contra até 600 s antes), e as falhas conhecidas viram uma causa fechada (`FalhaNaIA` com o enum `CausaErroProcessamento`: áudio ilegível, tempo esgotado, cota do Gemini), sem levar adiante o texto da exceção original. Os `print` do Whisper e do Gemini viraram `logging`, com o logger `app` configurado no `main.py` (`configurar_log_da_aplicacao`) para o INFO aparecer no terminal do uvicorn.
+
 ## 2026-10-16
 
 - 📱 **Menu recolhido no celular.** Em tela com menos de 640 px, a sidebar passou a começar recolhida, só com os ícones (64 px em vez de 240 px): aberta, ela ocupava dois terços de uma tela de 375 px, e o portal do paciente ficava espremido no resto. Abrir e recolher no celular vale só para aquela visita e não muda a preferência guardada, que continua sendo a do computador — onde nada mudou. A largura é lida com `matchMedia` quando a sidebar nasce. Menu no [04-fluxo-ponta-a-ponta.md](04-fluxo-ponta-a-ponta.md); pasta no [03-estrutura-de-pastas.md](03-estrutura-de-pastas.md). 2 testes novos.

@@ -1,3 +1,5 @@
+from app.models.enums import CausaErroProcessamento
+
 class NotFoundError(Exception):
     def __init__(self, mensagem: str = "Recurso não encontrado.") -> None:
         super().__init__(mensagem)
@@ -27,3 +29,9 @@ class AccountLockedError(Exception):
     ) -> None:
         super().__init__(mensagem)
         self.retry_after = retry_after
+
+# a causa sai de um vocabulário fechado: o texto da exceção original pode trazer trecho do prompt, URL ou chave
+class FalhaNaIA(Exception):
+    def __init__(self, causa: CausaErroProcessamento) -> None:
+        super().__init__(causa.value)
+        self.causa = causa

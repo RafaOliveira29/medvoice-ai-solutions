@@ -1,6 +1,6 @@
 # 05 — Padrões de Projeto e Arquitetura
 
-**Última atualização:** 2026-10-16
+**Última atualização:** 2026-10-21
 
 Os padrões abaixo foram **verificados no código-fonte** (não apenas na documentação).
 
@@ -37,6 +37,10 @@ Separar o "objeto que vive no banco" (Model) do "objeto que trafega na API" (Sch
 - **Factory:** `get_transcription_service()` decide qual implementação entregar, escondendo a escolha de quem chama.
 - **Analogia:** uma **tomada padrão**. O contrato (ABC) é o formato da tomada; as estratégias são aparelhos diferentes que encaixam; a fábrica decide qual plugar. O orquestrador só "usa a tomada".
 - **Por que importa:** o projeto migrou de OpenAI/GPT-4 para **Whisper + Gemini sem reescrever o orquestrador** — é a **Inversão de Dependência** (o "D" do SOLID) funcionando.
+- **A fábrica guarda o Whisper:** `get_transcription_service()` é decorada com `@lru_cache(maxsize=1)` e entrega **a mesma instância** durante toda a vida do processo. Antes, cada consulta criava um serviço novo, e o `whisper.load_model("base")` relia o modelo do disco a cada áudio. Uma instância compartilhada pede um cuidado: o decoder do Whisper liga o cache de atenção por hooks no próprio modelo a cada transcrição, e duas transcrições ao mesmo tempo misturariam esses caches — por isso a inferência roda sob um `threading.Lock` (a decodificação do áudio pelo ffmpeg fica fora dele). O log do backend mostra a prova: a linha "Modelo do Whisper carregado" aparece **uma vez** por processo. Uma falha na construção (ffmpeg fora do PATH) não fica guardada: o `lru_cache` só guarda o retorno, e a próxima consulta tenta de novo.
+- **Import tardio nas fábricas:** as duas fábricas importam a estratégia real **dentro** da função. Importar o pacote `services/transcription` ou `services/report` não carrega o torch nem a biblioteca do Gemini — só a chamada da fábrica carrega.
+- **Tempo limite no Gemini:** o `generate_content` recebe `timeout` de **60 s por tentativa** e um `Retry` que repete só a resposta de serviço indisponível (`ServiceUnavailable`) por até **120 s no total**. Sem isso, o padrão da biblioteca esperava até 600 s por tentativa, e a consulta ficava esse tempo todo em "processando" na tela.
+- **Falha traduzida para uma causa fechada:** cada estratégia converte a falha conhecida da sua biblioteca em `FalhaNaIA(causa)` (`app/exceptions.py`), com a causa vinda do enum `CausaErroProcessamento`. O ffmpeg que não decodifica o arquivo vira `audio_ilegivel`; o Gemini que estoura o tempo vira `laudo_tempo_esgotado`; a cota esgotada (`ResourceExhausted`), `laudo_cota`. O texto da exceção original nunca segue adiante: uma mensagem do Gemini pode trazer trecho do prompt — isto é, da consulta.
 - **O mesmo padrão no e-mail (`services/email/`):** o contrato `BaseEmailService` exige `enviar(destinatario, assunto, corpo) → bool`; as estratégias são `ConsoleEmailService`, que imprime o e-mail no terminal do backend (o padrão: a demonstração não depende de rede), e `SmtpEmailService`, que envia de verdade; a fábrica `get_email_service()` escolhe pela chave `EMAIL_PROVIDER` do `.env`. Quem envia não sabe qual estratégia recebeu: trocar o console pelo SMTP, ou a porta 587 pela 2525, é só configuração.
 
 ### E-mail: envio que não trava nem vaza
