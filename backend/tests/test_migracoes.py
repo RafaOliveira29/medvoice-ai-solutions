@@ -270,3 +270,46 @@ def test_0009_cria_erro_detalhe_nulo_com_vocabulario_fechado_e_desce_e_sobe(
 
     banco_de_migracao.subir("0009")
     assert coluna_erro_detalhe(banco_de_migracao.engine) == ("character varying", "YES", 30)
+
+def tabelas_da_agenda(engine: Engine) -> list[str]:
+    with engine.connect() as conexao:
+        return list(
+            conexao.execute(
+                text(
+                    "SELECT table_name FROM information_schema.tables "
+                    "WHERE table_name IN ('appointments', 'doctor_schedules') ORDER BY 1"
+                )
+            ).scalars()
+        )
+
+def duracoes(engine: Engine) -> Optional[list[int]]:
+    with engine.connect() as conexao:
+        existe = conexao.execute(
+            text(
+                "SELECT 1 FROM information_schema.columns "
+                "WHERE table_name = 'users' AND column_name = 'duracao_consulta_min'"
+            )
+        ).first()
+        if existe is None:
+            return None
+        return list(conexao.execute(text("SELECT duracao_consulta_min FROM users ORDER BY id")).scalars())
+
+def test_0010_cria_a_agenda_da_30_minutos_as_contas_existentes_e_desce_e_sobe(
+    banco_de_migracao: BancoDeMigracao,
+) -> None:
+    banco_de_migracao.subir("0009")
+    with banco_de_migracao.engine.begin() as conexao:
+        inserir_medico(conexao, "medica@teste.com", "000040-SP", ativo=True)
+        inserir_medico(conexao, "medico@teste.com", "000041-SP", ativo=False)
+
+    banco_de_migracao.subir("0010")
+    assert tabelas_da_agenda(banco_de_migracao.engine) == ["appointments", "doctor_schedules"]
+    assert duracoes(banco_de_migracao.engine) == [30, 30]
+
+    banco_de_migracao.descer("0009")
+    assert tabelas_da_agenda(banco_de_migracao.engine) == []
+    assert duracoes(banco_de_migracao.engine) is None
+
+    banco_de_migracao.subir("0010")
+    assert tabelas_da_agenda(banco_de_migracao.engine) == ["appointments", "doctor_schedules"]
+    assert duracoes(banco_de_migracao.engine) == [30, 30]
