@@ -1,6 +1,6 @@
 # 04 — Fluxo Ponta a Ponta
 
-**Última atualização:** 2026-10-16
+**Última atualização:** 2026-10-21
 
 Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada etapa.
 
@@ -244,7 +244,7 @@ update_data = ConsultationInternalUpdate(
 self.update_consultation(consultation_id, update_data)
 ```
 
-Se algo falhar em qualquer ponto, um bloco `try/except` grava `status="erro_processamento"`. O `ConsultationInternalUpdate` é o DTO **interno** — só o upload do áudio e este processamento o usam para gravar status, áudio e transcrição; a API pública não tem esses campos.
+Se algo falhar em qualquer ponto, o `except` primeiro **desfaz a transação** (`rollback`) — um erro do banco deixa a sessão numa transação abortada, e sem isso a própria gravação da falha estouraria e a consulta ficaria em "processando" para sempre — e depois grava `status="erro_processamento"` com a **causa** em `erro_detalhe`, de um vocabulário fechado: `audio_ilegivel` (o ffmpeg não leu o arquivo), `transcricao` (outra falha do Whisper), `laudo_tempo_esgotado` (o Gemini passou de 60 s por tentativa ou 120 s no total), `laudo_cota` (cota do Gemini esgotada), `laudo` (outra falha do Gemini) ou `banco`. Se só o laudo falhou, a **transcrição já feita é gravada** junto com o erro. O log do backend registra o id da consulta, a causa, o tipo da exceção e o arquivo e a linha de origem — nunca a mensagem da exceção nem o traceback, que podem repetir a transcrição ou o laudo. Se até a gravação da falha falhar (banco fora do ar), a tarefa não derruba nada: registra no log, e a **varredura do início do servidor** encerra a consulta. Essa varredura roda no `lifespan` do app: toda consulta ainda em `processando` quando o backend sobe vira `erro_processamento` com a causa `interrompido`, porque a tarefa em segundo plano morre com o processo (um restart ou o `--reload` do uvicorn no meio do processamento) e nunca terminaria. O `ConsultationInternalUpdate` é o DTO **interno** — só o upload do áudio e este processamento o usam para gravar status, áudio e transcrição; a API pública não tem esses campos.
 
 ## Passo 8 — Visualizar e editar o laudo
 

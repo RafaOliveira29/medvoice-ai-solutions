@@ -1,6 +1,6 @@
 # 08 — Modelo Físico do Banco de Dados
 
-**Última atualização:** 2026-10-16
+**Última atualização:** 2026-10-21
 **SGBD:** PostgreSQL 16 (container Docker `medvoice-postgres`)
 
 Modelo relacional com **4 tabelas de domínio**, **1 tabela de junção** e **1 tabela de credenciais** (`auth_tokens`), e **8 relacionamentos** (seis 1:N, um 1:1 opcional e um N:N). Descrito pelos `models/` (SQLAlchemy) e versionado por migrações Alembic em `backend/alembic/versions/`: `0001_baseline` (o schema da parte 1), `0002_integridade` (paciente obrigatório, exclusão em cascata, datas com fuso, `created_at`/`updated_at`), `0003_email_unico` (e-mail de paciente único, sem diferenciar maiúsculas), `0004_status_consulta` (status da consulta restrito ao vocabulário do `enums.py` por CHECK), `0005_users` (as contas de acesso dos três perfis — médico, recepcionista e paciente — e o vínculo opcional entre paciente e conta), `0006_autoria` (o médico dono de cada consulta e de cada receita), `0007_auth_tokens` (os links descartáveis de primeiro acesso e de redefinição de senha, guardados só como hash) e `0008_liberado_em` (quando o laudo revisado pelo médico foi liberado ao paciente). Além delas, o banco guarda a tabela técnica `alembic_version`, com uma linha: a revisão aplicada. A DDL abaixo é a do `pg_dump --schema-only` do banco real, e o dicionário de dados separa **o que o banco garante** do **que só a aplicação valida**.
@@ -58,6 +58,7 @@ erDiagram
         text laudo
         varchar status
         timestamptz liberado_em
+        varchar erro_detalhe
         timestamptz updated_at
     }
     prescriptions {
@@ -104,6 +105,7 @@ erDiagram
 - **Uma conta por e-mail e por CRM:** o índice único `uq_users_email_lower` (sobre `lower(email)`) recusa `a@x.com` quando já existe `A@x.com`; o `uq_users_crm` (parcial, só onde há CRM) impede dois médicos com o mesmo CRM.
 - **Conta sem senha é um estado, não um erro:** `password_hash` nulo significa conta criada que ainda aguarda o primeiro acesso. A senha nunca é gravada em texto: só o hash bcrypt (`backend/app/utils/security.py`). `is_active`, `token_version`, `failed_attempts` e `locked_until` sustentam a desativação, a revogação de sessões e o bloqueio por tentativas das próximas entregas.
 - **Status com vocabulário fechado:** a CHECK `ck_consultations_status` só aceita `pendente`, `processando`, `finalizada` e `erro_processamento` (o `StatusConsulta` de `backend/app/models/enums.py`) — um `UPDATE ... SET status='concluída'` é recusado pelo banco.
+- **Causa da falha com vocabulário fechado:** a CHECK `ck_consultations_erro_detalhe` só aceita `audio_ilegivel`, `transcricao`, `laudo_tempo_esgotado`, `laudo_cota`, `laudo`, `banco` e `interrompido` (o `CausaErroProcessamento` de `backend/app/models/enums.py`). A coluna guarda um **código**, nunca a mensagem da exceção: o texto de um erro do Gemini ou do driver do banco pode trazer trecho da consulta, URL ou chave, e chegaria à tela do médico.
 - **Link descartável guardado só como hash:** `auth_tokens.token_hash` é `CHAR(64)` com a CHECK `ck_auth_tokens_token_hash_sha256` (`token_hash ~ '^[0-9a-f]{64}$'`): o banco só aceita o **sha256 em hexadecimal** do token, e recusa o token em claro (43 caracteres em base64url) — quem lê a tabela não encontra nenhum valor que funcione como link. O índice único `uq_auth_tokens_token_hash` localiza o link pelo hash, e a CHECK `ck_auth_tokens_tipo` restringe o tipo a `primeiro_acesso` e `reset_senha` (o `TipoToken` do `enums.py`).
 - **Links pendentes e histórico por conta:** o índice parcial `ix_auth_tokens_pendentes_expira_em` cobre só os links ainda não usados nem invalidados, e o `ix_auth_tokens_user_id_tipo_created_at` (`user_id, tipo, created_at DESC`) acha os links de uma conta, do mais novo ao mais antigo — o que serve para invalidar os anteriores e para limitar pedidos repetidos de redefinição.
 - **Consulta por médico em ordem de data:** os índices `ix_consultations_medico_id_data` e `ix_prescriptions_medico_id_data` (`medico_id, data DESC`) servem às listagens "os registros deste médico, do mais recente ao mais antigo" da agenda e da busca.
@@ -114,7 +116,7 @@ Criar uma coluna `NOT NULL` direto numa tabela com linhas falha: as linhas exist
 
 ---
 
-## DDL real (extraída do PostgreSQL via `pg_dump --schema-only`, revisão `0008`)
+## DDL real (extraída do PostgreSQL via `pg_dump --schema-only`, revisão `0009`)
 
 ```sql
 CREATE TABLE public.users (
@@ -161,6 +163,8 @@ CREATE TABLE public.consultations (
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     medico_id integer NOT NULL,
     liberado_em timestamp with time zone,
+    erro_detalhe character varying(30),
+    CONSTRAINT ck_consultations_erro_detalhe CHECK (((erro_detalhe)::text = ANY ((ARRAY['audio_ilegivel'::character varying, 'transcricao'::character varying, 'laudo_tempo_esgotado'::character varying, 'laudo_cota'::character varying, 'laudo'::character varying, 'banco'::character varying, 'interrompido'::character varying])::text[]))),
     CONSTRAINT ck_consultations_status CHECK (((status)::text = ANY ((ARRAY['pendente'::character varying, 'processando'::character varying, 'finalizada'::character varying, 'erro_processamento'::character varying])::text[])))
 );
 
@@ -274,6 +278,7 @@ Cada tabela separa **duas camadas de regra**:
 | `observations` | varchar | pode ser nulo | opcional, até 1000 caracteres; em branco vira nulo |
 | `user_id` | integer | pode ser nulo (ficha sem conta); **FK → `users.id`**, `ON DELETE SET NULL`; único onde houver (`uq_patients_user_id`, parcial) — uma conta, no máximo uma ficha | não exposto pela API (o vínculo é criado no fluxo de acesso do paciente, Sprint 3) |
 | `created_at` | timestamptz | `DEFAULT now()`; **pode ser nulo** | o ORM grava `agora()`; não é editável pela API |
+| `erro_detalhe` | varchar(30) | pode ser nulo; **CHECK `ck_consultations_erro_detalhe`** com as 7 causas (revisão `0009`, sem preenchimento: a causa dos erros anteriores nunca foi registrada) | enum `CausaErroProcessamento`; gravado só pelo processamento da IA quando ele falha (`erro_processamento`) e pela varredura do início do servidor (`interrompido`); o sucesso e um áudio novo o voltam a nulo; sai no `ConsultationResponse`, nunca no `/me` do paciente |
 | `updated_at` | timestamptz | `NOT NULL`, `DEFAULT now()` **só na inserção** | o ORM a atualiza a cada alteração |
 
 ### `consultations`

@@ -231,3 +231,42 @@ def test_0008_cria_liberado_em_nulo_sem_liberar_os_laudos_existentes_e_desce_e_s
 
     banco_de_migracao.subir("0008")
     assert coluna_liberado_em(banco_de_migracao.engine) == ("timestamp with time zone", "YES")
+
+def coluna_erro_detalhe(engine: Engine) -> Optional[tuple[str, str, int]]:
+    with engine.connect() as conexao:
+        linha = conexao.execute(
+            text(
+                "SELECT data_type, is_nullable, character_maximum_length FROM information_schema.columns "
+                "WHERE table_name = 'consultations' AND column_name = 'erro_detalhe'"
+            )
+        ).first()
+    return tuple(linha) if linha else None
+
+def test_0009_cria_erro_detalhe_nulo_com_vocabulario_fechado_e_desce_e_sobe(
+    banco_de_migracao: BancoDeMigracao,
+) -> None:
+    banco_de_migracao.subir("0008")
+    with banco_de_migracao.engine.begin() as conexao:
+        medico_id = inserir_medico(conexao, "medica@teste.com", "000021-SP", ativo=True)
+        paciente_id = inserir(conexao, "patients", name="Paciente")
+        consulta_id = inserir(
+            conexao, "consultations", paciente_id=paciente_id, medico_id=medico_id, status="erro_processamento"
+        )
+
+    banco_de_migracao.subir("0009")
+    with banco_de_migracao.engine.connect() as conexao:
+        detalhe = conexao.execute(
+            text("SELECT erro_detalhe FROM consultations WHERE id = :id"), {"id": consulta_id}
+        ).scalar_one()
+
+    assert coluna_erro_detalhe(banco_de_migracao.engine) == ("character varying", "YES", 30)
+    assert detalhe is None
+    with pytest.raises(IntegrityError, match="ck_consultations_erro_detalhe"):
+        with banco_de_migracao.engine.begin() as conexao:
+            conexao.execute(text("UPDATE consultations SET erro_detalhe = 'desconhecida'"))
+
+    banco_de_migracao.descer("0008")
+    assert coluna_erro_detalhe(banco_de_migracao.engine) is None
+
+    banco_de_migracao.subir("0009")
+    assert coluna_erro_detalhe(banco_de_migracao.engine) == ("character varying", "YES", 30)
