@@ -33,6 +33,21 @@ $text-muted: #64748b;
   font-size: 0.95rem;
 }
 
+.agenda__agendar {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
+  padding: 0 1rem;
+  border-radius: 0.5rem;
+  background: $primary;
+  color: #fff;
+  font-weight: 600;
+
+  &:hover {
+    background: $primary-hover;
+  }
+}
+
 .agenda__medico {
   display: flex;
   flex-direction: column;

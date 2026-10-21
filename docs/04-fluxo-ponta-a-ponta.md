@@ -87,6 +87,7 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 |------|:------:|:-------------:|:--------:|
 | `/` (início) | vai para `/agenda` | vai para `/agenda` | vai para `/portal` |
 | Agenda (`/agenda`) — a mesma tela, três leituras | ✅ a própria | ✅ de todos os médicos | ✅ a própria |
+| Agendar (`/agendar`) | sem acesso | ✅ para um paciente | ✅ para si |
 | Lista, cadastro e edição de paciente (`/patients`, `/patients/new`, `/patients/edit/:id`) | ✅ | ✅ | sem acesso |
 | Perfil do paciente (`/patients/:id`, com histórico clínico) | ✅ | vai para a **edição do cadastro** (`/patients/edit/:id`) | sem acesso |
 | Consulta (iniciar, gravar, processar, laudo) e receita | ✅ | sem acesso | sem acesso |
@@ -125,7 +126,23 @@ Uma tela só (`pages/agenda`) para os três perfis — é o início do médico e
 - Cancelados e faltas aparecem esmaecidos e sem ações. Um realizado cuja consulta foi apagada fica só com o selo, sem link.
 - A tela tem um relógio de um minuto: **Marcar falta** se libera sozinho quando o horário termina, sem recarregar.
 - Estados: "Carregando a agenda...", erro com **Tentar novamente**, "Nenhum agendamento em sex, 06/11." no dia vazio. O paciente cuja conta ainda não tem ficha vê a mesma orientação do portal.
-- Ainda não: agendar pela tela e o vínculo do **Atender** com a consulta gravada chegam nas próximas entregas.
+- O paciente e a recepcionista têm, no topo, o botão **Agendar consulta** (abaixo). A agenda aberta com `?dia=AAAA-MM-DD` começa nesse dia — é para onde o "Ver na agenda" do agendamento leva.
+- Ainda não: o vínculo do **Atender** com a consulta gravada chega na próxima entrega.
+
+### Agendar uma consulta (`/agendar`, frontend)
+
+Uma tela só (`pages/agendar`) para o paciente e para a recepcionista (o médico não agenda: `/sem-acesso`). Os passos aparecem um depois do outro, e mudar um passo desfaz os seguintes:
+
+1. **Paciente** — só a recepcionista: a lista de pacientes, em ordem alfabética (`GET /patients`).
+2. **Especialidade** — só as que têm médico, tiradas da lista de médicos (`GET /doctors`).
+3. **Médico** — os da especialidade escolhida.
+4. **Dia** — a faixa da semana, começando hoje; **‹ ›** troca de semana (não volta antes da semana atual).
+5. **Horário** — os horários livres do médico naquele dia (`GET /doctors/{id}/free-slots?data=`): os ocupados e os que já passaram não aparecem. Dia sem horário: "Nenhum horário livre neste dia."
+6. **Confirmar** — o resumo ("sex, 06/11 às 14:30 com Dra. Helena Martins") e **Confirmar agendamento**: `POST /me/appointments` para o paciente, `POST /appointments` (com o paciente) para a recepcionista. O horário vai ao servidor exatamente como veio da lista de livres.
+
+- **Deu certo:** a confirmação fica na tela ("Agendado: … — Ver na agenda"), e os horários do dia recarregam: o escolhido já não está mais lá. A recepcionista pode agendar o próximo paciente sem sair da tela.
+- **Alguém pegou o horário antes (409):** a tela mostra o motivo que o servidor deu ("Esse horário acabou de ser ocupado.", "Esse horário não está mais disponível." ou "O paciente já tem um agendamento nesse horário."), desfaz a escolha e recarrega os horários sozinha — é a corrida de duas abas no mesmo horário terminando num comportamento visível, não num erro seco.
+- O paciente cuja conta ainda não tem ficha vê a mesma orientação do portal, sem o formulário.
 
 | Rota | Quem chama | Entrada | Resposta |
 |------|-----------|---------|----------|

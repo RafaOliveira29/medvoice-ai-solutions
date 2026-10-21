@@ -256,6 +256,8 @@ Classe-base que centraliza a URL da API e o `HttpClient`; `PatientService`, `Con
 - **Uma chamada por semana:** a lista da semana fica num `signal`; o dia escolhido, a contagem da faixa e os cartões do dia são `computed` sobre ela. Só a troca de semana (ou de médico, na recepção) chama o servidor de novo, e um carregamento novo cancela o anterior.
 - **Relógio da tela:** o "agora" é um `signal` renovado a cada minuto (`interval` com `takeUntilDestroyed`), para os botões que dependem da hora (Marcar falta, Cancelar do paciente) não mentirem com a agenda aberta o turno inteiro. Os dias da agenda são montados pelo relógio local (`utils/data-local.ts`): o `toISOString()` daria o dia em UTC, que em São Paulo vira o seguinte depois das 21 h.
 
+- **Agendar como passos derivados:** na `agendar`, cada escolha (paciente, especialidade, médico, dia, horário) é um `signal`; as listas de cada passo (especialidades com médico, médicos da especialidade, semana) são `computed`, e escolher um passo zera os seguintes. O 409 do agendamento não é tratado como falha: a tela mostra o `detail` do servidor e recarrega os horários livres, porque a resposta certa a "alguém pegou esse horário" é a lista atualizada.
+
 ### Outros padrões observados
 - **Container/Presentational** (Smart vs Dumb Components).
 - **Reactive Forms** (validação declarativa no `patient-form` e no `login-form`).
