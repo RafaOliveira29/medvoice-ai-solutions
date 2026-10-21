@@ -1,5 +1,5 @@
 from typing import Optional
-from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, Enum, Index, Integer, String, func, true
+from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, Enum, Index, Integer, SmallInteger, String, func, true
 from sqlalchemy.orm import relationship
 from app.database import Base
 from app.models.enums import Especialidade, Papel
@@ -40,6 +40,7 @@ class User(Base):
     password_changed_at = Column(DateTime(timezone=True), nullable=True)
     failed_attempts = Column(Integer, nullable=False, default=0, server_default="0")
     locked_until = Column(DateTime(timezone=True), nullable=True)
+    duracao_consulta_min = Column(SmallInteger, nullable=False, default=30, server_default="30")
     created_at = Column(DateTime(timezone=True), nullable=False, default=agora, server_default=func.now())
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
 
@@ -49,6 +50,7 @@ class User(Base):
             " OR (role <> 'medico' AND crm IS NULL AND specialty IS NULL)",
             name="ck_users_doctor_fields",
         ),
+        CheckConstraint("duracao_consulta_min > 0", name="ck_users_duracao_consulta_min"),
         Index("uq_users_email_lower", func.lower(email), unique=True),
         Index("uq_users_crm", crm, unique=True, postgresql_where=crm.isnot(None)),
     )
