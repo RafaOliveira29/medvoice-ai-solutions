@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, ChangeDetectionStrategy, DestroyRef, computed, inject, input, output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { NavigationEnd, Router, RouterModule } from '@angular/router';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -13,20 +13,26 @@ import { ItemMenu, MENU_POR_PAPEL, ROTULO_PAPEL } from './menu-por-papel';
   templateUrl: './sidebar.component.html',
   styleUrls: ['./sidebar.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '[class.is-collapsed]': 'collapsed()' }
+  host: { '[class.is-collapsed]': 'recolhida()', '[class.is-open]': 'aberta()' }
 })
 export class SidebarComponent {
   private static readonly STORAGE_KEY = 'medvoice-sidebar-collapsed';
+  private static readonly LARGURA_DA_GAVETA = '(max-width: 767.98px)';
 
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
-  // No celular a sidebar aberta ocupa 240 px de uma tela de 375: lá ela começa recolhida, e o que a pessoa escolhe não vira a preferência do computador.
-  private readonly telaEstreita = typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 639.98px)').matches;
+  readonly aberta = input(false);
+  // Tocar no item da página atual não gera NavigationEnd: a gaveta precisa do aviso para fechar.
+  readonly itemEscolhido = output<void>();
 
-  collapsed = signal<boolean>(this.telaEstreita || this.readInitialState());
+  private readonly modoGaveta = signal<boolean>(false);
+  collapsed = signal<boolean>(this.readInitialState());
   saindo = signal<boolean>(false);
+
+  // Na gaveta do celular o menu abre sempre inteiro; recolher em ícones é preferência só do computador.
+  readonly recolhida = computed(() => !this.modoGaveta() && this.collapsed());
 
   readonly usuario = this.auth.usuario;
   readonly inicio = computed(() => this.auth.rotaInicial());
@@ -61,6 +67,15 @@ export class SidebarComponent {
   // Dois itens na mesma tela (Início e Meus dados, no portal) se separam pelo fragmento da URL.
   private readonly fragmentoAtivo = computed(() => this.url().split('#')[1] ?? null);
 
+  constructor() {
+    if (typeof window.matchMedia !== 'function') return;
+    const gaveta = window.matchMedia(SidebarComponent.LARGURA_DA_GAVETA);
+    this.modoGaveta.set(gaveta.matches);
+    const aoMudar = (evento: MediaQueryListEvent): void => this.modoGaveta.set(evento.matches);
+    gaveta.addEventListener('change', aoMudar);
+    this.destroyRef.onDestroy(() => gaveta.removeEventListener('change', aoMudar));
+  }
+
   ativo(item: ItemMenu): boolean {
     return item.rota === this.rotaAtiva() && (item.fragmento ?? null) === this.fragmentoAtivo();
   }
@@ -68,7 +83,6 @@ export class SidebarComponent {
   toggle(): void {
     const next = !this.collapsed();
     this.collapsed.set(next);
-    if (this.telaEstreita) return;
     try {
       localStorage.setItem(SidebarComponent.STORAGE_KEY, next ? '1' : '0');
     } catch {
