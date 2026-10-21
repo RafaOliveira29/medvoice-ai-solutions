@@ -23,6 +23,13 @@ export class AppointmentService extends BaseService {
     return this.http.get<Appointment[]>(this.base(), { params });
   }
 
+  agendar(medicoId: number, inicio: string, pacienteId: number | null = null): Observable<Appointment> {
+    const corpo = this.auth.papel() === 'paciente'
+      ? { medico_id: medicoId, inicio }
+      : { medico_id: medicoId, paciente_id: pacienteId, inicio };
+    return this.http.post<Appointment>(this.base(), corpo);
+  }
+
   mudarStatus(id: number, status: StatusPorAcao): Observable<Appointment> {
     return this.http.patch<Appointment>(`${this.base()}/${id}/status`, { status });
   }

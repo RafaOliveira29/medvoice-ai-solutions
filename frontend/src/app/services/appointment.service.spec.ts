@@ -99,6 +99,28 @@ describe('AppointmentService', () => {
     expect(recebido?.status).toBe('confirmado');
   });
 
+  it('o paciente agenda pelo /me/appointments só com o médico e o início, que vai intacto', () => {
+    const inicio = '2026-11-06T17:30:00+00:00';
+    let recebido: Appointment | undefined;
+
+    servicoDo('paciente').agendar(3, inicio).subscribe(agendamento => (recebido = agendamento));
+    const pedido = controle.expectOne(`${API}/me/appointments`);
+    pedido.flush(AGENDAMENTO, { status: 201, statusText: 'Created' });
+
+    expect(pedido.request.method).toBe('POST');
+    expect(pedido.request.body).toEqual({ medico_id: 3, inicio });
+    expect(recebido).toEqual(AGENDAMENTO);
+  });
+
+  it('a recepção agenda pelo /appointments informando o paciente', () => {
+    servicoDo('recepcionista').agendar(3, '2026-11-06T17:30:00+00:00', 9).subscribe();
+    const pedido = controle.expectOne(`${API}/appointments`);
+    pedido.flush({ ...AGENDAMENTO, origem: 'recepcao' }, { status: 201, statusText: 'Created' });
+
+    expect(pedido.request.method).toBe('POST');
+    expect(pedido.request.body).toEqual({ medico_id: 3, paciente_id: 9, inicio: '2026-11-06T17:30:00+00:00' });
+  });
+
   it('o paciente cancela pelo /me/appointments/{id}/status', () => {
     servicoDo('paciente').mudarStatus(12, 'cancelado').subscribe();
     const pedido = controle.expectOne(`${API}/me/appointments/12/status`);
