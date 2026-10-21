@@ -1,6 +1,25 @@
 <div class="app-shell">
   @if (auth.logado()) {
-    <app-sidebar></app-sidebar>
+    <header class="app-shell__topbar">
+      <button
+        type="button"
+        class="app-shell__menu"
+        (click)="abrirMenu()"
+        aria-label="Abrir menu"
+        aria-controls="menu-principal"
+        [attr.aria-expanded]="menuAberto()">
+        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+        </svg>
+      </button>
+      <a [routerLink]="auth.rotaInicial()" class="app-shell__brand">
+        <img class="app-shell__logo" src="logo.svg" alt="MedVoice AI Solutions" />
+      </a>
+    </header>
+    <app-sidebar [aberta]="menuAberto()" (itemEscolhido)="fecharMenu()"></app-sidebar>
+    @if (menuAberto()) {
+      <div class="app-shell__backdrop" aria-hidden="true" (click)="fecharMenu()"></div>
+    }
   }
   <main class="app-shell__main">
     <router-outlet></router-outlet>

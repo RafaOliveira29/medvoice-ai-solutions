@@ -1,16 +1,16 @@
-<aside class="sidebar">
+<aside class="sidebar" id="menu-principal">
 
   <div class="sidebar__header">
-    <a [routerLink]="inicio()" class="sidebar__brand" *ngIf="!collapsed()">
+    <a [routerLink]="inicio()" class="sidebar__brand" *ngIf="!recolhida()" (click)="itemEscolhido.emit()">
       <img class="sidebar__logo" src="logo.svg" alt="MedVoice AI Solutions" />
     </a>
     <button
       type="button"
       class="sidebar__toggle"
       (click)="toggle()"
-      [attr.aria-label]="collapsed() ? 'Expandir menu' : 'Retrair menu'"
-      [attr.aria-expanded]="!collapsed()">
-      <svg class="sidebar__chevron" [class.is-collapsed]="collapsed()" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      [attr.aria-label]="recolhida() ? 'Expandir menu' : 'Retrair menu'"
+      [attr.aria-expanded]="!recolhida()">
+      <svg class="sidebar__chevron" [class.is-collapsed]="recolhida()" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path>
       </svg>
     </button>
@@ -25,30 +25,31 @@
         class="sidebar__item"
         [class.is-active]="ativo(item)"
         [attr.aria-current]="ativo(item) ? 'page' : null"
-        [attr.title]="collapsed() ? item.rotulo : null">
+        [attr.title]="recolhida() ? item.rotulo : null"
+        (click)="itemEscolhido.emit()">
         <svg class="sidebar__icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" [attr.d]="item.icone"></path>
         </svg>
-        <span class="sidebar__label" *ngIf="!collapsed()">{{ item.rotulo }}</span>
+        <span class="sidebar__label" *ngIf="!recolhida()">{{ item.rotulo }}</span>
       </a>
 
       <ng-template #emBreve>
         <span
           class="sidebar__item is-disabled"
           aria-disabled="true"
-          [attr.title]="collapsed() ? item.rotulo + ' (em breve)' : null">
+          [attr.title]="recolhida() ? item.rotulo + ' (em breve)' : null">
           <svg class="sidebar__icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" [attr.d]="item.icone"></path>
           </svg>
-          <span class="sidebar__label" *ngIf="!collapsed()">{{ item.rotulo }}</span>
-          <span class="sidebar__soon" *ngIf="!collapsed()">em breve</span>
+          <span class="sidebar__label" *ngIf="!recolhida()">{{ item.rotulo }}</span>
+          <span class="sidebar__soon" *ngIf="!recolhida()">em breve</span>
         </span>
       </ng-template>
     </ng-container>
   </nav>
 
   <div class="sidebar__footer">
-    <div class="sidebar__user" *ngIf="!collapsed()">
+    <div class="sidebar__user" *ngIf="!recolhida()">
       <span class="sidebar__user-name">{{ usuario()?.name }}</span>
       <span class="sidebar__user-role">{{ rotuloPapel() }}</span>
     </div>
@@ -58,11 +59,11 @@
       (click)="sair()"
       [disabled]="saindo()"
       aria-label="Sair"
-      [attr.title]="collapsed() ? 'Sair' : null">
+      [attr.title]="recolhida() ? 'Sair' : null">
       <svg class="sidebar__icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path>
       </svg>
-      <span class="sidebar__label" *ngIf="!collapsed()">Sair</span>
+      <span class="sidebar__label" *ngIf="!recolhida()">Sair</span>
     </button>
   </div>
 

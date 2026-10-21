@@ -81,7 +81,8 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 - Fica aceso o item da tela aberta; dentro do perfil e das consultas de um paciente, "Pacientes" continua aceso.
 - O rodapé mostra o nome e o perfil de quem entrou e o botão **Sair**, que chama o `POST /auth/logout` e, mesmo se ele falhar (sessão já vencida ou servidor fora do ar) ou não responder em 5 segundos, limpa a sessão da aba e vai para `/login` — o botão nunca fica preso em "saindo".
 - Trocar de conta troca o menu na hora, sem recarregar a página: o menu é calculado a partir da sessão.
-- **No celular** (tela com menos de 640 px), o menu começa recolhido, só com os ícones (64 px), para a tela — o portal do paciente, por exemplo — caber em 375 px. A pessoa pode abri-lo pela seta; essa escolha não vira a preferência guardada do computador, onde o menu continua começando aberto, ou como a pessoa deixou da última vez.
+- **No celular** (tela com menos de 768 px), o menu sai da lateral e vira uma **gaveta**: o topo da tela ganha uma barra com o botão de menu (☰) e o logo, e o conteúdo usa a largura inteira. O botão abre a gaveta por cima da tela, com o menu completo e o fundo escurecido; ela fecha ao escolher um item (inclusive o da tela aberta), ao tocar no fundo escurecido, ao trocar de tela e com Esc. No computador o menu segue lateral e recolhível pela seta, e a escolha de recolher fica guardada só ali — no celular a gaveta abre sempre inteira.
+- Ao imprimir o laudo ou a receita, a barra do topo, a gaveta e o fundo escurecido não saem na folha — só o documento.
 
 | Rota | Quem chama | Entrada | Resposta |
 |------|-----------|---------|----------|

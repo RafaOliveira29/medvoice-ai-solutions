@@ -197,3 +197,27 @@ $width-collapsed: 64px;
     cursor: progress;
   }
 }
+
+// Fora da tela a gaveta fica invisível, e não só deslocada, para o Tab não parar em links que ninguém vê.
+@media (max-width: 767.98px) {
+  :host {
+    position: fixed;
+    inset: 0 auto 0 0;
+    height: 100dvh;
+    width: $width-expanded;
+    z-index: 40;
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform 0.2s ease, visibility 0s linear 0.2s;
+  }
+
+  :host(.is-open) {
+    transform: none;
+    visibility: visible;
+    transition: transform 0.2s ease;
+  }
+
+  .sidebar__toggle {
+    display: none;
+  }
+}
