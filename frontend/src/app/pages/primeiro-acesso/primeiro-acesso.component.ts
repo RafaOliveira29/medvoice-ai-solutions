@@ -54,6 +54,7 @@ export class PrimeiroAcessoComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private auth = inject(AuthService);
+  readonly rotaInicial = computed(() => this.auth.rotaInicial());
   private onboarding = inject(OnboardingService);
   private fb = inject(FormBuilder);
   private destroyRef = inject(DestroyRef);
@@ -156,8 +157,10 @@ export class PrimeiroAcessoComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
+          // O passo de agendar não é guardado: com a sessão aberta, um F5 cai no /portal, o mesmo destino do "Agora não".
           apagarAndamento();
-          this.router.navigateByUrl(this.auth.rotaInicial());
+          this.enviando.set(false);
+          this.passo.set(indiceDoPasso('agendar'));
         },
         error: (err: unknown) => {
           this.senhaForm.reset();
