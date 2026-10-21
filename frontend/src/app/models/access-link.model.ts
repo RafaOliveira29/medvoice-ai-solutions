@@ -1,4 +1,4 @@
-export type ResultadoDoEnvio = 'enviado' | 'falhou';
+export type ResultadoDoEnvio = 'enviado' | 'falhou' | 'console';
 
 export interface LinkDeAcesso {
   email_mascarado: string;

@@ -117,6 +117,25 @@ describe('AccessLinkModalComponent', () => {
     expect(elemento('#acesso-link')).toBeNull();
   });
 
+  it('no modo de demonstração (console) com o link, avisa que o e-mail não saiu e mantém o link para copiar', () => {
+    responder({ envio: 'console' });
+
+    expect(tela()).toContain('Modo de demonstração: o e-mail não saiu desta máquina. Use o link abaixo.');
+    expect(tela()).not.toContain('Enviado por e-mail');
+    expect(tela()).not.toContain('Não foi possível enviar');
+    expect(elemento<HTMLInputElement>('#acesso-link')?.value).toBe(link);
+    expect(elemento('.modal-actions .btn-primary')?.textContent).toContain('Copiar link');
+  });
+
+  it('no modo de demonstração (console) sem o link, aponta o terminal do servidor', () => {
+    responder({ envio: 'console', link: null });
+
+    expect(tela()).toContain('O link está no terminal do servidor.');
+    expect(tela()).not.toContain('Enviado por e-mail');
+    expect(elemento('#acesso-link')).toBeNull();
+    expect(elemento('.modal-actions .btn-primary')).toBeNull();
+  });
+
   it.each([
     [400, 'O paciente precisa de e-mail cadastrado para receber o link'],
     [409, 'Este paciente já criou a senha e entra pela tela de login com o e-mail e a senha dele.']
