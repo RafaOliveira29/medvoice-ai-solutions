@@ -108,6 +108,18 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 - **Esqueci a senha:** `POST /auth/esqueci-senha` responde **sempre** `202 {"mensagem": "Se o e-mail estiver cadastrado, enviaremos um link para criar uma nova senha."}` — para e-mail cadastrado ou não, byte a byte, para a rota não servir de "fulano é paciente desta clínica?". Para a conta ativa com senha, gera um link de redefinição de **30 minutos** e o envia por e-mail para `FRONTEND_URL/redefinir-senha/<token>`; para a conta que ainda não criou a senha, reenvia o link de **primeiro acesso**. No máximo **3 links por hora** para cada conta: do 4º em diante, a resposta é a mesma e nada é criado nem enviado. O e-mail sai **depois** da resposta, em segundo plano, para o tempo de resposta também não denunciar se o e-mail existe.
 - **Redefinir a senha:** `POST /auth/redefinir-senha/{token}` com `{"nova_senha"}` (a mesma regra de 8 caracteres a 72 bytes) grava a senha, **derruba todas as sessões abertas da conta** — se o motivo foi invasão, o invasor cai na hora —, zera o contador de tentativas e a trava da conta e queima o link: **204**, sem token (a pessoa entra de novo pelo login). Link inválido, já usado, vencido ou de primeiro acesso: **401** "Link inválido ou expirado.". As telas dessas duas rotas ficaram para depois ([07-pontos-de-atencao.md](07-pontos-de-atencao.md)); hoje elas se usam pelo Swagger.
 
+### Primeiro acesso do paciente, de ponta a ponta
+
+O caminho completo, do cadastro feito pela recepção até o paciente no portal. Cada passo tem o detalhe na seção indicada.
+
+1. **A recepção gera o link** — na edição do cadastro, o botão **Gerar acesso** chama `POST /patients/{id}/access-link`: a conta do paciente nasce sem senha, ligada à ficha, e o link de 48 horas é gravado (só o hash) — ver "Liberar o acesso do paciente ao portal".
+2. **O link chega ao paciente** — por e-mail, quando o SMTP está configurado; no modo console da demonstração (`EMAIL_PROVIDER=console`), o e-mail só é impresso no terminal do backend, a resposta traz `envio: "console"` e o modal diz "Modo de demonstração: o e-mail não saiu desta máquina. Use o link abaixo." — com o link para copiar quando `EXPOR_LINK_ACESSO=true`, ou, sem ele, avisando que o link está no terminal do servidor — ver "Cadastrar / selecionar o paciente".
+3. **O paciente abre o link** — a tela `/acesso/<token>` confere o link **sem gastá-lo** (recarregar a página não o perde) e mostra o nome e o e-mail com que ele vai entrar.
+4. **Começa e completa os dados** — o clique em **Começar** troca o link por uma sessão de primeiro acesso de 30 minutos, que só abre as duas rotas do cadastro inicial; idade, sexo, telefone e observações são opcionais.
+5. **Cria a senha** — é **aqui**, e só aqui, que o link é gasto; a resposta já é a sessão completa do paciente, e a tela leva ao `/portal`. Dali em diante ele entra pelo `/login` com o e-mail e a senha.
+
+O passo a passo das telas está em "Primeiro acesso do paciente (frontend)", logo abaixo; o das rotas, em "O paciente abre o link e cria a senha".
+
 ### Primeiro acesso do paciente (frontend)
 
 A conta do paciente nasce de um link de primeiro acesso enviado pela clínica. O link abre a tela `/acesso/<token>` (`pages/primeiro-acesso`): pública, sem menu lateral e pensada primeiro para a tela do celular. O que cada rota faz no servidor está em [O paciente abre o link e cria a senha](#o-paciente-abre-o-link-e-cria-a-senha-primeiro-acesso), no Passo 1.
@@ -135,7 +147,7 @@ A conta do paciente nasce de um link de primeiro acesso enviado pela clínica. O
 
 ### Liberar o acesso do paciente ao portal (link de primeiro acesso)
 
-> Backend pronto; o botão da recepção e as telas do paciente chegam na entrega do frontend.
+> O botão **Gerar acesso** e o modal da recepção estão em "Cadastrar / selecionar o paciente", acima; as telas do paciente, em "Primeiro acesso do paciente (frontend)".
 
 | Rota | Quem chama | Entrada | Resposta |
 |------|-----------|---------|----------|
@@ -149,7 +161,7 @@ A conta do paciente nasce de um link de primeiro acesso enviado pela clínica. O
 
 ### O paciente abre o link e cria a senha (primeiro acesso)
 
-> Backend pronto (rotas na tabela do Passo 0); a tela `/acesso/<token>` vem na entrega do frontend.
+> As rotas estão na tabela do Passo 0; a tela `/acesso/<token>` que as chama está em "Primeiro acesso do paciente (frontend)".
 
 1. **Ver o link** — `GET /auth/primeiro-acesso/{token}`: confere o link **sem gastá-lo** e devolve o nome, o e-mail mascarado e a validade. Pode ser chamado quantas vezes for preciso: o cliente de e-mail, a pré-visualização do WhatsApp e o antivírus abrem o link antes do paciente, e ele pode recarregar a página no meio do cadastro.
 2. **Abrir a sessão de primeiro acesso** — `POST /auth/patient-access` com o token: também não gasta o link. Devolve um token de **30 minutos** e escopo `onboarding`, que só abre as duas rotas seguintes — em qualquer outra (`GET /consultations/`, o prontuário, a agenda) ele recebe **403**. Um link interceptado não lê dado clínico: só cria uma senha.
