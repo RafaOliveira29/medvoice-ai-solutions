@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     UPLOAD_DIR_DOCUMENTOS: Path = BACKEND_DIR / "uploads" / "documentos"
     MAX_UPLOAD_BYTES: int = 25 * 1024 * 1024
     TIMEZONE: str = "America/Sao_Paulo"
+    AGENDA_ANTECEDENCIA_MIN: int = Field(default=60, ge=0)
+    AGENDA_DIAS_FUTUROS_MAX: int = Field(default=30, ge=0)
     EMAIL_PROVIDER: Literal["console", "smtp"] = "console"
     EMAIL_FROM: str = ""
     SMTP_HOST: str = ""
