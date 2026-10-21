@@ -3,7 +3,7 @@
 **Última atualização:** 2026-10-21
 **SGBD:** PostgreSQL 16 (container Docker `medvoice-postgres`)
 
-Modelo relacional com **4 tabelas de domínio**, **1 tabela de junção** e **1 tabela de credenciais** (`auth_tokens`), e **8 relacionamentos** (seis 1:N, um 1:1 opcional e um N:N). Descrito pelos `models/` (SQLAlchemy) e versionado por migrações Alembic em `backend/alembic/versions/`: `0001_baseline` (o schema da parte 1), `0002_integridade` (paciente obrigatório, exclusão em cascata, datas com fuso, `created_at`/`updated_at`), `0003_email_unico` (e-mail de paciente único, sem diferenciar maiúsculas), `0004_status_consulta` (status da consulta restrito ao vocabulário do `enums.py` por CHECK), `0005_users` (as contas de acesso dos três perfis — médico, recepcionista e paciente — e o vínculo opcional entre paciente e conta), `0006_autoria` (o médico dono de cada consulta e de cada receita), `0007_auth_tokens` (os links descartáveis de primeiro acesso e de redefinição de senha, guardados só como hash) e `0008_liberado_em` (quando o laudo revisado pelo médico foi liberado ao paciente). Além delas, o banco guarda a tabela técnica `alembic_version`, com uma linha: a revisão aplicada. A DDL abaixo é a do `pg_dump --schema-only` do banco real, e o dicionário de dados separa **o que o banco garante** do **que só a aplicação valida**.
+Modelo relacional com **6 tabelas de domínio**, **1 tabela de junção** e **1 tabela de credenciais** (`auth_tokens`), e **14 relacionamentos** (onze 1:N, dois 1:1 opcionais e um N:N). Descrito pelos `models/` (SQLAlchemy) e versionado por migrações Alembic em `backend/alembic/versions/`: `0001_baseline` (o schema da parte 1), `0002_integridade` (paciente obrigatório, exclusão em cascata, datas com fuso, `created_at`/`updated_at`), `0003_email_unico` (e-mail de paciente único, sem diferenciar maiúsculas), `0004_status_consulta` (status da consulta restrito ao vocabulário do `enums.py` por CHECK), `0005_users` (as contas de acesso dos três perfis — médico, recepcionista e paciente — e o vínculo opcional entre paciente e conta), `0006_autoria` (o médico dono de cada consulta e de cada receita), `0007_auth_tokens` (os links descartáveis de primeiro acesso e de redefinição de senha, guardados só como hash) `0008_liberado_em` (quando o laudo revisado pelo médico foi liberado ao paciente), `0009_erro_detalhe` (a causa de uma falha do processamento da IA, num vocabulário fechado) e `0010_agenda` (os agendamentos, as janelas de atendimento de cada médico e a duração da consulta, com o índice que impede dois agendamentos ativos no mesmo horário). Além delas, o banco guarda a tabela técnica `alembic_version`, com uma linha: a revisão aplicada. A DDL abaixo é a do `pg_dump --schema-only` do banco real, e o dicionário de dados separa **o que o banco garante** do **que só a aplicação valida**.
 
 ---
 
@@ -20,6 +20,12 @@ erDiagram
     patients ||--o{ prescriptions : "possui"
     consultations ||--o{ consultation_prescriptions : "vincula"
     prescriptions ||--o{ consultation_prescriptions : "vincula"
+    users ||--o{ doctor_schedules : "atende nas janelas"
+    users ||--o{ appointments : "é agendado"
+    patients ||--o{ appointments : "agenda"
+    consultations |o--o| appointments : "realiza"
+    users ||--o{ appointments : "cria o agendamento"
+    users |o--o{ appointments : "cancela"
     users {
         integer id PK
         varchar name
@@ -33,6 +39,7 @@ erDiagram
         timestamptz password_changed_at
         integer failed_attempts
         timestamptz locked_until
+        smallint duracao_consulta_min
         timestamptz created_at
         timestamptz updated_at
     }
@@ -85,6 +92,29 @@ erDiagram
         integer criado_por_user_id FK
         timestamptz created_at
     }
+    doctor_schedules {
+        integer id PK
+        integer medico_id FK
+        smallint dia_semana
+        time hora_inicio
+        time hora_fim
+    }
+    appointments {
+        integer id PK
+        integer medico_id FK
+        integer paciente_id FK
+        timestamptz inicio
+        timestamptz fim
+        varchar status
+        varchar origem
+        text observacao
+        integer consultation_id FK
+        integer criado_por_user_id FK
+        integer cancelado_por_user_id FK
+        timestamptz cancelado_em
+        timestamptz created_at
+        timestamptz updated_at
+    }
 ```
 
 - **users** `0..1 ── 0..1` **patients**: a ficha do paciente pode ter uma conta de acesso (FK `patients.user_id → users.id`, **opcional**, `ON DELETE SET NULL`), e uma conta se liga a no máximo uma ficha (índice único parcial `uq_patients_user_id`). O prontuário existe sem conta — o paciente cadastrado pela recepção ainda não fez o primeiro acesso —, e excluir a conta desvincula a ficha sem apagar o prontuário. Contas de médico e de recepcionista não se ligam a ficha nenhuma.
@@ -93,6 +123,11 @@ erDiagram
 - **patients** `1 ──< N` **consultations**: um paciente possui várias consultas; **toda** consulta pertence a um paciente (FK `consultations.paciente_id → patients.id`, `NOT NULL`, `ON DELETE CASCADE`).
 - **patients** `1 ──< N` **prescriptions**: um paciente possui várias receitas; **toda** receita pertence a um paciente (FK `prescriptions.paciente_id → patients.id`, `NOT NULL`, `ON DELETE CASCADE`).
 - **consultations** `N >──< N` **prescriptions**: uma receita pode constar em vários laudos e um laudo pode ter várias receitas — sempre do **mesmo paciente** (regra garantida na camada de serviço). O vínculo é materializado pela tabela de junção **consultation_prescriptions** (PK composta + duas FKs com `ON DELETE CASCADE`).
+
+- **users** `1 ──< N` **doctor_schedules**: cada linha é uma **janela de atendimento** do médico num dia da semana (FK `doctor_schedules.medico_id → users.id`, `NOT NULL`, `ON DELETE RESTRICT`). Um dia com dois turnos tem duas linhas; o almoço é a **ausência** de janela entre elas — não existe tabela de bloqueios.
+- **users** `1 ──< N` **appointments** (o médico) e **patients** `1 ──< N` **appointments**: todo agendamento é de um médico e de um paciente (FKs `appointments.medico_id → users.id`, `ON DELETE RESTRICT`, e `appointments.paciente_id → patients.id`, `ON DELETE CASCADE`). O agendamento não é histórico clínico: excluir o cadastro de um paciente sem consulta nem receita leva junto os agendamentos dele; o paciente que já foi atendido tem consulta, e a consulta já impede a exclusão.
+- **consultations** `0..1 ── 0..1` **appointments**: o agendamento realizado aponta a consulta que nasceu dele (FK `appointments.consultation_id → consultations.id`, opcional, **única** — uma consulta pertence a no máximo um agendamento —, `ON DELETE SET NULL`: a consulta apagada pelo médico solta o agendamento, que continua no registro da agenda).
+- **users** `1 ──< N` **appointments** (quem criou) e **users** `0..1 ──< N` **appointments** (quem cancelou): o agendamento guarda a conta que o criou (`criado_por_user_id`, `NOT NULL`) e, se cancelado, a que cancelou (`cancelado_por_user_id`, opcional), ambas `ON DELETE RESTRICT` — as contas são desativadas, nunca apagadas.
 
 > **Cardinalidade conferida com a DDL:** no diagrama, a barra dupla (`||`) só aparece do lado cuja FK é `NOT NULL` — toda consulta e toda receita têm um paciente e um médico, e todo vínculo tem uma consulta e uma receita. O círculo (`o`) marca o lado opcional: a ficha de paciente sem conta, a conta (de médico ou recepcionista) sem ficha, o paciente ainda sem consultas, a conta que não é dona de nenhum registro.
 
@@ -109,14 +144,38 @@ erDiagram
 - **Link descartável guardado só como hash:** `auth_tokens.token_hash` é `CHAR(64)` com a CHECK `ck_auth_tokens_token_hash_sha256` (`token_hash ~ '^[0-9a-f]{64}$'`): o banco só aceita o **sha256 em hexadecimal** do token, e recusa o token em claro (43 caracteres em base64url) — quem lê a tabela não encontra nenhum valor que funcione como link. O índice único `uq_auth_tokens_token_hash` localiza o link pelo hash, e a CHECK `ck_auth_tokens_tipo` restringe o tipo a `primeiro_acesso` e `reset_senha` (o `TipoToken` do `enums.py`).
 - **Links pendentes e histórico por conta:** o índice parcial `ix_auth_tokens_pendentes_expira_em` cobre só os links ainda não usados nem invalidados, e o `ix_auth_tokens_user_id_tipo_created_at` (`user_id, tipo, created_at DESC`) acha os links de uma conta, do mais novo ao mais antigo — o que serve para invalidar os anteriores e para limitar pedidos repetidos de redefinição.
 - **Consulta por médico em ordem de data:** os índices `ix_consultations_medico_id_data` e `ix_prescriptions_medico_id_data` (`medico_id, data DESC`) servem às listagens "os registros deste médico, do mais recente ao mais antigo" da agenda e da busca.
+- **Nenhum horário ocupado duas vezes:** o índice único **parcial** `uq_appointments_medico_id_inicio_ativo` (`medico_id, inicio`) vale só para os agendamentos **ativos** (`WHERE status IN ('agendado', 'confirmado')`). Dois agendamentos ativos do mesmo médico no mesmo início são recusados pelo próprio banco — inclusive quando dois pedidos chegam ao mesmo tempo, o que nenhuma checagem da aplicação garantiria sozinha. O `WHERE` é o que permite **reagendar** um horário cancelado: um índice total recusaria o novo agendamento por causa do antigo, já cancelado. Como a grade é fixa (todo agendamento começa numa fronteira da grade do médico), igualdade de início cobre o conflito real; a sobreposição de intervalos com `EXCLUDE USING gist` fica como trabalho futuro.
+- **Agendamento coerente:** a CHECK `ck_appointments_fim_depois_do_inicio` (`fim > inicio`) recusa agendamento sem duração ou ao contrário; `ck_appointments_status` e `ck_appointments_origem` fecham o status (`agendado`, `confirmado`, `realizado`, `cancelado`, `faltou` — o `StatusAgendamento`) e a origem (`paciente`, `recepcao` — o `OrigemAgendamento`; o médico não agenda); e `ck_appointments_cancelamento` (`(status = 'cancelado') = (cancelado_em IS NOT NULL)`) amarra o status à data: não existe cancelado sem data nem ativo com data de cancelamento.
+- **Janela válida e duração positiva:** `ck_doctor_schedules_dia_semana` aceita de 0 a 6 (0 = segunda, a mesma numeração do `date.weekday()` do Python), `ck_doctor_schedules_horario` exige `hora_inicio < hora_fim`, e `ck_users_duracao_consulta_min` exige duração maior que zero (o padrão é 30 minutos).
 - **Datas com fuso:** as colunas de data são `timestamp with time zone` e guardam o instante em UTC — o backend as preenche com `agora()` (`backend/app/utils/datetime.py`, sempre com fuso), sem depender do fuso da sessão do banco; a API as devolve com o fuso explícito (ex.: `2026-06-08T21:58:43Z`) e o frontend as exibe no fuso do navegador.
 
 ### Como a autoria entrou num banco que já tinha dados (revisão `0006`)
 Criar uma coluna `NOT NULL` direto numa tabela com linhas falha: as linhas existentes ficariam sem valor. A revisão faz em **três tempos, na mesma transação**: (1) cria `medico_id` aceitando nulo; (2) preenche as linhas existentes com o **primeiro médico ativo** (o de menor `id`); (3) só então torna a coluna `NOT NULL` e cria a FK e o índice. Se houver consulta ou receita e **nenhum médico ativo**, a própria revisão cria antes um **"Médico Legado"** (`medico.legado@medvoice.local`, CRM `LEGADO`, clínica geral, **inativo e sem senha** — não entra no sistema) para receber os registros, com `INSERT ... WHERE NOT EXISTS`: a migração nunca depende de um script rodado à mão, e `alembic upgrade head` funciona tanto num banco novo (vazio: o Legado não nasce) quanto no da demonstração (a consulta e a receita existentes foram para a médica da demo). O `downgrade` remove as colunas e o Legado — a autoria se perde, e um novo `upgrade` atribui tudo ao primeiro médico ativo.
 
+### Ciclo de vida do agendamento (revisão `0010`)
+O banco guarda o status e garante o vocabulário e a coerência com o cancelamento; as transições — quem pode mudar o quê, e quando — são aplicadas pelo service da agenda.
+
+```mermaid
+stateDiagram-v2
+    [*] --> agendado : paciente ou recepção agenda
+    agendado --> confirmado : check-in na recepção
+    agendado --> cancelado : paciente ou recepção cancela
+    confirmado --> cancelado : recepção cancela
+    agendado --> faltou : recepção, depois do fim do horário
+    confirmado --> realizado : médico clica em Atender
+    cancelado --> [*]
+    faltou --> [*]
+    realizado --> [*]
+```
+
+- **Ocupam o horário:** `agendado` e `confirmado` — os mesmos dois do `WHERE` do índice parcial. Os outros três são **terminais** e liberam o horário.
+- **`confirmado` é o check-in na recepção**, não uma confirmação por e-mail.
+- **Nada é apagado:** cancelar e marcar falta são transições, e o registro fica (é informação administrativa).
+- **Dois pares ainda em aberto**, decididos com a tabela de transições do service da agenda: `agendado → realizado` (paciente atendido sem passar pelo check-in) e `confirmado → faltou`.
+
 ---
 
-## DDL real (extraída do PostgreSQL via `pg_dump --schema-only`, revisão `0009`)
+## DDL real (extraída do PostgreSQL via `pg_dump --schema-only`, revisão `0010`)
 
 ```sql
 CREATE TABLE public.users (
@@ -134,7 +193,9 @@ CREATE TABLE public.users (
     locked_until timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    duracao_consulta_min smallint DEFAULT '30'::smallint NOT NULL,
     CONSTRAINT ck_users_doctor_fields CHECK (((((role)::text = 'medico'::text) AND (crm IS NOT NULL) AND (specialty IS NOT NULL)) OR (((role)::text <> 'medico'::text) AND (crm IS NULL) AND (specialty IS NULL)))),
+    CONSTRAINT ck_users_duracao_consulta_min CHECK ((duracao_consulta_min > 0)),
     CONSTRAINT ck_users_role CHECK (((role)::text = ANY ((ARRAY['medico'::character varying, 'recepcionista'::character varying, 'paciente'::character varying])::text[]))),
     CONSTRAINT ck_users_specialty CHECK (((specialty)::text = ANY ((ARRAY['clinica_geral'::character varying, 'cardiologia'::character varying, 'dermatologia'::character varying, 'ginecologia'::character varying, 'neurologia'::character varying, 'ortopedia'::character varying, 'pediatria'::character varying, 'psiquiatria'::character varying])::text[])))
 );
@@ -197,6 +258,37 @@ CREATE TABLE public.auth_tokens (
     CONSTRAINT ck_auth_tokens_token_hash_sha256 CHECK ((token_hash ~ '^[0-9a-f]{64}$'::text))
 );
 
+CREATE TABLE public.doctor_schedules (
+    id integer NOT NULL,                      -- serial: DEFAULT nextval('doctor_schedules_id_seq')
+    medico_id integer NOT NULL,
+    dia_semana smallint NOT NULL,
+    hora_inicio time without time zone NOT NULL,
+    hora_fim time without time zone NOT NULL,
+    CONSTRAINT ck_doctor_schedules_dia_semana CHECK (((dia_semana >= 0) AND (dia_semana <= 6))),
+    CONSTRAINT ck_doctor_schedules_horario CHECK ((hora_inicio < hora_fim))
+);
+
+CREATE TABLE public.appointments (
+    id integer NOT NULL,                      -- serial: DEFAULT nextval('appointments_id_seq')
+    medico_id integer NOT NULL,
+    paciente_id integer NOT NULL,
+    inicio timestamp with time zone NOT NULL,
+    fim timestamp with time zone NOT NULL,
+    status character varying(20) DEFAULT 'agendado'::character varying NOT NULL,
+    origem character varying(20) NOT NULL,
+    observacao text,
+    consultation_id integer,
+    criado_por_user_id integer NOT NULL,
+    cancelado_por_user_id integer,
+    cancelado_em timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_appointments_cancelamento CHECK ((((status)::text = 'cancelado'::text) = (cancelado_em IS NOT NULL))),
+    CONSTRAINT ck_appointments_fim_depois_do_inicio CHECK ((fim > inicio)),
+    CONSTRAINT ck_appointments_origem CHECK (((origem)::text = ANY ((ARRAY['paciente'::character varying, 'recepcao'::character varying])::text[]))),
+    CONSTRAINT ck_appointments_status CHECK (((status)::text = ANY ((ARRAY['agendado'::character varying, 'confirmado'::character varying, 'realizado'::character varying, 'cancelado'::character varying, 'faltou'::character varying])::text[])))
+);
+
 ALTER TABLE ONLY public.users ADD CONSTRAINT users_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.patients ADD CONSTRAINT patients_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.consultations ADD CONSTRAINT consultations_pkey PRIMARY KEY (id);
@@ -205,12 +297,18 @@ ALTER TABLE ONLY public.consultation_prescriptions
     ADD CONSTRAINT consultation_prescriptions_pkey PRIMARY KEY (consultation_id, prescription_id);
 ALTER TABLE ONLY public.auth_tokens ADD CONSTRAINT auth_tokens_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.auth_tokens ADD CONSTRAINT uq_auth_tokens_token_hash UNIQUE (token_hash);
+ALTER TABLE ONLY public.doctor_schedules ADD CONSTRAINT doctor_schedules_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.appointments ADD CONSTRAINT appointments_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.appointments ADD CONSTRAINT uq_appointments_consultation_id UNIQUE (consultation_id);
 
+CREATE INDEX ix_appointments_paciente_id ON public.appointments USING btree (paciente_id);
 CREATE INDEX ix_auth_tokens_pendentes_expira_em ON public.auth_tokens USING btree (expira_em) WHERE ((used_at IS NULL) AND (invalidado_em IS NULL));
 CREATE INDEX ix_auth_tokens_user_id_tipo_created_at ON public.auth_tokens USING btree (user_id, tipo, created_at DESC);
+CREATE INDEX ix_doctor_schedules_medico_id_dia_semana ON public.doctor_schedules USING btree (medico_id, dia_semana);
 CREATE INDEX ix_consultations_medico_id_data ON public.consultations USING btree (medico_id, data DESC);
 CREATE INDEX ix_patients_name ON public.patients USING btree (name);
 CREATE INDEX ix_prescriptions_medico_id_data ON public.prescriptions USING btree (medico_id, data DESC);
+CREATE UNIQUE INDEX uq_appointments_medico_id_inicio_ativo ON public.appointments USING btree (medico_id, inicio) WHERE ((status)::text = ANY ((ARRAY['agendado'::character varying, 'confirmado'::character varying])::text[]));
 CREATE UNIQUE INDEX uq_patients_email_lower ON public.patients USING btree (lower((email)::text)) WHERE (email IS NOT NULL);
 CREATE UNIQUE INDEX uq_patients_user_id ON public.patients USING btree (user_id) WHERE (user_id IS NOT NULL);
 CREATE UNIQUE INDEX uq_users_crm ON public.users USING btree (crm) WHERE (crm IS NOT NULL);
@@ -234,9 +332,21 @@ ALTER TABLE ONLY public.consultation_prescriptions
     ADD CONSTRAINT consultation_prescriptions_consultation_id_fkey FOREIGN KEY (consultation_id) REFERENCES public.consultations(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.consultation_prescriptions
     ADD CONSTRAINT consultation_prescriptions_prescription_id_fkey FOREIGN KEY (prescription_id) REFERENCES public.prescriptions(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.doctor_schedules
+    ADD CONSTRAINT doctor_schedules_medico_id_fkey FOREIGN KEY (medico_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+ALTER TABLE ONLY public.appointments
+    ADD CONSTRAINT appointments_medico_id_fkey FOREIGN KEY (medico_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+ALTER TABLE ONLY public.appointments
+    ADD CONSTRAINT appointments_paciente_id_fkey FOREIGN KEY (paciente_id) REFERENCES public.patients(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.appointments
+    ADD CONSTRAINT appointments_consultation_id_fkey FOREIGN KEY (consultation_id) REFERENCES public.consultations(id) ON DELETE SET NULL;
+ALTER TABLE ONLY public.appointments
+    ADD CONSTRAINT appointments_criado_por_user_id_fkey FOREIGN KEY (criado_por_user_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+ALTER TABLE ONLY public.appointments
+    ADD CONSTRAINT appointments_cancelado_por_user_id_fkey FOREIGN KEY (cancelado_por_user_id) REFERENCES public.users(id) ON DELETE RESTRICT;
 ```
 
-> Omitidos acima: as cinco sequências `*_id_seq` (auto-incremento das PKs) e a tabela técnica `alembic_version`. O banco de desenvolvimento também tem as extensões `pg_trgm` e `unaccent`, instaladas fora das migrações e sem nenhum objeto que dependa delas.
+> Omitidos acima: as sete sequências `*_id_seq` (auto-incremento das PKs) e a tabela técnica `alembic_version`. O banco de desenvolvimento também tem as extensões `pg_trgm` e `unaccent`, instaladas fora das migrações e sem nenhum objeto que dependa delas.
 
 ---
 
@@ -263,6 +373,7 @@ Cada tabela separa **duas camadas de regra**:
 | `password_changed_at` | timestamptz | pode ser nulo | o script grava `agora()` junto com a senha |
 | `failed_attempts` | integer | `NOT NULL`, `DEFAULT 0` | tentativas de login erradas seguidas (Sprint 2) |
 | `locked_until` | timestamptz | pode ser nulo | bloqueio temporário por excesso de tentativas (Sprint 2) |
+| `duracao_consulta_min` | smallint | `NOT NULL`, `DEFAULT 30`; **CHECK `ck_users_duracao_consulta_min`** (> 0) (revisão `0010`: as contas existentes receberam 30) | a duração do slot da agenda do médico; nas outras contas não é usada |
 | `created_at` | timestamptz | `NOT NULL`, `DEFAULT now()` | o ORM grava `agora()` |
 | `updated_at` | timestamptz | `NOT NULL`, `DEFAULT now()` **só na inserção** — o banco não a atualiza sozinho | o ORM a atualiza a cada alteração (um `UPDATE` direto no banco não mexe nela) |
 
@@ -278,7 +389,6 @@ Cada tabela separa **duas camadas de regra**:
 | `observations` | varchar | pode ser nulo | opcional, até 1000 caracteres; em branco vira nulo |
 | `user_id` | integer | pode ser nulo (ficha sem conta); **FK → `users.id`**, `ON DELETE SET NULL`; único onde houver (`uq_patients_user_id`, parcial) — uma conta, no máximo uma ficha | não exposto pela API (o vínculo é criado no fluxo de acesso do paciente, Sprint 3) |
 | `created_at` | timestamptz | `DEFAULT now()`; **pode ser nulo** | o ORM grava `agora()`; não é editável pela API |
-| `erro_detalhe` | varchar(30) | pode ser nulo; **CHECK `ck_consultations_erro_detalhe`** com as 7 causas (revisão `0009`, sem preenchimento: a causa dos erros anteriores nunca foi registrada) | enum `CausaErroProcessamento`; gravado só pelo processamento da IA quando ele falha (`erro_processamento`) e pela varredura do início do servidor (`interrompido`); o sucesso e um áudio novo o voltam a nulo; sai no `ConsultationResponse`, nunca no `/me` do paciente |
 | `updated_at` | timestamptz | `NOT NULL`, `DEFAULT now()` **só na inserção** | o ORM a atualiza a cada alteração |
 
 ### `consultations`
@@ -293,6 +403,7 @@ Cada tabela separa **duas camadas de regra**:
 | `laudo` | text | pode ser nulo | laudo em Markdown gerado pelo Gemini; editável pelo médico |
 | `status` | varchar(20) | **CHECK `ck_consultations_status`**: `pendente`, `processando`, `finalizada`, `erro_processamento`; **sem `DEFAULT` e pode ser nulo** (a CHECK aceita nulo) | enum `StatusConsulta`; valor fora da lista → **422**; o default `pendente` existe **só na aplicação** (schema e ORM) |
 | `liberado_em` | timestamptz | pode ser nulo: **nulo = laudo ainda não liberado ao paciente** (revisão `0008`, sem preenchimento das consultas antigas) | gravado na **primeira** vez que o médico salva um laudo não vazio pelo `PUT /consultations/{id}`, com o processamento já terminado (`finalizada` ou `erro_processamento`); edições seguintes não mudam a data; um áudio novo o volta a nulo; o processamento da IA nunca o grava |
+| `erro_detalhe` | varchar(30) | pode ser nulo; **CHECK `ck_consultations_erro_detalhe`** com as 7 causas (revisão `0009`, sem preenchimento: a causa dos erros anteriores nunca foi registrada) | enum `CausaErroProcessamento`; gravado só pelo processamento da IA quando ele falha (`erro_processamento`) e pela varredura do início do servidor (`interrompido`); o sucesso e um áudio novo o voltam a nulo; sai no `ConsultationResponse`, nunca no `/me` do paciente |
 | `updated_at` | timestamptz | `NOT NULL`, `DEFAULT now()` **só na inserção** | o ORM a atualiza a cada alteração |
 
 ### `prescriptions`
@@ -329,6 +440,37 @@ Cada tabela separa **duas camadas de regra**:
 | `criado_por_user_id` | integer | pode ser nulo; **FK → `users.id`**, `ON DELETE SET NULL` | quem gerou o link (ex.: a recepcionista) |
 | `created_at` | timestamptz | `NOT NULL`, `DEFAULT now()`; índice `(user_id, tipo, created_at DESC)` | o ORM grava `agora()` |
 
+### `doctor_schedules` (janelas de atendimento)
+> Quando cada médico atende. Um dia com manhã e tarde tem duas linhas; o intervalo entre elas (o almoço) é a ausência de janela. As janelas nascem pela carga da demonstração; a grade de horários livres é montada a partir delas e da `duracao_consulta_min` do médico.
+
+| Coluna | Tipo | Banco (PostgreSQL) | Aplicação (API, serviço, script) |
+|--------|------|--------------------|----------------------------------|
+| `id` | integer | PK, auto-incremento (`doctor_schedules_id_seq`) | — |
+| `medico_id` | integer | `NOT NULL`; **FK → `users.id`**, `ON DELETE RESTRICT`; índice `ix_doctor_schedules_medico_id_dia_semana` (`medico_id, dia_semana`) | a conta tem de ser de médico (o banco não confere o papel) |
+| `dia_semana` | smallint | `NOT NULL`; **CHECK `ck_doctor_schedules_dia_semana`**: de 0 a 6 | 0 = segunda … 6 = domingo, a numeração do `date.weekday()` do Python |
+| `hora_inicio` | time | `NOT NULL`; **CHECK `ck_doctor_schedules_horario`**: `hora_inicio < hora_fim` | horário local da clínica (`TIMEZONE`) |
+| `hora_fim` | time | `NOT NULL` | idem |
+
+### `appointments` (agendamentos)
+> Um horário reservado de um paciente com um médico. Nunca é apagado pela aplicação: cancelar e marcar falta são mudanças de status (ver "Ciclo de vida do agendamento").
+
+| Coluna | Tipo | Banco (PostgreSQL) | Aplicação (API, serviço, script) |
+|--------|------|--------------------|----------------------------------|
+| `id` | integer | PK, auto-incremento (`appointments_id_seq`) | — |
+| `medico_id` | integer | `NOT NULL`; **FK → `users.id`**, `ON DELETE RESTRICT`; **único com `inicio` entre os ativos** (`uq_appointments_medico_id_inicio_ativo`, parcial) | a conta tem de ser de médico ativo |
+| `paciente_id` | integer | `NOT NULL`; **FK → `patients.id`**, `ON DELETE CASCADE`; índice `ix_appointments_paciente_id` | — |
+| `inicio` | timestamptz | `NOT NULL` | uma fronteira da grade do médico, no futuro |
+| `fim` | timestamptz | `NOT NULL`; **CHECK `ck_appointments_fim_depois_do_inicio`** (`fim > inicio`) | `inicio` + a duração da consulta do médico |
+| `status` | varchar(20) | `NOT NULL`, `DEFAULT 'agendado'`; **CHECK `ck_appointments_status`**: `agendado`, `confirmado`, `realizado`, `cancelado`, `faltou` | enum `StatusAgendamento`; as transições são do service da agenda |
+| `origem` | varchar(20) | `NOT NULL`; **CHECK `ck_appointments_origem`**: `paciente`, `recepcao` | enum `OrigemAgendamento`; quem agendou: o próprio paciente ou a recepção |
+| `observacao` | text | pode ser nulo | — |
+| `consultation_id` | integer | pode ser nulo; **FK → `consultations.id`**, `ON DELETE SET NULL`; **único** (`uq_appointments_consultation_id`) | a consulta criada quando o médico atende |
+| `criado_por_user_id` | integer | `NOT NULL`; **FK → `users.id`**, `ON DELETE RESTRICT` | a conta da sessão que agendou |
+| `cancelado_por_user_id` | integer | pode ser nulo; **FK → `users.id`**, `ON DELETE RESTRICT` | a conta da sessão que cancelou |
+| `cancelado_em` | timestamptz | pode ser nulo; **CHECK `ck_appointments_cancelamento`**: preenchido **se e somente se** o status é `cancelado` | gravado com `agora()` no cancelamento |
+| `created_at` | timestamptz | `NOT NULL`, `DEFAULT now()` | o ORM grava `agora()` |
+| `updated_at` | timestamptz | `NOT NULL`, `DEFAULT now()` **só na inserção** | o ORM a atualiza a cada alteração |
+
 ### O que só a aplicação garante
 Um `INSERT` ou `UPDATE` feito direto no banco — fora da API — **não** respeitaria estas regras, porque elas não estão na DDL:
 - **Obrigatoriedade:** `patients.name`, `prescriptions.titulo` e `prescriptions.conteudo` são obrigatórios na API, mas aceitam nulo no banco.
@@ -338,6 +480,7 @@ Um `INSERT` ou `UPDATE` feito direto no banco — fora da API — **não** respe
 - **O dono é um médico, e é quem está logado:** a FK de `medico_id` só garante que a conta existe — o banco não confere o **papel** dela. É a API que grava sempre o médico da sessão (as rotas de criação exigem o papel médico) e ignora qualquer `medico_id` enviado.
 - **Senha:** gravada só como hash bcrypt, com o limite de 72 bytes (o banco guarda qualquer texto em `password_hash`).
 - **Link descartável:** um só link pendente por conta e tipo, uso único e prazo por tipo são do `AuthTokenService` — o banco aceitaria dois pendentes da mesma conta, um `used_at` gravado duas vezes e qualquer `expira_em`.
+- **Agenda:** o banco garante que o mesmo médico não tem dois agendamentos ativos no **mesmo início**, mas não confere que o início cai na grade do médico, que está no futuro, que as janelas de um médico não se sobrepõem, que o paciente não tem outro agendamento ativo no mesmo horário com outro médico, nem quem pode fazer cada transição de status — isso é do service da agenda.
 
 Qualquer uma delas pode virar constraint numa revisão futura, depois de conferir que os dados existentes já a respeitam.
 

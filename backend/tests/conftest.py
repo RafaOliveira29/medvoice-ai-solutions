@@ -92,7 +92,8 @@ def clean_tables(test_database: None) -> None:
     with engine.begin() as connection:
         connection.execute(
             text(
-                "TRUNCATE auth_tokens, consultation_prescriptions, consultations, prescriptions, patients, users "
+                "TRUNCATE appointments, doctor_schedules, auth_tokens, consultation_prescriptions, consultations, "
+                "prescriptions, patients, users "
                 "RESTART IDENTITY CASCADE"
             )
         )

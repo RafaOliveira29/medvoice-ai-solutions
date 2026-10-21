@@ -45,6 +45,10 @@ class StatusAgendamento(str, Enum):
     CANCELADO = "cancelado"
     FALTOU = "faltou"
 
+class OrigemAgendamento(str, Enum):
+    PACIENTE = "paciente"
+    RECEPCAO = "recepcao"
+
 class CausaErroProcessamento(str, Enum):
     AUDIO_ILEGIVEL = "audio_ilegivel"
     TRANSCRICAO = "transcricao"
