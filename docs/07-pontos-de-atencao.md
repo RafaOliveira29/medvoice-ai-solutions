@@ -1,6 +1,6 @@
 # 07 — Pontos de Atenção (Backlog Técnico)
 
-**Última atualização:** 2026-10-16
+**Última atualização:** 2026-10-21
 
 Itens identificados na análise do código. Marque como ✅ conforme forem resolvidos.
 
@@ -32,8 +32,9 @@ Itens identificados na análise do código. Marque como ✅ conforme forem resol
 ## 🟡 Prioridade média — Arquitetura / Qualidade
 
 - [ ] **Service acoplado ao FastAPI.** As regras de negócio lançam `HTTPException` (do framework web), o que dificulta testes unitários puros.
-- [ ] **Tratamento de erro pobre no pipeline de IA.** Um `except Exception` genérico com `print`/`traceback` não distingue falha de transcrição, LLM ou banco; sem logging estruturado, retry nem timeout.
-- [ ] **Whisper recarregado a cada áudio.** A fábrica cria uma nova instância (e recarrega o modelo) a cada chamada — sem singleton/cache.
+- [x] **2026-10-21 — Tratamento de erro pobre no pipeline de IA.** Um `except Exception` genérico com `print`/`traceback` não distingue falha de transcrição, LLM ou banco; sem logging estruturado, retry nem timeout. ✅ **Resolvido:** `rollback` antes de gravar a falha, causa fechada em `consultations.erro_detalhe` (revisão `0009`), `logging` com o id da consulta e sem dado clínico, tempo limite e retry limitado no Gemini, e varredura das consultas interrompidas no início do servidor (ver `docs/04` e `docs/05`).
+- [x] **2026-10-21 — Whisper recarregado a cada áudio.** A fábrica cria uma nova instância (e recarrega o modelo) a cada chamada — sem singleton/cache. ✅ **Resolvido:** `get_transcription_service()` com `@lru_cache(maxsize=1)` entrega a mesma instância durante a vida do processo, com a inferência sob `threading.Lock` (ver `docs/05`).
+- [ ] **Varredura do início supõe um único processo de servidor.** O `lifespan` encerra como `interrompido` toda consulta em `processando` quando o backend sobe — correto com um processo só, como hoje. Com vários workers (`uvicorn --workers N` ou réplicas), o reinício de um deles marcaria como interrompidas as consultas que outro ainda está processando. Caminho futuro: registrar quem processa (worker e horário de início) e encerrar só o que passou de um prazo, ou levar o processamento a uma fila com confirmação.
 - [x] **2026-09-25 — Migrações com Alembic.** O schema passou a ser versionado em `backend/alembic/versions/`: a revisão `0001_baseline` reproduz as 4 tabelas da parte 1 (comparação por `pg_dump`: idênticas) e o banco existente foi marcado com `alembic stamp 0001`. O `Base.metadata.create_all` saiu do startup — o backend não cria nem altera tabelas ao iniciar. Hoje são seis revisões, de `0001_baseline` a `0006_autoria`, e a suíte testa a subida de um banco vazio até a última, a descida dela e a nova subida (`tests/test_migracoes.py`).
 
 ## ⚪ Prioridade baixa — Dívidas menores

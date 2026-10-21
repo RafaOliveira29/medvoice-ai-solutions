@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ConsultationService } from '../../services/consultation.service';
+import { textoDaCausaDoErro } from '../../models/consultation.model';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 interface ProcessStep {
@@ -27,6 +28,7 @@ export class ConsultationProcessingComponent implements OnInit, OnDestroy {
   patientId!: number;
   consultationId!: number;
   error = signal<ProcessingError | null>(null);
+  causaDoErro = signal<string>('');
   hasError = computed(() => this.error() !== null);
 
   steps = signal<ProcessStep[]>([
@@ -96,6 +98,7 @@ export class ConsultationProcessingComponent implements OnInit, OnDestroy {
             }, 800);
           } else if (consultation.status === 'erro_processamento') {
             this.stopPolling();
+            this.causaDoErro.set(textoDaCausaDoErro(consultation.erro_detalhe));
             this.error.set('REPORT_FAILED');
           }
         },

@@ -44,3 +44,12 @@ class StatusAgendamento(str, Enum):
     REALIZADO = "realizado"
     CANCELADO = "cancelado"
     FALTOU = "faltou"
+
+class CausaErroProcessamento(str, Enum):
+    AUDIO_ILEGIVEL = "audio_ilegivel"
+    TRANSCRICAO = "transcricao"
+    LAUDO_TEMPO_ESGOTADO = "laudo_tempo_esgotado"
+    LAUDO_COTA = "laudo_cota"
+    LAUDO = "laudo"
+    BANCO = "banco"
+    INTERROMPIDO = "interrompido"

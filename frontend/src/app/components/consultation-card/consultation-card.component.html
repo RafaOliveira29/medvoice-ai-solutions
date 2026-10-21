@@ -11,6 +11,7 @@
     </div>
     
     <div class="content-body">
+      <p class="erro-causa" *ngIf="consultation.status === 'erro_processamento'">{{ causaDoErro(consultation.erro_detalhe) }}</p>
       <p class="summary" *ngIf="consultation.transcricao">
         <strong>Resumo Breve:</strong> {{ consultation.transcricao | slice:0:150 }}{{ consultation.transcricao.length > 150 ? '...' : '' }}
       </p>

@@ -1,5 +1,7 @@
+from sqlalchemy import update
 from sqlalchemy.orm import Session, joinedload
 from app.models.consultation import Consultation
+from app.models.enums import CausaErroProcessamento, StatusConsulta
 from app.schemas.consultation import ConsultationCreate
 
 class ConsultationRepository:
@@ -54,3 +56,12 @@ class ConsultationRepository:
     def delete(self, db_consultation: Consultation):
         self.db.delete(db_consultation)
         self.db.commit()
+
+    def encerrar_processamentos_interrompidos(self) -> int:
+        resultado = self.db.execute(
+            update(Consultation)
+            .where(Consultation.status == StatusConsulta.PROCESSANDO)
+            .values(status=StatusConsulta.ERRO_PROCESSAMENTO, erro_detalhe=CausaErroProcessamento.INTERROMPIDO)
+        )
+        self.db.commit()
+        return resultado.rowcount

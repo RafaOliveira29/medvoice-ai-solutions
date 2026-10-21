@@ -100,13 +100,13 @@ alembic current         # mostra a revisão aplicada
 Para mudar o schema: altere o model em `app/models/`, gere a próxima revisão numerada, **confira o arquivo gerado** e aplique:
 
 ```bash
-alembic revision --autogenerate -m "descricao" --rev-id 0009   # o próximo número livre
+alembic revision --autogenerate -m "descricao" --rev-id 0010   # o próximo número livre
 alembic upgrade head
 ```
 
 - A revisão `0001` (baseline) reproduz o schema anterior à adoção do Alembic. Um banco que já tinha essas tabelas recebe só `alembic stamp 0001` (registra a revisão sem recriar nada) e depois `alembic upgrade head`.
 - A revisão `0002` (integridade) **apaga** consultas e receitas sem paciente antes de tornar `paciente_id` obrigatório. Os áudios que ficarem sem `audio_path` no banco não são apagados pela migração.
-- ⚠️ `alembic downgrade` desfaz migrações e pode apagar dados: o da `0001` remove todas as tabelas; o da `0002` reverte o schema, mas as linhas apagadas no upgrade não voltam; o da `0005` remove a tabela `users` (todas as contas de acesso) e o vínculo `patients.user_id`; o da `0006` remove a autoria (`medico_id`) de consultas e receitas e o "Médico Legado", se a revisão o criou — um novo `upgrade` atribui tudo ao primeiro médico ativo, e a autoria original só volta pelo backup; o da `0007` remove a tabela `auth_tokens`, e com ela os links de primeiro acesso e de redefinição de senha ainda pendentes; o da `0008` remove `consultations.liberado_em`, e um novo `upgrade` volta com todos os laudos sem liberação (o paciente deixa de vê-los até o médico salvar de novo). Faça um `pg_dump` antes.
+- ⚠️ `alembic downgrade` desfaz migrações e pode apagar dados: o da `0001` remove todas as tabelas; o da `0002` reverte o schema, mas as linhas apagadas no upgrade não voltam; o da `0005` remove a tabela `users` (todas as contas de acesso) e o vínculo `patients.user_id`; o da `0006` remove a autoria (`medico_id`) de consultas e receitas e o "Médico Legado", se a revisão o criou — um novo `upgrade` atribui tudo ao primeiro médico ativo, e a autoria original só volta pelo backup; o da `0007` remove a tabela `auth_tokens`, e com ela os links de primeiro acesso e de redefinição de senha ainda pendentes; o da `0008` remove `consultations.liberado_em`, e um novo `upgrade` volta com todos os laudos sem liberação (o paciente deixa de vê-los até o médico salvar de novo); o da `0009` remove `consultations.erro_detalhe`, e a causa das falhas já registradas se perde. Faça um `pg_dump` antes.
 - A revisão `0006` (autoria) preenche sozinha o médico das consultas e receitas que já existem: o primeiro médico ativo (menor `id`) ou, sem nenhum, um "Médico Legado" inativo e sem senha que ela mesma cria. Não há script para rodar à mão.
 
 ## Usuários da demonstração

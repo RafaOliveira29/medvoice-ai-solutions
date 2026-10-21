@@ -20,3 +20,12 @@ def instalar_mascara_no_access_log() -> None:
     access_log = logging.getLogger("uvicorn.access")
     if not any(isinstance(filtro, MascararTokenDaUrl) for filtro in access_log.filters):
         access_log.addFilter(MascararTokenDaUrl())
+
+# o uvicorn configura só os loggers dele: sem handler próprio, o INFO da aplicação morreria no root, que fica em WARNING
+def configurar_log_da_aplicacao() -> None:
+    logger = logging.getLogger("app")
+    if not logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(levelname)s:     %(name)s - %(message)s"))
+        logger.addHandler(handler)
+        logger.setLevel(logging.INFO)

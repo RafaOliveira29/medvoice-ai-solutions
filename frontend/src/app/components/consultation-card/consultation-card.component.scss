@@ -97,6 +97,13 @@ $ai-color: #8b5cf6;
     .content-body {
       margin-bottom: 1.25rem;
 
+      .erro-causa {
+        margin-bottom: 0.5rem;
+        color: #b91c1c;
+        font-size: 0.9rem;
+        font-weight: 500;
+      }
+
       .summary {
         color: $text-muted;
         font-size: 0.95rem;
