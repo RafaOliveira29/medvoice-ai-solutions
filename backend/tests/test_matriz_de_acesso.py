@@ -9,6 +9,7 @@ from tests.conftest import vincular_conta_do_paciente
 MEDICO = frozenset({Papel.MEDICO})
 STAFF = frozenset({Papel.MEDICO, Papel.RECEPCIONISTA})
 PACIENTE = frozenset({Papel.PACIENTE})
+RECEPCAO = frozenset({Papel.RECEPCIONISTA})
 
 # quem passa em cada rota de domínio pelo papel (o dono do registro é conferido depois, nos services);
 # rota nova sem linha aqui faz o teste falhar
@@ -37,9 +38,13 @@ MATRIZ = {
     ("GET", "/me/patient"): PACIENTE,
     ("PUT", "/me/patient"): PACIENTE,
     ("GET", "/me/consultations"): PACIENTE,
+    ("GET", "/me/appointments"): PACIENTE,
+    ("POST", "/me/appointments"): PACIENTE,
+    ("GET", "/appointments"): STAFF,
+    ("POST", "/appointments"): RECEPCAO,
 }
 
-PREFIXOS_DE_DOMINIO = ("/patients", "/consultations", "/prescriptions", "/me")
+PREFIXOS_DE_DOMINIO = ("/patients", "/consultations", "/prescriptions", "/me", "/appointments")
 ID_INEXISTENTE = "999999"
 CORPO_403 = {"detail": str(ForbiddenError())}
 

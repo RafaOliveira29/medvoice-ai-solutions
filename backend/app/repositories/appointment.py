@@ -1,0 +1,65 @@
+from collections.abc import Collection
+from datetime import datetime
+from typing import Optional
+from sqlalchemy import ColumnElement, exists, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, joinedload
+from app.models.appointment import Appointment
+
+class AppointmentRepository:
+    def __init__(self, db: Session):
+        self.db = db
+
+    def get_by_id(self, appointment_id: int) -> Optional[Appointment]:
+        return (
+            self.db.query(Appointment)
+            .options(joinedload(Appointment.medico), joinedload(Appointment.paciente))
+            .filter(Appointment.id == appointment_id)
+            .first()
+        )
+
+    def listar_periodo(
+        self,
+        inicio: datetime,
+        fim: datetime,
+        medico_id: Optional[int] = None,
+        paciente_id: Optional[int] = None,
+    ) -> list[Appointment]:
+        consulta = (
+            self.db.query(Appointment)
+            .options(joinedload(Appointment.medico), joinedload(Appointment.paciente))
+            .filter(Appointment.inicio >= inicio, Appointment.inicio < fim)
+        )
+        if medico_id is not None:
+            consulta = consulta.filter(Appointment.medico_id == medico_id)
+        if paciente_id is not None:
+            consulta = consulta.filter(Appointment.paciente_id == paciente_id)
+        return consulta.order_by(Appointment.inicio, Appointment.id).all()
+
+    def existe_ativo_do_medico(self, medico_id: int, inicio: datetime, status_ativos: Collection[str]) -> bool:
+        return self._existe_ativo(Appointment.medico_id == medico_id, inicio, status_ativos)
+
+    def existe_ativo_do_paciente(self, paciente_id: int, inicio: datetime, status_ativos: Collection[str]) -> bool:
+        return self._existe_ativo(Appointment.paciente_id == paciente_id, inicio, status_ativos)
+
+    def criar(self, appointment: Appointment) -> Appointment:
+        self.db.add(appointment)
+        self._commit()
+        self.db.refresh(appointment)
+        return appointment
+
+    def _existe_ativo(
+        self, criterio: ColumnElement[bool], inicio: datetime, status_ativos: Collection[str]
+    ) -> bool:
+        return self.db.scalar(
+            select(
+                exists().where(criterio, Appointment.inicio == inicio, Appointment.status.in_(list(status_ativos)))
+            )
+        )
+
+    def _commit(self) -> None:
+        try:
+            self.db.commit()
+        except IntegrityError:
+            self.db.rollback()
+            raise

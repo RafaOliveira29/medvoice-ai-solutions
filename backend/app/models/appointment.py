@@ -1,4 +1,17 @@
-from sqlalchemy import CheckConstraint, Column, DateTime, Enum, ForeignKey, Index, Integer, Text, UniqueConstraint, func, text
+from sqlalchemy import (
+    CheckConstraint,
+    Column,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    Integer,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy.orm import relationship
 from app.database import Base
 from app.models.enums import OrigemAgendamento, StatusAgendamento
 from app.utils.datetime import agora
@@ -56,3 +69,6 @@ class Appointment(Base):
         ),
         Index("ix_appointments_paciente_id", paciente_id),
     )
+
+    medico = relationship("User", foreign_keys=[medico_id])
+    paciente = relationship("Patient")

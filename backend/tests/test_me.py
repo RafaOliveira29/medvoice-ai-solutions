@@ -81,7 +81,7 @@ def test_as_consultas_vem_da_mais_recente_para_a_mais_antiga(
 def test_nenhuma_rota_do_portal_recebe_id_na_url() -> None:
     rotas_do_portal = [rota for rota in app.routes if isinstance(rota, APIRoute) and rota.path.startswith("/me")]
 
-    assert {rota.path for rota in rotas_do_portal} == {"/me/patient", "/me/consultations"}
+    assert {rota.path for rota in rotas_do_portal} == {"/me/patient", "/me/consultations", "/me/appointments"}
     assert all(rota.dependant.path_params == [] and "{" not in rota.path for rota in rotas_do_portal)
 
 def test_conta_de_paciente_sem_prontuario_recebe_403_e_nunca_lista_vazia(cliente_paciente: TestClient) -> None:
