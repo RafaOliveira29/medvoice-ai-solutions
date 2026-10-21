@@ -7,6 +7,7 @@ from app.schemas.auth import CurrentUser
 MENSAGEM_CONSULTA_NAO_ENCONTRADA = "Consulta não encontrada"
 MENSAGEM_RECEITA_NAO_ENCONTRADA = "Receita não encontrada"
 MENSAGEM_PACIENTE_NAO_ENCONTRADO = "Paciente não encontrado"
+MENSAGEM_SEM_PRONTUARIO = "Sua conta ainda não está ligada a um prontuário."
 
 def _assert_pode_ver_registro_clinico(usuario: CurrentUser, paciente_id: int, mensagem: str) -> None:
     if usuario.role is Papel.MEDICO:
@@ -36,6 +37,12 @@ def assert_pode_editar_consulta(usuario: CurrentUser, consulta: Consultation) ->
 
 def assert_pode_editar_receita(usuario: CurrentUser, receita: Prescription) -> None:
     _assert_pode_editar_registro_clinico(usuario, receita.medico_id, MENSAGEM_RECEITA_NAO_ENCONTRADA)
+
+def prontuario_da_sessao(usuario: CurrentUser) -> int:
+    # falha fechada: sem prontuário, 403 — um filtro por paciente_id nulo leria como "sem filtro"
+    if usuario.role is not Papel.PACIENTE or usuario.patient_id is None:
+        raise ForbiddenError(MENSAGEM_SEM_PRONTUARIO)
+    return usuario.patient_id
 
 def assert_pode_liberar_acesso(usuario: CurrentUser) -> None:
     if usuario.role not in (Papel.MEDICO, Papel.RECEPCIONISTA):

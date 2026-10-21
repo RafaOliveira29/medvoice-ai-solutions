@@ -4,20 +4,20 @@ from fastapi.testclient import TestClient
 from app.exceptions import ForbiddenError
 from app.main import app
 from app.models.enums import Papel
+from tests.conftest import vincular_conta_do_paciente
 
 MEDICO = frozenset({Papel.MEDICO})
 STAFF = frozenset({Papel.MEDICO, Papel.RECEPCIONISTA})
-CLINICO = frozenset({Papel.MEDICO, Papel.PACIENTE})
-LOGADO = frozenset(Papel)
+PACIENTE = frozenset({Papel.PACIENTE})
 
 # quem passa em cada rota de domínio pelo papel (o dono do registro é conferido depois, nos services);
 # rota nova sem linha aqui faz o teste falhar
 MATRIZ = {
     ("POST", "/patients/"): STAFF,
     ("GET", "/patients/"): STAFF,
-    ("GET", "/patients/{patient_id}"): LOGADO,
-    ("GET", "/patients/{patient_id}/consultations"): CLINICO,
-    ("GET", "/patients/{patient_id}/prescriptions"): CLINICO,
+    ("GET", "/patients/{patient_id}"): STAFF,
+    ("GET", "/patients/{patient_id}/consultations"): MEDICO,
+    ("GET", "/patients/{patient_id}/prescriptions"): MEDICO,
     ("POST", "/patients/{patient_id}/access-link"): STAFF,
     ("PUT", "/patients/{patient_id}"): STAFF,
     ("DELETE", "/patients/{patient_id}"): MEDICO,
@@ -27,16 +27,19 @@ MATRIZ = {
     ("GET", "/consultations/{consultation_id}/prescriptions"): MEDICO,
     ("PUT", "/consultations/{consultation_id}"): MEDICO,
     ("POST", "/consultations/{consultation_id}/audio"): MEDICO,
-    ("GET", "/consultations/{consultation_id}/audio"): CLINICO,
+    ("GET", "/consultations/{consultation_id}/audio"): MEDICO,
     ("DELETE", "/consultations/{consultation_id}"): MEDICO,
     ("POST", "/prescriptions/"): MEDICO,
     ("GET", "/prescriptions/"): MEDICO,
     ("GET", "/prescriptions/{prescription_id}"): MEDICO,
     ("PUT", "/prescriptions/{prescription_id}"): MEDICO,
     ("DELETE", "/prescriptions/{prescription_id}"): MEDICO,
+    ("GET", "/me/patient"): PACIENTE,
+    ("PUT", "/me/patient"): PACIENTE,
+    ("GET", "/me/consultations"): PACIENTE,
 }
 
-PREFIXOS_DE_DOMINIO = ("/patients", "/consultations", "/prescriptions")
+PREFIXOS_DE_DOMINIO = ("/patients", "/consultations", "/prescriptions", "/me")
 ID_INEXISTENTE = "999999"
 CORPO_403 = {"detail": str(ForbiddenError())}
 
@@ -56,6 +59,9 @@ def test_toda_rota_de_dominio_tem_linha_na_matriz() -> None:
 def test_cada_papel_so_passa_nas_rotas_da_sua_linha(
     cliente_medico: TestClient, cliente_recepcionista: TestClient, cliente_paciente: TestClient
 ) -> None:
+    # o paciente sem prontuário recebe 403 até no /me: a conta da matriz precisa de uma ficha para passar
+    ficha = cliente_recepcionista.post("/patients/", json={"name": "Paciente da Matriz"}).json()["id"]
+    vincular_conta_do_paciente(ficha)
     clientes = {
         Papel.MEDICO: cliente_medico,
         Papel.RECEPCIONISTA: cliente_recepcionista,

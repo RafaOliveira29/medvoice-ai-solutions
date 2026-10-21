@@ -1,4 +1,4 @@
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from app.models.consultation import Consultation
 from app.schemas.consultation import ConsultationCreate
 
@@ -18,6 +18,15 @@ class ConsultationRepository:
 
     def get_by_paciente_id(self, paciente_id: int):
         return self.db.query(Consultation).filter(Consultation.paciente_id == paciente_id).all()
+
+    def get_liberadas_do_paciente(self, paciente_id: int) -> list[Consultation]:
+        return (
+            self.db.query(Consultation)
+            .options(joinedload(Consultation.medico))
+            .filter(Consultation.paciente_id == paciente_id, Consultation.liberado_em.isnot(None))
+            .order_by(Consultation.data.desc(), Consultation.id.desc())
+            .all()
+        )
         
     def create(self, consultation: ConsultationCreate, medico_id: int):
         db_consultation = Consultation(paciente_id=consultation.paciente_id, medico_id=medico_id)

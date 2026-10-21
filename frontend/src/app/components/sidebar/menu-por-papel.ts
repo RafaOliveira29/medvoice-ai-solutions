@@ -4,6 +4,7 @@ export interface ItemMenu {
   rotulo: string;
   icone: string;
   rota: string | null;
+  fragmento?: string;
 }
 
 const ICONE = {
@@ -29,7 +30,7 @@ export const MENU_POR_PAPEL: Record<Papel, readonly ItemMenu[]> = {
   paciente: [
     { rotulo: 'Início', icone: ICONE.inicio, rota: '/portal' },
     { rotulo: 'Meus agendamentos', icone: ICONE.agenda, rota: null },
-    { rotulo: 'Meus dados', icone: ICONE.dados, rota: null }
+    { rotulo: 'Meus dados', icone: ICONE.dados, rota: '/portal', fragmento: 'meus-dados' }
   ]
 };
 

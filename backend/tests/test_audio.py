@@ -5,11 +5,12 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from app.database import engine
+from app.exceptions import ForbiddenError
 from app.routers import consultation as consultation_router
 from tests.conftest import vincular_conta_do_paciente
 
 BLOB_SINTETICO = b"nao-e-audio"
-CORPO_CONSULTA_NAO_ENCONTRADA = {"detail": "Consulta não encontrada"}
+CORPO_403 = {"detail": str(ForbiddenError())}
 
 @pytest.fixture
 def audios(pasta_de_audios: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
@@ -49,32 +50,19 @@ def test_medico_recebe_o_arquivo_sem_cache(cliente_medico: TestClient, audios: P
     assert resposta.headers["content-type"] == "audio/webm"
     assert resposta.headers["cache-control"] == "no-store"
 
-def test_paciente_dono_ouve_o_proprio_audio(
-    cliente_medico: TestClient, cliente_paciente: TestClient, audios: Path
+# a gravação é a conversa literal da sala, como a transcrição: o paciente não a ouve, nem a do próprio prontuário
+@pytest.mark.parametrize("do_proprio_prontuario", [True, False], ids=["proprio", "alheio"])
+def test_paciente_nao_ouve_o_audio_nem_o_do_proprio_prontuario(
+    cliente_medico: TestClient, cliente_paciente: TestClient, audios: Path, do_proprio_prontuario: bool
 ) -> None:
     patient_id = criar_paciente(cliente_medico, "dono@teste.com")
     consultation_id, _ = consulta_com_audio(cliente_medico, patient_id)
-    vincular_conta_do_paciente(patient_id)
+    vincular_conta_do_paciente(patient_id if do_proprio_prontuario else criar_paciente(cliente_medico, "outro@teste.com"))
 
     resposta = cliente_paciente.get(f"/consultations/{consultation_id}/audio")
 
-    assert resposta.status_code == 200
-    assert resposta.content == BLOB_SINTETICO
-
-@pytest.mark.parametrize("vinculado_a_outro_prontuario", [False, True], ids=["sem-prontuario", "outro-prontuario"])
-def test_paciente_que_nao_e_o_dono_recebe_o_mesmo_404_da_consulta_inexistente(
-    cliente_medico: TestClient, cliente_paciente: TestClient, audios: Path, vinculado_a_outro_prontuario: bool
-) -> None:
-    consultation_id, _ = consulta_com_audio(cliente_medico, criar_paciente(cliente_medico, "dono@teste.com"))
-    if vinculado_a_outro_prontuario:
-        vincular_conta_do_paciente(criar_paciente(cliente_medico, "outro@teste.com"))
-
-    resposta = cliente_paciente.get(f"/consultations/{consultation_id}/audio")
-    inexistente = cliente_paciente.get("/consultations/999999/audio")
-
-    assert resposta.status_code == 404
-    assert resposta.json() == CORPO_CONSULTA_NAO_ENCONTRADA
-    assert inexistente.json() == CORPO_CONSULTA_NAO_ENCONTRADA
+    assert resposta.status_code == 403
+    assert resposta.json() == CORPO_403
 
 def test_audio_path_que_aponta_para_fora_da_pasta_devolve_404(
     cliente_medico: TestClient, audios: Path

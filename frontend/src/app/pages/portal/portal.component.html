@@ -1,12 +1,123 @@
-<div class="status-page">
-  <div class="status-card">
-    <div class="icon-circle">
-      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+<div class="portal">
+  <header class="portal-header">
+    <div class="portal-saudacao">
+      <h1>Olá, {{ usuario()?.name }}</h1>
+      <p>O seu acesso ao MedVoice está pronto: aqui ficam os laudos das suas consultas e os seus dados.</p>
     </div>
-    <h1>Olá, {{ usuario()?.name }}</h1>
-    <p>O seu acesso ao MedVoice está pronto. Em breve, os seus agendamentos e os seus dados vão aparecer aqui.</p>
-    <button type="button" class="btn-primary" (click)="sair()" [disabled]="saindo()">
+    <button type="button" class="btn-sair" (click)="sair()" [disabled]="saindo()">
       {{ saindo() ? 'Saindo...' : 'Sair' }}
     </button>
-  </div>
+  </header>
+
+  @switch (estado()) {
+    @case ('carregando') {
+      <div class="portal-card portal-status" role="status">Carregando o seu portal...</div>
+    }
+
+    @case ('sem-prontuario') {
+      <div class="portal-card portal-aviso" role="alert">{{ mensagemSemProntuario }}</div>
+    }
+
+    @case ('erro') {
+      <div class="portal-card portal-aviso" role="alert">
+        <p>Não foi possível carregar o seu portal.</p>
+        <button type="button" class="btn-primario" (click)="carregar()">Tentar novamente</button>
+      </div>
+    }
+
+    @case ('pronto') {
+      <section class="portal-card" aria-labelledby="titulo-consultas">
+        <h2 id="titulo-consultas">Minhas consultas</h2>
+        @if (consultas().length === 0) {
+          <p class="portal-vazio">Seus laudos aparecem aqui depois que o médico os revisar.</p>
+        }
+        <article class="consulta" *ngFor="let consulta of consultas()">
+          <header class="consulta-cabecalho">
+            <strong>{{ consulta.data ? (consulta.data | date: 'dd/MM/yyyy') : 'Consulta' }}</strong>
+            <span>{{ consulta.medico_nome }}</span>
+          </header>
+          <div class="consulta-secao" *ngFor="let secao of consulta.secoes">
+            @if (secao.titulo) {
+              <h3>{{ secao.titulo }}</h3>
+            }
+            <p>{{ secao.texto }}</p>
+          </div>
+          <p class="consulta-revisao">Laudo revisado pelo médico em {{ consulta.liberado_em | date: 'dd/MM/yyyy' }}.</p>
+        </article>
+      </section>
+
+      <section id="meus-dados" class="portal-card" aria-labelledby="titulo-dados">
+        <div class="dados-cabecalho">
+          <h2 id="titulo-dados">Meus dados</h2>
+          @if (!editando()) {
+            <button type="button" class="btn-secundario" (click)="editar()">Editar</button>
+          }
+        </div>
+
+        @if (salvo()) {
+          <p class="dados-salvos" role="status">Seus dados foram atualizados.</p>
+        }
+
+        @if (cadastro(); as cadastro) {
+          @if (!editando()) {
+            <dl class="dados">
+              <div><dt>Nome</dt><dd>{{ cadastro.name || '—' }}</dd></div>
+              <div><dt>E-mail</dt><dd>{{ cadastro.email || '—' }} <small>(é o seu login)</small></dd></div>
+              <div><dt>Idade</dt><dd>{{ cadastro.age !== null ? cadastro.age + ' anos' : '—' }}</dd></div>
+              <div><dt>Sexo</dt><dd>{{ cadastro.gender || '—' }}</dd></div>
+              <div><dt>Telefone</dt><dd>{{ telefone() }}</dd></div>
+              <div><dt>Observações</dt><dd class="dados-texto">{{ cadastro.observations || '—' }}</dd></div>
+            </dl>
+          } @else {
+            <form class="dados-form" [formGroup]="cadastroForm" (ngSubmit)="salvar()" novalidate>
+              <p class="dados-fixos">Nome e e-mail ficam como a clínica cadastrou: o e-mail é o seu login.</p>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="portal-idade">Idade</label>
+                  <input id="portal-idade" type="number" inputmode="numeric" min="0" max="150" step="1" formControlName="age" [class.is-invalid]="campoInvalido(cadastroForm.controls.age)" />
+                  @if (campoInvalido(cadastroForm.controls.age)) {
+                    <div class="error-message">Idade inválida: use um número inteiro de 0 a 150.</div>
+                  }
+                </div>
+
+                <div class="form-group">
+                  <label for="portal-sexo">Sexo</label>
+                  <select id="portal-sexo" formControlName="gender">
+                    <option value="">Não informado</option>
+                    <option value="Feminino">Feminino</option>
+                    <option value="Masculino">Masculino</option>
+                    <option value="Outro">Outro</option>
+                    <option value="Prefiro não informar">Prefiro não informar</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="portal-telefone">Telefone</label>
+                <input id="portal-telefone" type="tel" formControlName="phone" placeholder="(11) 99999-9999" mask="(00) 00000-0000" autocomplete="tel" />
+              </div>
+
+              <div class="form-group">
+                <label for="portal-observacoes">Observações</label>
+                <textarea id="portal-observacoes" formControlName="observations" rows="3" [attr.maxlength]="limiteDasObservacoes" [class.is-invalid]="campoInvalido(cadastroForm.controls.observations)"></textarea>
+                @if (campoInvalido(cadastroForm.controls.observations)) {
+                  <div class="error-message">Use no máximo {{ limiteDasObservacoes }} caracteres.</div>
+                }
+              </div>
+
+              @if (errorMessage()) {
+                <div class="form-error-alert" role="alert">{{ errorMessage() }}</div>
+              }
+
+              <div class="dados-acoes">
+                <button type="button" class="btn-secundario" (click)="cancelar()" [disabled]="salvando()">Cancelar</button>
+                <button type="submit" class="btn-primario" [disabled]="salvando()">{{ salvando() ? 'Salvando...' : 'Salvar' }}</button>
+              </div>
+            </form>
+          }
+        }
+      </section>
+    }
+  }
 </div>

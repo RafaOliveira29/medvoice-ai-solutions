@@ -71,7 +71,7 @@ A regra de ouro: **cada camada só fala com a camada imediatamente abaixo**. Nen
 
 ## Comunicação Frontend ↔ Backend
 
-- O frontend nunca usa `HttpClient` diretamente nas telas: passa por uma **camada de serviço** (`PatientService`, `ConsultationService`, `PrescriptionService`, `AuthService`, `OnboardingService` e `AccessLinkService`) que herda de uma `BaseService` comum (centraliza a URL da API).
+- O frontend nunca usa `HttpClient` diretamente nas telas: passa por uma **camada de serviço** (`PatientService`, `ConsultationService`, `PrescriptionService`, `AuthService`, `OnboardingService`, `AccessLinkService` e `MeService`) que herda de uma `BaseService` comum (centraliza a URL da API).
 - A URL base fica em `frontend/src/environments/environment.ts` (`apiUrl`) no desenvolvimento; no build de produção, vem da configuração do build (`environment.prod.ts`), sem editar código — ver [06-stack-tecnologica.md](06-stack-tecnologica.md).
 - **Sessão:** depois do login, o token fica no `sessionStorage` da aba (fechou a aba, acabou a sessão; cada aba pode ter um perfil diferente). Um **interceptor** HTTP (`interceptors/auth.interceptor.ts`) põe o cabeçalho `Authorization: Bearer <token>` em toda chamada à API, menos nas rotas públicas — o `POST /auth/login` e as duas que abrem o link de primeiro acesso do paciente, `GET /auth/primeiro-acesso/{token}` (confere o link sem gastá-lo) e `POST /auth/patient-access` (troca o link pelo token de onboarding) —, e nunca o envia para outro endereço. As duas chamadas seguintes do primeiro acesso, completar o cadastro e criar a senha, levam o **token de onboarding** no lugar do da sessão, declarado na própria chamada; um 401 nelas é do link, não da sessão, e volta para a tela tratar. Uma resposta **401** em rota protegida encerra a sessão e leva a pessoa para `/login`, guardando de onde ela veio (`returnUrl`); 403, 409 e falha de conexão voltam para a tela tratar, sem deslogar.
 
@@ -110,19 +110,20 @@ limpa a sessão e leva a /login?returnUrl
 | Recurso | Médico | Recepcionista | Paciente |
 |---------|:------:|:-------------:|:--------:|
 | Cadastro de pacientes (criar, listar, editar) | ✅ | ✅ | — |
-| Dados cadastrais de um paciente | ✅ | ✅ | só o próprio¹ |
+| Dados cadastrais de um paciente, pelo id | ✅ | ✅ | **403** (o próprio, só pelo portal¹) |
 | Liberar o acesso do paciente ao portal (link de primeiro acesso por e-mail) | ✅ | ✅ | — |
 | Primeiro acesso: abrir o link, completar o cadastro e criar a senha | — | — | quem tem o link³ |
 | Recuperar a senha: pedir o link por e-mail e redefinir | ✅ | ✅ | ✅ (rota pública: a resposta é a mesma para todo e-mail) |
-| Histórico clínico (consultas, laudos e receitas do paciente) | ✅ | **403** | só o próprio¹ |
+| Histórico clínico pelo id (consultas, laudos e receitas do paciente) | ✅ | **403** | **403** (os laudos liberados, só pelo portal¹) |
+| Portal do paciente (`/me`): o próprio cadastro e os laudos que o médico liberou | — | — | ✅ só o próprio¹ |
 | Consulta: ler o laudo | ✅ de qualquer médico | — | — |
 | Consulta: gravar, enviar o áudio, editar o laudo, excluir | ✅ só as suas² | — | — |
 | Receitas: ler | ✅ de qualquer médico | — | — |
 | Receitas: criar, editar, excluir | ✅ só as suas² | — | — |
-| Áudio da consulta | ✅ de qualquer médico | — | só o do próprio prontuário |
+| Áudio da consulta | ✅ de qualquer médico | — | — |
 | Excluir paciente (só o cadastro sem histórico clínico: com consulta ou receita, **409**) | ✅ | — | — |
 
-- ¹ A conta do paciente é ligada a uma ficha (`patients.user_id`); o cadastro e o histórico de qualquer outro paciente devolvem 404. A conta do paciente nasce quando a equipe gera o link de primeiro acesso — e nunca é ligada a um e-mail que já pertence a outra conta; a tela em que ele cria a senha e o portal chegam nas próximas entregas.
+- ¹ A conta do paciente é ligada a uma ficha (`patients.user_id`). Ele lê o que é dele **só pelo portal** (`/me`), que acha a ficha pela sessão — nenhuma rota do portal recebe id, então não há id para trocar e ler o de outra pessoa; conta de paciente sem ficha recebe **403**, nunca uma lista vazia. O portal mostra o cadastro (o paciente altera telefone, idade, gênero e observações, nunca o nome nem o e-mail, que é o login) e só os laudos que o médico **liberou** — sem a transcrição e sem o áudio, que são a conversa literal da sala. A conta do paciente nasce quando a equipe gera o link de primeiro acesso, e nunca é ligada a um e-mail que já pertence a outra conta.
 - ² Toda consulta e toda receita registram o médico que as criou (`medico_id`), tirado da **sessão**, nunca do corpo da requisição — e só ele as altera.
 - ³ O link abre uma **sessão de primeiro acesso** de 30 minutos, que só completa o cadastro do próprio paciente e cria a senha: qualquer outra rota recusa essa sessão com 403, e um link substituído pela recepção derruba a sessão aberta por ele. Criada a senha, o link queima e o paciente passa a entrar pelo login.
 - A tabela rota a rota (com os códigos de resposta) e a de telas e menu do frontend estão no [04-fluxo-ponta-a-ponta.md](04-fluxo-ponta-a-ponta.md); os padrões por trás, no [05-padroes-de-projeto.md](05-padroes-de-projeto.md).
@@ -136,7 +137,7 @@ Decisão de produto: **o prontuário é da clínica, e a autoria é de quem aten
 |--------|----|--------|
 | **Médico** | o cadastro e o histórico clínico (consultas, laudos, receitas, áudio) de **qualquer** paciente, inclusive o que outro médico registrou | só as consultas e as receitas que **ele** criou (editar o laudo, excluir, enviar o áudio, editar ou excluir a receita) |
 | **Recepcionista** | o cadastro de qualquer paciente — **nunca** o conteúdo clínico (403) | o cadastro (cadastrar e editar) |
-| **Paciente** | **só o próprio** prontuário | — |
+| **Paciente** | pelo portal, o próprio cadastro e os laudos que o médico liberou (sem transcrição nem áudio) | telefone, idade, gênero e observações do próprio cadastro |
 
 - **Por que todo médico lê tudo:** se cada médico visse só o que é seu, o paciente atendido por outro médico da clínica — e o recém-cadastrado pela recepção, que ainda não tem consulta — ficaria invisível para quem o atende hoje, e a importação de laudos externos perderia o sentido. A **autoria** (`medico_id`, gravado da sessão de quem criou o registro) é o que restringe: a escrita, as listagens gerais (`GET /consultations/` e `/prescriptions/` trazem só os registros do médico logado) e, nas próximas entregas, o escopo da busca.
 - **"Não é seu" é igual a "não existe":** o médico que tenta alterar o registro de outro médico, e o paciente que tenta abrir o prontuário de outro, recebem **404** — a mesma resposta de um id que não existe. Um 403 confirmaria que o registro está lá.
