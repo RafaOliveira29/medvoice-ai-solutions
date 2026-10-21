@@ -21,6 +21,8 @@ MENSAGEM_TRANSICAO_INVALIDA = "Essa mudança de status não é permitida."
 MENSAGEM_FALTA_ANTES_DO_FIM = "A falta só pode ser marcada depois do fim do horário."
 MENSAGEM_CANCELAMENTO_DEPOIS_DO_INICIO = "O agendamento já começou e não pode mais ser cancelado."
 MENSAGEM_MEDICO_NAO_ENCONTRADO = "Médico não encontrado"
+MENSAGEM_AGENDAMENTO_NAO_ENCONTRADO = "Agendamento não encontrado"
+MENSAGEM_REALIZADO_PELA_CONSULTA = "O atendimento é registrado pela gravação da consulta."
 MENSAGEM_HORARIO_OCUPADO = "Esse horário acabou de ser ocupado."
 MENSAGEM_HORARIO_INDISPONIVEL = "Esse horário não está mais disponível."
 MENSAGEM_PACIENTE_JA_AGENDADO = "O paciente já tem um agendamento nesse horário."
@@ -81,6 +83,36 @@ class AppointmentService:
             settings.AGENDA_ANTECEDENCIA_MIN,
             usuario,
         )
+
+    def mudar_status(
+        self, appointment_id: int, novo: StatusAgendamento, usuario: CurrentUser
+    ) -> AppointmentResponse:
+        agendamento = self.repository.get_para_atualizar(appointment_id)
+        if agendamento is None:
+            raise NotFoundError(MENSAGEM_AGENDAMENTO_NAO_ENCONTRADO)
+        return self._aplicar(agendamento, novo, usuario)
+
+    def mudar_status_do_paciente(
+        self, appointment_id: int, novo: StatusAgendamento, usuario: CurrentUser
+    ) -> AppointmentResponse:
+        paciente = prontuario_da_sessao(usuario)
+        agendamento = self.repository.get_para_atualizar(appointment_id)
+        # o de outro paciente responde igual ao inexistente: o id na URL não revela que o agendamento existe
+        if agendamento is None or agendamento.paciente_id != paciente:
+            raise NotFoundError(MENSAGEM_AGENDAMENTO_NAO_ENCONTRADO)
+        return self._aplicar(agendamento, novo, usuario)
+
+    def _aplicar(self, agendamento: Appointment, novo: StatusAgendamento, usuario: CurrentUser) -> AppointmentResponse:
+        # realizado só nasce com a consulta gravada pelo médico, nunca por uma mudança de status avulsa
+        if novo is StatusAgendamento.REALIZADO:
+            raise BusinessRuleError(MENSAGEM_REALIZADO_PELA_CONSULTA)
+        momento = agora()
+        validar_transicao(agendamento.status, novo, usuario.role, agendamento.inicio, agendamento.fim, momento)
+        dados: dict[str, object] = {"status": novo}
+        if novo is StatusAgendamento.CANCELADO:
+            dados["cancelado_em"] = momento
+            dados["cancelado_por_user_id"] = usuario.id
+        return self._resposta(self.repository.atualizar(agendamento, dados))
 
     def _agendar(
         self,

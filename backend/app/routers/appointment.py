@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.dependencies.auth import require_recepcionista, require_staff
-from app.schemas.appointment import AppointmentCreate, AppointmentResponse
+from app.schemas.appointment import AppointmentCreate, AppointmentResponse, AppointmentStatusUpdate
 from app.schemas.auth import CurrentUser
 from app.services.appointment import AppointmentService
 
@@ -27,3 +27,13 @@ def create_appointment(
     db: Session = Depends(get_db),
 ) -> AppointmentResponse:
     return AppointmentService(db).agendar_pela_recepcao(dados, usuario)
+
+# não há DELETE: cancelar e marcar falta são mudanças de status, e o agendamento fica como registro
+@router.patch("/{appointment_id}/status", response_model=AppointmentResponse)
+def update_appointment_status(
+    appointment_id: int,
+    dados: AppointmentStatusUpdate,
+    usuario: CurrentUser = Depends(require_recepcionista),
+    db: Session = Depends(get_db),
+) -> AppointmentResponse:
+    return AppointmentService(db).mudar_status(appointment_id, dados.status, usuario)

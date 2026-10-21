@@ -42,6 +42,8 @@ MATRIZ = {
     ("POST", "/me/appointments"): PACIENTE,
     ("GET", "/appointments"): STAFF,
     ("POST", "/appointments"): RECEPCAO,
+    ("PATCH", "/appointments/{appointment_id}/status"): RECEPCAO,
+    ("PATCH", "/me/appointments/{appointment_id}/status"): PACIENTE,
 }
 
 PREFIXOS_DE_DOMINIO = ("/patients", "/consultations", "/prescriptions", "/me", "/appointments")

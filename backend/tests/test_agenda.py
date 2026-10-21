@@ -5,9 +5,11 @@ from typing import Any, Optional
 from zoneinfo import ZoneInfo
 import httpx
 import pytest
+from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from app.database import SessionLocal, engine
+from app.main import app
 from app.exceptions import BusinessRuleError
 from app.models.enums import Papel
 from app.repositories.appointment import AppointmentRepository
@@ -15,9 +17,14 @@ from app.schemas.appointment import AppointmentCreate
 from app.schemas.auth import CurrentUser
 from app.services import appointment as appointment_service
 from app.services.appointment import (
+    MENSAGEM_AGENDAMENTO_NAO_ENCONTRADO,
+    MENSAGEM_CANCELAMENTO_DEPOIS_DO_INICIO,
+    MENSAGEM_FALTA_ANTES_DO_FIM,
     MENSAGEM_HORARIO_INDISPONIVEL,
     MENSAGEM_HORARIO_OCUPADO,
     MENSAGEM_PACIENTE_JA_AGENDADO,
+    MENSAGEM_REALIZADO_PELA_CONSULTA,
+    MENSAGEM_TRANSICAO_INVALIDA,
     AppointmentService,
 )
 from app.services.policies import MENSAGEM_AGENDA_DE_OUTRO_MEDICO, MENSAGEM_SEM_PRONTUARIO
@@ -294,3 +301,137 @@ def test_periodo_de_sete_dias_inclui_o_ultimo_dia_local(
     assert semana.status_code == 200
     assert [datetime.fromisoformat(item["inicio"]) for item in semana.json()] == [local(17, 30)]
     assert [datetime.fromisoformat(item["inicio"]) for item in seguinte.json()] == [local(8, 0, proxima_segunda)]
+
+def agendamento_que_ja_passou(agenda: dict[str, int], paciente: str, inicio: datetime) -> int:
+    with engine.begin() as conexao:
+        return conexao.execute(
+            text(
+                "INSERT INTO appointments (medico_id, paciente_id, inicio, fim, origem, criado_por_user_id) "
+                "VALUES (:medico, :paciente, :inicio, :fim, 'recepcao', :recepcao) RETURNING id"
+            ),
+            {
+                "medico": agenda["medico"],
+                "paciente": agenda[paciente],
+                "inicio": inicio,
+                "fim": inicio + timedelta(minutes=30),
+                "recepcao": agenda["recepcao"],
+            },
+        ).scalar_one()
+
+def mudar(cliente: TestClient, caminho: str, status: str) -> httpx.Response:
+    return cliente.patch(caminho, json={"status": status})
+
+def test_recepcao_confirma_a_presenca_e_depois_cancela_registrando_quem_e_quando(
+    agenda: dict[str, int], cliente_recepcionista: TestClient
+) -> None:
+    agendamento = agendar(cliente_recepcionista, agenda["medico"], agenda["paciente"], local(10, 0)).json()["id"]
+
+    confirmado = mudar(cliente_recepcionista, f"/appointments/{agendamento}/status", "confirmado")
+    cancelado = mudar(cliente_recepcionista, f"/appointments/{agendamento}/status", "cancelado")
+    registro = consultar(
+        "SELECT cancelado_por_user_id FROM appointments WHERE id = :id AND cancelado_em = :quando",
+        id=agendamento,
+        quando=AGORA,
+    )
+
+    assert (confirmado.status_code, confirmado.json()["status"]) == (200, "confirmado")
+    assert (cancelado.status_code, cancelado.json()["status"]) == (200, "cancelado")
+    assert registro == agenda["recepcao"]
+
+def test_horario_cancelado_volta_a_ser_agendavel(agenda: dict[str, int], cliente_recepcionista: TestClient) -> None:
+    agendamento = agendar(cliente_recepcionista, agenda["medico"], agenda["paciente"], local(10, 0)).json()["id"]
+    mudar(cliente_recepcionista, f"/appointments/{agendamento}/status", "cancelado")
+
+    de_novo = agendar(cliente_recepcionista, agenda["medico"], agenda["outro_paciente"], local(10, 0))
+
+    assert de_novo.status_code == 201
+
+def test_falta_antes_do_fim_do_horario_responde_400(agenda: dict[str, int], cliente_recepcionista: TestClient) -> None:
+    agendamento = agendar(cliente_recepcionista, agenda["medico"], agenda["paciente"], local(10, 0)).json()["id"]
+
+    resposta = mudar(cliente_recepcionista, f"/appointments/{agendamento}/status", "faltou")
+
+    assert (resposta.status_code, resposta.json()) == (400, {"detail": MENSAGEM_FALTA_ANTES_DO_FIM})
+
+def test_falta_depois_do_fim_do_horario_e_registrada(agenda: dict[str, int], cliente_recepcionista: TestClient) -> None:
+    agendamento = agendamento_que_ja_passou(agenda, "paciente", local(8, 0))
+
+    resposta = mudar(cliente_recepcionista, f"/appointments/{agendamento}/status", "faltou")
+
+    assert (resposta.status_code, resposta.json()["status"]) == (200, "faltou")
+
+def test_realizado_pela_mudanca_de_status_responde_409(agenda: dict[str, int], cliente_recepcionista: TestClient) -> None:
+    agendamento = agendar(cliente_recepcionista, agenda["medico"], agenda["paciente"], local(10, 0)).json()["id"]
+
+    resposta = mudar(cliente_recepcionista, f"/appointments/{agendamento}/status", "realizado")
+
+    assert (resposta.status_code, resposta.json()) == (409, {"detail": MENSAGEM_REALIZADO_PELA_CONSULTA})
+
+def test_confirmado_nao_vira_falta(agenda: dict[str, int], cliente_recepcionista: TestClient) -> None:
+    agendamento = agendamento_que_ja_passou(agenda, "paciente", local(8, 0))
+    mudar(cliente_recepcionista, f"/appointments/{agendamento}/status", "confirmado")
+
+    resposta = mudar(cliente_recepcionista, f"/appointments/{agendamento}/status", "faltou")
+
+    assert (resposta.status_code, resposta.json()) == (409, {"detail": MENSAGEM_TRANSICAO_INVALIDA})
+
+def test_agendamento_inexistente_responde_404(agenda: dict[str, int], cliente_recepcionista: TestClient) -> None:
+    resposta = mudar(cliente_recepcionista, "/appointments/999999/status", "confirmado")
+
+    assert (resposta.status_code, resposta.json()) == (404, {"detail": MENSAGEM_AGENDAMENTO_NAO_ENCONTRADO})
+
+def test_medico_nao_muda_status_pela_rota_da_recepcao(
+    agenda: dict[str, int], cliente_medico: TestClient, cliente_recepcionista: TestClient
+) -> None:
+    agendamento = agendar(cliente_recepcionista, agenda["medico"], agenda["paciente"], local(10, 0)).json()["id"]
+
+    resposta = mudar(cliente_medico, f"/appointments/{agendamento}/status", "confirmado")
+
+    assert resposta.status_code == 403
+
+def test_paciente_cancela_o_proprio_e_o_de_outro_responde_igual_ao_inexistente(
+    agenda: dict[str, int], cliente_recepcionista: TestClient, cliente_paciente: TestClient
+) -> None:
+    vincular_conta_do_paciente(agenda["paciente"])
+    proprio = agendar(cliente_recepcionista, agenda["medico"], agenda["paciente"], local(10, 0)).json()["id"]
+    de_outro = agendar(cliente_recepcionista, agenda["medico"], agenda["outro_paciente"], local(10, 30)).json()["id"]
+
+    cancelado = mudar(cliente_paciente, f"/me/appointments/{proprio}/status", "cancelado")
+    alheio = mudar(cliente_paciente, f"/me/appointments/{de_outro}/status", "cancelado")
+    inexistente = mudar(cliente_paciente, "/me/appointments/999999/status", "cancelado")
+    paciente_da_sessao = consultar("SELECT id FROM users WHERE role = 'paciente'")
+
+    assert (cancelado.status_code, cancelado.json()["status"]) == (200, "cancelado")
+    assert consultar("SELECT cancelado_por_user_id FROM appointments WHERE id = :id", id=proprio) == paciente_da_sessao
+    assert (alheio.status_code, alheio.json()) == (404, {"detail": MENSAGEM_AGENDAMENTO_NAO_ENCONTRADO})
+    assert alheio.json() == inexistente.json()
+    assert consultar("SELECT status FROM appointments WHERE id = :id", id=de_outro) == "agendado"
+
+def test_paciente_nao_confirma_a_propria_presenca(
+    agenda: dict[str, int], cliente_recepcionista: TestClient, cliente_paciente: TestClient
+) -> None:
+    vincular_conta_do_paciente(agenda["paciente"])
+    proprio = agendar(cliente_recepcionista, agenda["medico"], agenda["paciente"], local(10, 0)).json()["id"]
+
+    resposta = mudar(cliente_paciente, f"/me/appointments/{proprio}/status", "confirmado")
+
+    assert resposta.status_code == 403
+
+def test_paciente_nao_cancela_o_que_ja_comecou(agenda: dict[str, int], cliente_paciente: TestClient) -> None:
+    vincular_conta_do_paciente(agenda["paciente"])
+    comecou = agendamento_que_ja_passou(agenda, "paciente", local(9, 0))
+
+    resposta = mudar(cliente_paciente, f"/me/appointments/{comecou}/status", "cancelado")
+
+    assert (resposta.status_code, resposta.json()) == (409, {"detail": MENSAGEM_CANCELAMENTO_DEPOIS_DO_INICIO})
+
+def test_nao_existe_rota_que_apaga_agendamento() -> None:
+    apagam = [
+        rota.path
+        for rota in app.routes
+        if isinstance(rota, APIRoute)
+        and rota.path.startswith(("/appointments", "/me/appointments"))
+        and "DELETE" in rota.methods
+    ]
+
+    assert apagam == []

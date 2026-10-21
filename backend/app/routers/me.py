@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.dependencies.auth import require_paciente
-from app.schemas.appointment import AppointmentResponse, MeAppointmentCreate
+from app.schemas.appointment import AppointmentResponse, AppointmentStatusUpdate, MeAppointmentCreate
 from app.schemas.auth import CurrentUser
 from app.schemas.me import MeConsultationResponse, MePatientResponse, MePatientUpdate
 from app.services.appointment import AppointmentService
@@ -44,3 +44,13 @@ def create_my_appointment(
     dados: MeAppointmentCreate, usuario: CurrentUser = Depends(require_paciente), db: Session = Depends(get_db)
 ) -> AppointmentResponse:
     return AppointmentService(db).agendar_pelo_paciente(dados, usuario)
+
+# a única rota do portal com id: o service confere o id contra o prontuário da sessão antes de qualquer outra coisa
+@router.patch("/appointments/{appointment_id}/status", response_model=AppointmentResponse)
+def update_my_appointment_status(
+    appointment_id: int,
+    dados: AppointmentStatusUpdate,
+    usuario: CurrentUser = Depends(require_paciente),
+    db: Session = Depends(get_db),
+) -> AppointmentResponse:
+    return AppointmentService(db).mudar_status_do_paciente(appointment_id, dados.status, usuario)

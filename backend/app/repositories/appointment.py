@@ -42,6 +42,17 @@ class AppointmentRepository:
     def existe_ativo_do_paciente(self, paciente_id: int, inicio: datetime, status_ativos: Collection[str]) -> bool:
         return self._existe_ativo(Appointment.paciente_id == paciente_id, inicio, status_ativos)
 
+    # a linha travada serializa duas mudanças de status do mesmo agendamento: a segunda já lê o status novo
+    def get_para_atualizar(self, appointment_id: int) -> Optional[Appointment]:
+        return self.db.query(Appointment).filter(Appointment.id == appointment_id).with_for_update().first()
+
+    def atualizar(self, appointment: Appointment, dados: dict[str, object]) -> Appointment:
+        for campo, valor in dados.items():
+            setattr(appointment, campo, valor)
+        self._commit()
+        self.db.refresh(appointment)
+        return appointment
+
     def criar(self, appointment: Appointment) -> Appointment:
         self.db.add(appointment)
         self._commit()

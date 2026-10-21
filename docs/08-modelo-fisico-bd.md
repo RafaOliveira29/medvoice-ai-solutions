@@ -162,7 +162,8 @@ stateDiagram-v2
     agendado --> cancelado : paciente ou recepção cancela
     confirmado --> cancelado : recepção cancela
     agendado --> faltou : recepção, depois do fim do horário
-    confirmado --> realizado : médico clica em Atender
+    agendado --> realizado : médico atende (a consulta gravada)
+    confirmado --> realizado : médico atende (a consulta gravada)
     cancelado --> [*]
     faltou --> [*]
     realizado --> [*]
@@ -171,7 +172,9 @@ stateDiagram-v2
 - **Ocupam o horário:** `agendado` e `confirmado` — os mesmos dois do `WHERE` do índice parcial. Os outros três são **terminais** e liberam o horário.
 - **`confirmado` é o check-in na recepção**, não uma confirmação por e-mail.
 - **Nada é apagado:** cancelar e marcar falta são transições, e o registro fica (é informação administrativa).
-- **Dois pares ainda em aberto**, decididos com a tabela de transições do service da agenda: `agendado → realizado` (paciente atendido sem passar pelo check-in) e `confirmado → faltou`.
+- **`realizado` só nasce da consulta:** o médico atende um agendamento `agendado` ou `confirmado` — o paciente pode ser atendido sem ter passado pelo check-in —, e a mudança acontece junto com a criação da consulta, nunca por uma mudança de status avulsa.
+- **`confirmado → faltou` não existe:** quem fez o check-in está na clínica.
+- A tabela completa — quem pode cada transição e as guardas de tempo — está no [05-padroes-de-projeto.md](05-padroes-de-projeto.md).
 
 ---
 

@@ -24,6 +24,9 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 | `GET /consultations/{id}/audio` (ouvir a gravação) | ✅ de qualquer médico | — | — |
 | `/prescriptions/…` — ler / alterar (`PUT`, `DELETE`) | ✅ lê de qualquer médico; altera só as suas | — | — |
 | `GET /me/patient` · `PUT /me/patient` · `GET /me/consultations` (portal do paciente) | — | — | ✅ só o próprio |
+| `GET /appointments` (agenda por período) | ✅ só a própria | ✅ de qualquer médico | — |
+| `POST /appointments` · `PATCH /appointments/{id}/status` (agendar, confirmar, cancelar, marcar falta) | — | ✅ | — |
+| `GET /me/appointments` · `POST /me/appointments` · `PATCH /me/appointments/{id}/status` (a própria agenda, só cancelar) | — | — | ✅ só o próprio |
 
 - **Duas checagens, nesta ordem:** o **papel** é conferido na rota (quem está fora da coluna recebe 403); o **dono** do registro, depois, no service. O que um médico não pode alterar — a consulta ou a receita de outro médico — devolve **404**, com a **mesma** resposta de um id que não existe (`{"detail": "Consulta não encontrada"}`, `"Receita não encontrada"`, `"Paciente não encontrado"`): a resposta não revela que o registro existe. A regra de produto por trás está no [02-arquitetura.md](02-arquitetura.md#quem-vê-e-quem-altera-o-prontuário).
 - **A recepcionista** cadastra, lista e edita pacientes, mas não lê conteúdo clínico: o histórico de um paciente devolve 403 para ela — a função dela não exige laudo nem receita. Excluir um paciente também não é dela.
@@ -52,6 +55,29 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 - **Minhas consultas:** cada laudo liberado, do mais recente ao mais antigo, com a data, o nome do médico e o laudo separado nas seções dele ("Queixa principal", "Conduta"…), só como texto — o que vem do servidor nunca vira HTML. Sem laudo liberado: "Seus laudos aparecem aqui depois que o médico os revisar."
 - **Meus dados** (`/portal#meus-dados`, o item do menu): nome e e-mail só para leitura — o e-mail é o login —, e idade, sexo, telefone e observações editáveis em **Editar**, com a régua do servidor (idade inteira de 0 a 150, observações até 1000 caracteres). Como o paciente vê os valores atuais antes de editar, o campo que ele apaga é enviado vazio e limpa o dado.
 - **Conta sem prontuário:** "Sua conta ainda não está ligada a um prontuário. Fale com a recepção." no lugar das duas seções, sem derrubar a sessão. Falha de conexão mostra **Tentar novamente**.
+
+### A agenda (`/appointments` e `/me/appointments`)
+
+> Backend pronto; as telas da agenda chegam na entrega do frontend.
+
+| Rota | Quem | Entrada | Resposta |
+|------|------|---------|----------|
+| `GET /appointments?data_inicio=&data_fim=[&medico_id=]` | médico, recepção | dias `AAAA-MM-DD` no fuso da clínica, de 1 a 7 dias inclusivos | **200** lista de agendamentos (abaixo), por início · **400** período inválido · **403** médico pedindo a agenda de outro |
+| `POST /appointments` | recepção | `{"medico_id", "paciente_id", "inicio"}` (`inicio` com fuso) | **201** o agendamento, com origem `recepcao` · **404** · **409** · **422** |
+| `PATCH /appointments/{id}/status` | recepção | `{"status"}` | **200** o agendamento · **400** · **403** · **404** · **409** |
+| `GET /me/appointments?data_inicio=&data_fim=` | paciente | igual ao da equipe | **200** só os do próprio prontuário |
+| `POST /me/appointments` | paciente | `{"medico_id", "inicio"}` | **201** com origem `paciente` |
+| `PATCH /me/appointments/{id}/status` | paciente | `{"status": "cancelado"}` | **200** · **404** se não for dele |
+
+- **O agendamento devolvido:** `{"id", "inicio", "fim", "status", "origem", "medico_id", "medico_nome", "medico_especialidade", "paciente_id", "paciente_nome", "consultation_id"}`, com as datas em ISO-8601 com fuso.
+- **Escopo:** a recepção vê a agenda da clínica inteira e filtra por médico; o médico vê só a própria — sem `medico_id`, a dele; com o id de outro, **403** `{"detail": "Você só pode ver a própria agenda."}` (nunca trocado em silêncio pelo dele); o paciente, só pelo `/me`, só os do próprio prontuário.
+- **Agendar:** o `fim` sai da duração da consulta do médico, a origem sai da rota e quem criou sai da sessão. O início tem de ser um horário da grade do médico (as janelas de atendimento), ainda não começado e até `AGENDA_DIAS_FUTUROS_MAX` dias à frente; para o **paciente**, também com a antecedência de `AGENDA_ANTECEDENCIA_MIN` minutos (a recepção encaixa quem está no balcão em qualquer horário que ainda não começou). Médico inexistente ou inativo e paciente inexistente → **404**. As três recusas de horário são **409**, cada uma com a sua mensagem — a tela mostra o `detail` e recarrega os horários:
+  - `"Esse horário acabou de ser ocupado."` — outro agendamento ativo do mesmo médico no mesmo início, inclusive quando dois pedidos chegam ao mesmo tempo (o banco decide pelo índice único parcial);
+  - `"Esse horário não está mais disponível."` — fora da grade, já começado, sem a antecedência ou além do prazo;
+  - `"O paciente já tem um agendamento nesse horário."` — o mesmo paciente já tem um agendamento ativo nesse início, com outro médico.
+- **Mudar o status:** pela tabela de transições (ver `docs/05`). Transição que não existe → **409** `"Essa mudança de status não é permitida."`; existe, mas não é do perfil → **403**; falta antes do fim do horário → **400**; o paciente cancelando o que já começou → **409**. `realizado` pela rota → **409** `"O atendimento é registrado pela gravação da consulta."`: ele só nasce quando o médico grava a consulta do agendamento. Cancelar grava quando e quem cancelou.
+- **O id na URL do portal:** é a única rota de ação do `/me` com id. O id é conferido contra o prontuário da sessão antes de qualquer outra coisa: o agendamento de outro paciente responde **404**, igual ao inexistente. As rotas de leitura do portal continuam sem id.
+- **Nada é apagado:** não existe `DELETE` de agendamento; cancelar e marcar falta são mudanças de status.
 
 ### Quais telas cada perfil abre (frontend)
 

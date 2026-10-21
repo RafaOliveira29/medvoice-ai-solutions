@@ -91,6 +91,24 @@ Mostrar ao paciente **só** horários realmente livres é a única regra algorí
 - **Os almoços e os dois turnos:** o intervalo entre duas janelas do mesmo dia simplesmente não gera horário — não existe parâmetro de bloqueios.
 - **Provado por mutação:** trocar o `<=` da grade por `<`, ou o "a partir de" do passado por "depois de", ou acrescentar `cancelado` à constante derruba os testes do critério correspondente.
 
+### Máquina de estados do agendamento: uma tabela-verdade
+As mudanças de status do agendamento não são `if`s espalhados pelas rotas: são uma tabela, `QUEM_PODE` (`models/enums.py`), que diz para cada par (status atual, status novo) quais perfis podem fazê-lo. A `TRANSICOES_VALIDAS` é derivada dela, para as duas nunca divergirem. A função pura `validar_transicao` (`services/appointment.py`) aplica a tabela e duas guardas de tempo.
+
+| De → para | Quem | Guarda |
+|---|---|---|
+| agendado → confirmado | recepção (é o check-in) | — |
+| agendado → cancelado | recepção ou o próprio paciente | o paciente só antes do início |
+| confirmado → cancelado | recepção | — |
+| agendado → faltou | recepção | só depois do fim do horário |
+| agendado ou confirmado → realizado | médico, só pela consulta gravada | — |
+
+- **Três respostas diferentes, de propósito:** um par fora da tabela é **409** (o agendamento está num estado que não permite a mudança); um par que existe, mas não é do perfil, é **403**; uma guarda de tempo que falha é **400** (falta antes do fim) ou **409** (cancelar o que já começou).
+- **Os 75 casos testados:** os 25 pares de status × 3 perfis são conferidos contra uma tabela escrita à mão no próprio teste — se o `enums.py` mudar sozinho, o teste falha.
+- **Realizado não é uma mudança de status avulsa:** pela rota de status, `realizado` é recusado antes da tabela; ele só nasce quando o médico grava a consulta do agendamento.
+- **Linha travada:** a mudança de status lê o agendamento com `SELECT ... FOR UPDATE`, então duas mudanças simultâneas do mesmo agendamento se enfileiram, e a segunda já vê o status novo.
+- **Escopo da agenda numa política:** `medico_da_agenda` (`services/policies.py`) decide qual agenda cada perfil lê: a recepção, qualquer médico; o médico, só a própria — o pedido da agenda de outro é **403**, e não silenciosamente trocado pelo id dele, o que esconderia o erro de quem chamou.
+- **Duas linhas de defesa contra a marcação dupla:** o service confere se o horário já está ocupado e responde 409 com uma mensagem legível; quando dois pedidos passam juntos por essa checagem, o índice único parcial do banco recusa o segundo, e o `IntegrityError` daquele índice — identificado pelo nome da restrição, não pelo texto do erro — vira o mesmo 409, com a sessão já desfeita. Um teste força os dois pedidos a passarem juntos pela checagem (com `threading.Barrier`) e confere que só um entra.
+
 ### Segurança: senha com hash lento, token com hash rápido
 Toda a criptografia do sistema passa por um único módulo, `backend/app/utils/security.py`, antes de existir qualquer rota de login — o que protege a senha e o token é decidido uma vez, num lugar só, e testado.
 - **Analogia:** a senha é uma **combinação curta de cadeado**, que alguém com o cadeado na mão pode tentar adivinhar uma a uma — por isso o cadeado (bcrypt) demora de propósito a cada tentativa. O token de acesso é uma **chave de 43 caracteres sorteados**, que ninguém adivinha — basta uma fechadura comum (sha256), rápida o bastante para achar a gaveta certa pelo índice.
