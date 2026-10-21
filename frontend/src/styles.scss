@@ -265,7 +265,9 @@ button {
 }
 
 @media print {
-  app-sidebar {
+  app-sidebar,
+  .app-shell__topbar,
+  .app-shell__backdrop {
     display: none !important;
   }
 
