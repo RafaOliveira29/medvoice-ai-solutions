@@ -1,5 +1,6 @@
 import { Component, OnInit, signal, ChangeDetectionStrategy, DestroyRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, RouterModule, Router } from '@angular/router';
 import { PatientService } from '../../services/patient.service';
 import { ConsultationService } from '../../services/consultation.service';
@@ -30,6 +31,8 @@ export class PatientProfileComponent implements OnInit {
 
   showDeleteConfirm = signal<boolean>(false);
   isDeleting = signal<boolean>(false);
+  deleteError = signal<string>('');
+  deleteRecusado = signal<boolean>(false);
 
   private destroyRef = inject(DestroyRef);
 
@@ -92,6 +95,8 @@ export class PatientProfileComponent implements OnInit {
   }
 
   confirmDelete() {
+    this.deleteError.set('');
+    this.deleteRecusado.set(false);
     this.showDeleteConfirm.set(true);
   }
 
@@ -101,6 +106,7 @@ export class PatientProfileComponent implements OnInit {
 
   executeDelete() {
     this.isDeleting.set(true);
+    this.deleteError.set('');
     this.patientService.deletePatient(this.patientId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
@@ -108,12 +114,28 @@ export class PatientProfileComponent implements OnInit {
           this.isDeleting.set(false);
           this.router.navigate(['/patients']);
         },
-        error: (err) => {
-          console.error('Erro ao excluir paciente', err);
+        error: (err: unknown) => {
           this.isDeleting.set(false);
-          this.showDeleteConfirm.set(false);
-          alert('Não foi possível excluir o paciente. Verifique sua conexão e tente novamente.');
+          // O 409 não muda com uma nova tentativa: o paciente tem histórico clínico, e o botão de excluir sai do modal.
+          this.deleteRecusado.set(err instanceof HttpErrorResponse && err.status === 409);
+          this.deleteError.set(mensagemDaExclusao(err));
         }
       });
   }
+}
+
+function mensagemDaExclusao(err: unknown): string {
+  if (err instanceof HttpErrorResponse) {
+    if (err.status === 409) {
+      const corpo: unknown = err.error;
+      if (typeof corpo === 'object' && corpo !== null && 'detail' in corpo && typeof corpo.detail === 'string') {
+        return corpo.detail;
+      }
+      return 'Paciente com histórico clínico não pode ser excluído';
+    }
+    if (err.status === 0) {
+      return 'Não foi possível conectar ao servidor. Verifique a conexão e tente novamente.';
+    }
+  }
+  return 'Não foi possível excluir o paciente agora. Tente novamente.';
 }

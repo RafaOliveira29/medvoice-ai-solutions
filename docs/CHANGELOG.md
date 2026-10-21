@@ -5,6 +5,10 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ---
 
+## 2026-10-21
+
+- 🛑 **O perfil explica por que não excluiu.** No perfil do paciente, tentar excluir quem já tem consulta ou receita deixava o modal fechar e mostrava um aviso genérico de conexão. Agora o 409 do servidor fica no próprio modal: o título vira "Não é possível excluir", a mensagem é a do servidor ("Paciente com histórico clínico não pode ser excluído"), um texto lembra que o histórico continua guardado, e o botão de excluir some — tentar de novo não mudaria nada; "Entendi" fecha. Outras falhas (sem conexão, erro do servidor) também aparecem no modal, em vez do `alert()` do navegador, e o botão de excluir continua para uma nova tentativa. A exclusão que dá certo segue levando à lista. O texto de confirmação deixou de dizer que o histórico seria apagado. Fluxo no [04-fluxo-ponta-a-ponta.md](04-fluxo-ponta-a-ponta.md). 4 testes novos.
+
 ## 2026-10-16
 
 - 🛑 **Excluir paciente não apaga mais o prontuário.** O `DELETE /patients/{id}` apagava em cascata consultas, laudos, receitas e gravações do paciente, inclusive os de outros médicos. Agora ele recusa com **409** `{"detail": "Paciente com histórico clínico não pode ser excluído"}` quando há qualquer consulta ou receita, de qualquer médico, e não apaga nada — nem os áudios no disco. Sem histórico, a exclusão segue como antes (204), e a conta ligada à ficha, se houver, continua. A ficha fica travada enquanto a exclusão confere o histórico, para uma consulta criada no mesmo instante não ser apagada sem ser vista. Regra no [04-fluxo-ponta-a-ponta.md](04-fluxo-ponta-a-ponta.md) e no [05-padroes-de-projeto.md](05-padroes-de-projeto.md); quem acessa no [02-arquitetura.md](02-arquitetura.md); item resolvido no [07-pontos-de-atencao.md](07-pontos-de-atencao.md). Os testes de exclusão foram reescritos para a regra nova: o histórico de outro médico, o paciente só com receita, as gravações que ficam no disco e o cadastro sem histórico com a conta ligada.
