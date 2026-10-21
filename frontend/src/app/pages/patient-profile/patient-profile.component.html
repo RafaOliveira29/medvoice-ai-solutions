@@ -140,14 +140,16 @@
         <div class="modal-icon danger">
           <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
         </div>
-        <h3>Excluir Paciente</h3>
+        <h3>{{ deleteRecusado() ? 'Não é possível excluir' : 'Excluir Paciente' }}</h3>
       </div>
       <div class="modal-body">
-        <p>Tem certeza que deseja excluir permanentemente o paciente <strong>{{ patient()?.name }}</strong>? Esta ação não poderá ser desfeita e todo o histórico de consultas será apagado.</p>
+        <p *ngIf="!deleteRecusado()">Tem certeza que deseja excluir permanentemente o paciente <strong>{{ patient()?.name }}</strong>? O cadastro será apagado e não poderá ser recuperado. Só é possível excluir quem ainda não tem consulta nem receita.</p>
+        <p class="modal-aviso" role="alert" *ngIf="deleteError()">{{ deleteError() }}</p>
+        <p *ngIf="deleteRecusado()">O histórico clínico de <strong>{{ patient()?.name }}</strong> continua guardado no prontuário.</p>
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="cancelDelete()" [disabled]="isDeleting()">Cancelar</button>
-        <button class="btn-primary danger" (click)="executeDelete()" [disabled]="isDeleting()">
+        <button class="btn-secondary" (click)="cancelDelete()" [disabled]="isDeleting()">{{ deleteRecusado() ? 'Entendi' : 'Cancelar' }}</button>
+        <button class="btn-primary danger" (click)="executeDelete()" [disabled]="isDeleting()" *ngIf="!deleteRecusado()">
           <span *ngIf="!isDeleting()">Excluir Permanentemente</span>
           <span *ngIf="isDeleting()" class="loading-content">
             <div class="spinner-small"></div> Excluindo...
