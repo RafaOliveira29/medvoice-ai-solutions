@@ -22,6 +22,7 @@ class TipoToken(str, Enum):
 class StatusEnvio(str, Enum):
     ENVIADO = "enviado"
     FALHOU = "falhou"
+    CONSOLE = "console"
 
 class EscopoJwt(str, Enum):
     FULL = "full"

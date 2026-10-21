@@ -12,6 +12,7 @@ from app.schemas.access import AccessLinkResponse
 from app.schemas.auth import CurrentUser
 from app.services.auth_token import AuthTokenService
 from app.services.email import get_email_service
+from app.services.email.base import BaseEmailService
 from app.services.policies import MENSAGEM_PACIENTE_NAO_ENCONTRADO, assert_pode_liberar_acesso
 from app.utils.datetime import fuso_local
 from app.utils.mascara import mascarar_email
@@ -20,6 +21,12 @@ MENSAGEM_PACIENTE_SEM_EMAIL = "O paciente precisa de e-mail cadastrado para rece
 MENSAGEM_EMAIL_DE_OUTRA_CONTA = "Este e-mail já pertence a outra conta do sistema. Confira o e-mail cadastrado do paciente."
 MENSAGEM_SENHA_JA_CRIADA = "Este paciente já criou a senha e entra pela tela de login com o e-mail e a senha dele."
 ASSUNTO_DO_LINK = "MedVoice: seu acesso ao portal do paciente"
+
+# o modo console só imprime no terminal do servidor: responder "enviado" afirmaria um e-mail que não saiu da máquina
+def resultado_do_envio(servico_de_email: BaseEmailService, entregue: bool) -> StatusEnvio:
+    if not servico_de_email.ENTREGA_DE_VERDADE:
+        return StatusEnvio.CONSOLE
+    return StatusEnvio.ENVIADO if entregue else StatusEnvio.FALHOU
 
 class AccessService:
     def __init__(self, db: Session):
@@ -45,12 +52,13 @@ class AccessService:
         expira_em = self.tokens.espiar(token, TipoToken.PRIMEIRO_ACESSO).expira_em
         link = link_de_primeiro_acesso(token)
         # o envio vem depois do commit: o e-mail nunca leva o link de um token desfeito
-        entregue = get_email_service().enviar(email, ASSUNTO_DO_LINK, corpo_do_primeiro_acesso(nome, link, expira_em))
+        servico_de_email = get_email_service()
+        entregue = servico_de_email.enviar(email, ASSUNTO_DO_LINK, corpo_do_primeiro_acesso(nome, link, expira_em))
         return AccessLinkResponse(
             email_mascarado=mascarar_email(email),
             expira_em=expira_em,
             link=link if settings.EXPOR_LINK_ACESSO else None,
-            envio=StatusEnvio.ENVIADO if entregue else StatusEnvio.FALHOU,
+            envio=resultado_do_envio(servico_de_email, entregue),
         )
 
     def _conta_do_paciente(self, patient: Patient, email: str, nome: str) -> User:

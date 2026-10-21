@@ -11,6 +11,8 @@ TIMEOUT_SMTP_SEGUNDOS = 10
 logger = logging.getLogger(__name__)
 
 class SmtpEmailService(BaseEmailService):
+    ENTREGA_DE_VERDADE = True
+
     def enviar(self, destinatario: str, assunto: str, corpo: str) -> bool:
         try:
             # header com quebra de linha levanta ValueError aqui, antes de qualquer conexão
