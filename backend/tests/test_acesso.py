@@ -4,7 +4,7 @@ import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Any, ClassVar, Optional
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -46,6 +46,7 @@ def dono_do_token(token: str) -> Optional[int]:
 # o token só existe na memória do falso: nenhum repr, assert ou argumento de assert o carrega
 @dataclass
 class EmailFalso(BaseEmailService):
+    ENTREGA_DE_VERDADE: ClassVar[bool] = True
     entregar: bool = True
     enviados: list[tuple[str, str]] = field(default_factory=list, repr=False)
 
@@ -269,6 +270,17 @@ def test_envio_que_falha_responde_falhou_e_o_link_continua_valendo(
     assert resposta.envio is StatusEnvio.FALHOU
     assert email_falso.dono_do_link(0) == conta_do_paciente(paciente)
 
+def test_estrategia_que_so_imprime_responde_console_e_o_link_continua_valendo(
+    monkeypatch: pytest.MonkeyPatch, email_falso: EmailFalso, recepcionista: CurrentUser
+) -> None:
+    monkeypatch.setattr(EmailFalso, "ENTREGA_DE_VERDADE", False)
+    paciente = criar_paciente()
+
+    resposta = liberar(paciente, recepcionista)
+
+    assert resposta.envio is StatusEnvio.CONSOLE
+    assert email_falso.dono_do_link(0) == conta_do_paciente(paciente)
+
 def test_o_email_sai_depois_do_commit(
     monkeypatch: pytest.MonkeyPatch, email_falso: EmailFalso, recepcionista: CurrentUser
 ) -> None:
@@ -426,3 +438,17 @@ def test_rota_gerar_de_novo_invalida_o_link_anterior(email_falso: EmailFalso, cl
     assert (primeira.status_code, segunda.status_code) == (201, 201)
     assert email_falso.dono_do_link(0) is None
     assert email_falso.dono_do_link(1) == conta_do_paciente(paciente)
+
+def test_rota_com_o_provider_console_real_nao_afirma_envio(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], cliente_recepcionista: TestClient
+) -> None:
+    monkeypatch.setattr(settings, "EXPOR_LINK_ACESSO", False)
+    monkeypatch.setattr(settings, "EMAIL_PROVIDER", "console")
+    paciente = criar_paciente()
+
+    resposta = pedir_link(cliente_recepcionista, paciente)
+    # o console imprime o link no terminal: lido aqui, ele não reaparece na saída de um teste que falhe
+    impresso_no_terminal = "/acesso/" in capsys.readouterr().out
+
+    assert (resposta.status_code, resposta.json()["envio"], resposta.json()["link"]) == (201, "console", None)
+    assert impresso_no_terminal

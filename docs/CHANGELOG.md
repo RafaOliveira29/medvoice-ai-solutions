@@ -7,6 +7,7 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ## 2026-10-21
 
+- ✉️ **O modo console do e-mail não afirma mais envio.** Com o provider `console` (o padrão, sem SMTP configurado), o `POST /patients/{id}/access-link` respondia `envio: "enviado"`, mas o e-mail só era impresso no terminal do backend. Agora cada estratégia de e-mail declara se entrega de verdade (`ENTREGA_DE_VERDADE` no `BaseEmailService`, falso por padrão; só o SMTP o liga), e o envio do link responde `"console"` quando o e-mail não saiu da máquina. Com o SMTP, `"enviado"` e `"falhou"` continuam como antes.
 - 🛑 **O perfil explica por que não excluiu.** No perfil do paciente, tentar excluir quem já tem consulta ou receita deixava o modal fechar e mostrava um aviso genérico de conexão. Agora o 409 do servidor fica no próprio modal: o título vira "Não é possível excluir", a mensagem é a do servidor ("Paciente com histórico clínico não pode ser excluído"), um texto lembra que o histórico continua guardado, e o botão de excluir some — tentar de novo não mudaria nada; "Entendi" fecha. Outras falhas (sem conexão, erro do servidor) também aparecem no modal, em vez do `alert()` do navegador, e o botão de excluir continua para uma nova tentativa. A exclusão que dá certo segue levando à lista. O texto de confirmação deixou de dizer que o histórico seria apagado. Fluxo no [04-fluxo-ponta-a-ponta.md](04-fluxo-ponta-a-ponta.md). 4 testes novos.
 
 ## 2026-10-16
