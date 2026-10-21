@@ -78,7 +78,8 @@ def upload_audio(
 
     update_data = ConsultationInternalUpdate(
         audio_path=nome_do_arquivo,
-        status=StatusConsulta.PROCESSANDO
+        status=StatusConsulta.PROCESSANDO,
+        erro_detalhe=None,
     )
     updated_consultation = service.update_consultation(consultation_id, update_data, usuario)
 

@@ -1,6 +1,6 @@
 # 05 — Padrões de Projeto e Arquitetura
 
-**Última atualização:** 2026-10-16
+**Última atualização:** 2026-10-21
 
 Os padrões abaixo foram **verificados no código-fonte** (não apenas na documentação).
 
@@ -37,6 +37,10 @@ Separar o "objeto que vive no banco" (Model) do "objeto que trafega na API" (Sch
 - **Factory:** `get_transcription_service()` decide qual implementação entregar, escondendo a escolha de quem chama.
 - **Analogia:** uma **tomada padrão**. O contrato (ABC) é o formato da tomada; as estratégias são aparelhos diferentes que encaixam; a fábrica decide qual plugar. O orquestrador só "usa a tomada".
 - **Por que importa:** o projeto migrou de OpenAI/GPT-4 para **Whisper + Gemini sem reescrever o orquestrador** — é a **Inversão de Dependência** (o "D" do SOLID) funcionando.
+- **A fábrica guarda o Whisper:** `get_transcription_service()` é decorada com `@lru_cache(maxsize=1)` e entrega **a mesma instância** durante toda a vida do processo. Antes, cada consulta criava um serviço novo, e o `whisper.load_model("base")` relia o modelo do disco a cada áudio. Uma instância compartilhada pede um cuidado: o decoder do Whisper liga o cache de atenção por hooks no próprio modelo a cada transcrição, e duas transcrições ao mesmo tempo misturariam esses caches — por isso a inferência roda sob um `threading.Lock` (a decodificação do áudio pelo ffmpeg fica fora dele). O log do backend mostra a prova: a linha "Modelo do Whisper carregado" aparece **uma vez** por processo. Uma falha na construção (ffmpeg fora do PATH) não fica guardada: o `lru_cache` só guarda o retorno, e a próxima consulta tenta de novo.
+- **Import tardio nas fábricas:** as duas fábricas importam a estratégia real **dentro** da função. Importar o pacote `services/transcription` ou `services/report` não carrega o torch nem a biblioteca do Gemini — só a chamada da fábrica carrega.
+- **Tempo limite no Gemini:** o `generate_content` recebe `timeout` de **60 s por tentativa** e um `Retry` que repete só a resposta de serviço indisponível (`ServiceUnavailable`) por até **120 s no total**. Sem isso, o padrão da biblioteca esperava até 600 s por tentativa, e a consulta ficava esse tempo todo em "processando" na tela.
+- **Falha traduzida para uma causa fechada:** cada estratégia converte a falha conhecida da sua biblioteca em `FalhaNaIA(causa)` (`app/exceptions.py`), com a causa vinda do enum `CausaErroProcessamento`. O ffmpeg que não decodifica o arquivo vira `audio_ilegivel`; o Gemini que estoura o tempo vira `laudo_tempo_esgotado`; a cota esgotada (`ResourceExhausted`), `laudo_cota`. O texto da exceção original nunca segue adiante: uma mensagem do Gemini pode trazer trecho do prompt — isto é, da consulta.
 - **O mesmo padrão no e-mail (`services/email/`):** o contrato `BaseEmailService` exige `enviar(destinatario, assunto, corpo) → bool`; as estratégias são `ConsoleEmailService`, que imprime o e-mail no terminal do backend (o padrão: a demonstração não depende de rede), e `SmtpEmailService`, que envia de verdade; a fábrica `get_email_service()` escolhe pela chave `EMAIL_PROVIDER` do `.env`. Quem envia não sabe qual estratégia recebeu: trocar o console pelo SMTP, ou a porta 587 pela 2525, é só configuração.
 
 ### E-mail: envio que não trava nem vaza
@@ -56,10 +60,17 @@ Em vez de uma classe criar suas dependências, ela as **recebe de fora**.
 Disparar trabalho pesado sem bloquear a resposta.
 - **No código:** `background_tasks.add_task(process_consultation_in_background, consultation_id)`. A task abre a **própria** sessão de banco (`SessionLocal()` com `try/finally`), em vez de reusar a sessão do request — evitando compartilhar uma sessão entre o ciclo da requisição e a thread da task (frágil e não thread-safe).
 
+### Falha da tarefa: desfazer, classificar e nunca deixar presa
+Uma tarefa em segundo plano não tem a quem devolver o erro: se ela falhar sem gravar nada, a tela fica fazendo polling de uma consulta em "processando" para sempre.
+- **Desfazer antes de gravar:** a primeira linha do `except` de `process_consultation_data` é o `rollback()`. Um erro do banco deixa a transação abortada, e qualquer comando seguinte na mesma sessão — inclusive a gravação do erro — seria recusado. Medido: sem o `rollback`, a falha simulada (`SELECT 1 / 0` na gravação do resultado) deixa a consulta em "processando".
+- **Causa fechada:** `FalhaNaIA` traz a causa que a estratégia já conhece; um erro do SQLAlchemy é `banco`; o resto ganha a causa da **etapa** em que o pipeline estava (`transcricao` ou `laudo`). A coluna `erro_detalhe` só aceita esse vocabulário (CHECK no banco).
+- **Log sem dado clínico:** a linha de erro traz o id da consulta, a causa, o tipo da exceção e o arquivo e a linha de origem. Nunca `str(exc)` nem traceback: o erro do SQLAlchemy repete os parâmetros do `UPDATE` (a transcrição e o laudo) e o do Gemini pode repetir trecho do prompt.
+- **Dupla falha e reinício:** se a gravação do erro também falhar, a tarefa desfaz de novo, registra no log e termina sem levantar. O `lifespan` do app roda uma **varredura** a cada início do servidor: o que ainda estiver em `processando` vira `erro_processamento`/`interrompido` — a tarefa morre com o processo, então nada naquele estado vai terminar sozinho. Sem banco no início, a varredura só registra no log e o servidor sobe mesmo assim.
+
 ### Exceção nominal: o processamento em segundo plano roda sem usuário
 Toda rota de domínio recebe o usuário da sessão (`CurrentUser`) e passa pelas fechaduras de sessão e papel. O processamento da IA (`process_consultation_in_background`) é o **único** caminho que lê e grava dado clínico sem ninguém logado: ele roda depois que a resposta já saiu, na sua própria thread e com a sua própria sessão de banco — não há requisição, logo não há token nem usuário.
 - **Analogia:** o **laboratório de análises**. Quem colhe a amostra é conferido no balcão; o laboratório trabalha só com o número do tubo e devolve só o resultado.
-- **Por que é seguro:** a autorização acontece **uma vez, na rota que enfileira** — `POST /consultations/{id}/audio` exige sessão, `require_medico` e o guard de escrita (só o médico **dono** da consulta), e só agenda a tarefa depois disso. A tarefa recebe **só o id** da consulta (nenhum dado do usuário) e grava **só os campos que a IA produz** — status, transcrição e laudo — pelo DTO interno `ConsultationInternalUpdate`, que nenhuma rota pública aceita.
+- **Por que é seguro:** a autorização acontece **uma vez, na rota que enfileira** — `POST /consultations/{id}/audio` exige sessão, `require_medico` e o guard de escrita (só o médico **dono** da consulta), e só agenda a tarefa depois disso. A tarefa recebe **só o id** da consulta (nenhum dado do usuário) e grava **só os campos que a IA produz** — status, transcrição, laudo e a causa da falha (`erro_detalhe`) — pelo DTO interno `ConsultationInternalUpdate`, que nenhuma rota pública aceita.
 - **Por que "nominal":** a exceção está escrita aqui de propósito. As políticas por registro valem nos guards dos services, que exigem o usuário; a tarefa continua sendo a exceção **declarada** — lê a consulta direto do repositório e grava por um método próprio, `ConsultationService.atualizar_processamento`, sem ator —, e nunca um atalho silencioso que pula as regras de acesso.
 
 ### Vocabulário fechado: `enums.py` + VARCHAR com CHECK

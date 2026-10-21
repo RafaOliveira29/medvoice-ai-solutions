@@ -91,13 +91,20 @@ describe('ConsultationProcessingComponent', () => {
     expect(fixture.componentInstance.error()).toBe('CONNECTION');
   });
 
-  it('status erro_processamento mostra a falha do laudo', () => {
-    getConsultation.mockReturnValue(consulta('erro_processamento'));
+  it.each([
+    ['laudo_cota', 'Cota do Gemini esgotada. Tente mais tarde.'],
+    ['audio_ilegivel', 'O áudio não pôde ser lido. Grave novamente.'],
+    [null, 'Causa não registrada']
+  ] as const)('status erro_processamento com a causa %s mostra a falha e o motivo', (causa, texto) => {
+    getConsultation.mockReturnValue(of({ id: 9, paciente_id: 3, medico_id: 7, data: '2026-10-07T10:00:00Z', status: 'erro_processamento', erro_detalhe: causa }));
     const fixture = iniciar();
 
     vi.advanceTimersByTime(INTERVALO_MS);
+    fixture.detectChanges();
 
     expect(fixture.componentInstance.error()).toBe('REPORT_FAILED');
+    expect((fixture.nativeElement as HTMLElement).querySelector('.erro-causa')?.textContent?.trim()).toBe(texto);
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('erro_processamento');
   });
 
   it('status finalizada leva ao laudo', () => {

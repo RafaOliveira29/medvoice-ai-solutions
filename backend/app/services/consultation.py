@@ -1,10 +1,13 @@
+import logging
+import traceback
 from pathlib import Path
-from typing import Any, Union
+from typing import Any, Optional, Union
 from fastapi import HTTPException, status
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
-from app.exceptions import NotFoundError
+from app.exceptions import FalhaNaIA, NotFoundError
 from app.models.consultation import Consultation
-from app.models.enums import StatusConsulta
+from app.models.enums import CausaErroProcessamento, StatusConsulta
 from app.repositories.consultation import ConsultationRepository
 from app.schemas.auth import CurrentUser
 from app.schemas.consultation import ConsultationCreate, ConsultationInternalUpdate, ConsultationUpdate
@@ -18,6 +21,8 @@ from app.utils.datetime import agora
 from app.utils.file_handler import MENSAGEM_AUDIO_NAO_ENCONTRADO, apagar_audio, caminho_do_audio
 
 STATUS_QUE_LIBERAM_O_LAUDO = (StatusConsulta.FINALIZADA, StatusConsulta.ERRO_PROCESSAMENTO)
+
+logger = logging.getLogger(__name__)
 
 class ConsultationService:
     def __init__(self, db: Session):
@@ -126,6 +131,8 @@ class ConsultationService:
         return {"detail": "Consulta excluída com sucesso"}
 
     def process_consultation_data(self, consultation_id: int) -> None:
+        etapa = CausaErroProcessamento.BANCO
+        texto_transcrito: Optional[str] = None
         try:
             # sem usuário no background: o guard de leitura recusaria, e a consulta ficaria em "processando"
             consultation = self.repository.get_by_id(consultation_id)
@@ -133,35 +140,96 @@ class ConsultationService:
                 return
 
             # dentro do try: se a IA nem carregar, a consulta ainda termina em erro_processamento
+            etapa = CausaErroProcessamento.TRANSCRICAO
             from app.services.transcription import get_transcription_service
-            from app.services.report import get_report_service
 
             transcriber = get_transcription_service()
             texto_transcrito = transcriber.transcribe(str(caminho_do_audio(consultation.audio_path)))
+
+            etapa = CausaErroProcessamento.LAUDO
+            from app.services.report import get_report_service
 
             report_generator = get_report_service()
             patient_info = {"name": consultation.paciente.name}
             laudo_gerado = report_generator.generate_report(texto_transcrito, patient_info)
 
+            etapa = CausaErroProcessamento.BANCO
             update_data = ConsultationInternalUpdate(
                 transcricao=texto_transcrito,
                 laudo=laudo_gerado,
-                status=StatusConsulta.FINALIZADA
+                status=StatusConsulta.FINALIZADA,
+                erro_detalhe=None,
             )
             self.atualizar_processamento(consultation_id, update_data)
+            logger.info("Consulta %s processada.", consultation_id)
 
-        except Exception as e:
-            import traceback
-            print(f"ERRO NO PROCESSAMENTO DA CONSULTA {consultation_id}:")
-            traceback.print_exc()
-            self.atualizar_processamento(
-                consultation_id, ConsultationInternalUpdate(status=StatusConsulta.ERRO_PROCESSAMENTO)
+        except Exception as erro:
+            # um erro do banco deixa a transação abortada: sem desfazer, a gravação da falha também estouraria
+            self.repository.db.rollback()
+            causa = self._causa_da_falha(erro, etapa)
+            self._registrar_no_log(consultation_id, causa, erro)
+            self._gravar_falha(consultation_id, causa, texto_transcrito)
+
+    @staticmethod
+    def _causa_da_falha(erro: Exception, etapa: CausaErroProcessamento) -> CausaErroProcessamento:
+        if isinstance(erro, FalhaNaIA):
+            return erro.causa
+        if isinstance(erro, SQLAlchemyError):
+            return CausaErroProcessamento.BANCO
+        return etapa
+
+    @staticmethod
+    def _registrar_no_log(consultation_id: int, causa: CausaErroProcessamento, erro: Exception) -> None:
+        # nunca a mensagem nem o traceback: o erro do SQLAlchemy repete os parâmetros (transcrição e laudo), e o do Gemini, trecho do prompt
+        origem = traceback.extract_tb(erro.__traceback__)[-1]
+        logger.error(
+            "Falha no processamento da consulta %s: causa=%s, tipo=%s, em %s:%s.",
+            consultation_id,
+            causa.value,
+            type(erro.__cause__ or erro).__name__,
+            Path(origem.filename).name,
+            origem.lineno,
+        )
+
+    def _gravar_falha(
+        self, consultation_id: int, causa: CausaErroProcessamento, texto_transcrito: Optional[str]
+    ) -> None:
+        dados: dict[str, Any] = {"status": StatusConsulta.ERRO_PROCESSAMENTO, "erro_detalhe": causa}
+        if texto_transcrito is not None:
+            # o laudo falhou depois da transcrição: o médico não perde o que o Whisper já fez
+            dados["transcricao"] = texto_transcrito
+        try:
+            self.atualizar_processamento(consultation_id, ConsultationInternalUpdate(**dados))
+        except Exception as erro:
+            self.repository.db.rollback()
+            logger.error(
+                "A consulta %s ficou sem o registro da falha (tipo=%s): a varredura do próximo início do servidor a encerra.",
+                consultation_id,
+                type(erro).__name__,
             )
 
+    def encerrar_processamentos_interrompidos(self) -> int:
+        return self.repository.encerrar_processamentos_interrompidos()
 
-def process_consultation_in_background(consultation_id: int):
+
+def process_consultation_in_background(consultation_id: int) -> None:
     db = SessionLocal()
     try:
         ConsultationService(db).process_consultation_data(consultation_id)
     finally:
         db.close()
+
+
+# a tarefa em segundo plano morre com o processo (restart, --reload): o que ficou em "processando" não termina mais
+def encerrar_processamentos_interrompidos() -> None:
+    db = SessionLocal()
+    try:
+        encerradas = ConsultationService(db).encerrar_processamentos_interrompidos()
+    except SQLAlchemyError as erro:
+        # o servidor sobe mesmo sem banco, como antes da varredura: cada rota responde pela própria falha
+        logger.error("A varredura das consultas interrompidas não rodou (tipo=%s).", type(erro).__name__)
+        return
+    finally:
+        db.close()
+    if encerradas:
+        logger.warning("%s consulta(s) em processamento interrompidas pelo reinício do servidor.", encerradas)

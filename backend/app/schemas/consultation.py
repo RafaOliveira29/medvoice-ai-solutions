@@ -1,7 +1,7 @@
 from pydantic import BaseModel
 from datetime import datetime
 from typing import Optional, List
-from app.models.enums import StatusConsulta
+from app.models.enums import CausaErroProcessamento, StatusConsulta
 
 class ConsultationBase(BaseModel):
     paciente_id: int
@@ -22,6 +22,7 @@ class ConsultationInternalUpdate(BaseModel):
     audio_path: Optional[str] = None
     transcricao: Optional[str] = None
     laudo: Optional[str] = None
+    erro_detalhe: Optional[CausaErroProcessamento] = None
 
 
 class ConsultationResponse(ConsultationBase):
@@ -29,6 +30,7 @@ class ConsultationResponse(ConsultationBase):
     medico_id: int
     data: datetime
     liberado_em: Optional[datetime] = None
+    erro_detalhe: Optional[CausaErroProcessamento] = None
 
     class Config:
         from_attributes = True
