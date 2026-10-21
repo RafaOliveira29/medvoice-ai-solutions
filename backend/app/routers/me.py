@@ -1,9 +1,12 @@
-from fastapi import APIRouter, Depends
+from datetime import date
+from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.dependencies.auth import require_paciente
+from app.schemas.appointment import AppointmentResponse, AppointmentStatusUpdate, MeAppointmentCreate
 from app.schemas.auth import CurrentUser
 from app.schemas.me import MeConsultationResponse, MePatientResponse, MePatientUpdate
+from app.services.appointment import AppointmentService
 from app.services.me import MeService
 
 # o guard no próprio router: uma rota nova aqui já nasce só para o paciente, sem depender de lembrar o parâmetro
@@ -26,3 +29,28 @@ def read_my_consultations(
     usuario: CurrentUser = Depends(require_paciente), db: Session = Depends(get_db)
 ) -> list[MeConsultationResponse]:
     return MeService(db).consultas_liberadas(usuario)
+
+@router.get("/appointments", response_model=list[AppointmentResponse])
+def read_my_appointments(
+    data_inicio: date,
+    data_fim: date,
+    usuario: CurrentUser = Depends(require_paciente),
+    db: Session = Depends(get_db),
+) -> list[AppointmentResponse]:
+    return AppointmentService(db).listar_do_paciente(usuario, data_inicio, data_fim)
+
+@router.post("/appointments", response_model=AppointmentResponse, status_code=status.HTTP_201_CREATED)
+def create_my_appointment(
+    dados: MeAppointmentCreate, usuario: CurrentUser = Depends(require_paciente), db: Session = Depends(get_db)
+) -> AppointmentResponse:
+    return AppointmentService(db).agendar_pelo_paciente(dados, usuario)
+
+# a única rota do portal com id: o service confere o id contra o prontuário da sessão antes de qualquer outra coisa
+@router.patch("/appointments/{appointment_id}/status", response_model=AppointmentResponse)
+def update_my_appointment_status(
+    appointment_id: int,
+    dados: AppointmentStatusUpdate,
+    usuario: CurrentUser = Depends(require_paciente),
+    db: Session = Depends(get_db),
+) -> AppointmentResponse:
+    return AppointmentService(db).mudar_status_do_paciente(appointment_id, dados.status, usuario)

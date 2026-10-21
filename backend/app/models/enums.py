@@ -57,3 +57,17 @@ class CausaErroProcessamento(str, Enum):
     LAUDO = "laudo"
     BANCO = "banco"
     INTERROMPIDO = "interrompido"
+
+# confirmado é o check-in na recepção; realizado só nasce da consulta gravada pelo médico; confirmado → faltou não existe
+QUEM_PODE: dict[tuple[StatusAgendamento, StatusAgendamento], frozenset[Papel]] = {
+    (StatusAgendamento.AGENDADO, StatusAgendamento.CONFIRMADO): frozenset({Papel.RECEPCIONISTA}),
+    (StatusAgendamento.AGENDADO, StatusAgendamento.CANCELADO): frozenset({Papel.RECEPCIONISTA, Papel.PACIENTE}),
+    (StatusAgendamento.CONFIRMADO, StatusAgendamento.CANCELADO): frozenset({Papel.RECEPCIONISTA}),
+    (StatusAgendamento.AGENDADO, StatusAgendamento.FALTOU): frozenset({Papel.RECEPCIONISTA}),
+    (StatusAgendamento.AGENDADO, StatusAgendamento.REALIZADO): frozenset({Papel.MEDICO}),
+    (StatusAgendamento.CONFIRMADO, StatusAgendamento.REALIZADO): frozenset({Papel.MEDICO}),
+}
+
+TRANSICOES_VALIDAS: dict[StatusAgendamento, frozenset[StatusAgendamento]] = {
+    status: frozenset(novo for atual, novo in QUEM_PODE if atual is status) for status in StatusAgendamento
+}

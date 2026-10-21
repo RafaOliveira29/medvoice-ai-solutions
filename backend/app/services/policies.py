@@ -1,3 +1,4 @@
+from typing import Optional
 from app.exceptions import ForbiddenError, NotFoundError
 from app.models.consultation import Consultation
 from app.models.enums import Papel
@@ -8,6 +9,7 @@ MENSAGEM_CONSULTA_NAO_ENCONTRADA = "Consulta não encontrada"
 MENSAGEM_RECEITA_NAO_ENCONTRADA = "Receita não encontrada"
 MENSAGEM_PACIENTE_NAO_ENCONTRADO = "Paciente não encontrado"
 MENSAGEM_SEM_PRONTUARIO = "Sua conta ainda não está ligada a um prontuário."
+MENSAGEM_AGENDA_DE_OUTRO_MEDICO = "Você só pode ver a própria agenda."
 
 def _assert_pode_ver_registro_clinico(usuario: CurrentUser, paciente_id: int, mensagem: str) -> None:
     if usuario.role is Papel.MEDICO:
@@ -56,4 +58,15 @@ def assert_pode_ver_paciente(usuario: CurrentUser, paciente_id: int) -> None:
         if paciente_id != usuario.patient_id:
             raise NotFoundError(MENSAGEM_PACIENTE_NAO_ENCONTRADO)
         return
+    raise ForbiddenError()
+
+def medico_da_agenda(usuario: CurrentUser, medico_id: Optional[int]) -> Optional[int]:
+    # a recepção filtra a clínica inteira; None é "todos os médicos"
+    if usuario.role is Papel.RECEPCIONISTA:
+        return medico_id
+    if usuario.role is Papel.MEDICO:
+        # recusado, e não trocado pelo próprio id: um filtro sobrescrito em silêncio esconderia o erro de quem chamou
+        if medico_id is not None and medico_id != usuario.id:
+            raise ForbiddenError(MENSAGEM_AGENDA_DE_OUTRO_MEDICO)
+        return usuario.id
     raise ForbiddenError()
