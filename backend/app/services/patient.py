@@ -2,13 +2,14 @@ from typing import Optional
 from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from app.exceptions import NotFoundError
+from app.exceptions import BusinessRuleError, NotFoundError
 from app.models.patient import Patient
 from app.repositories.patient import PatientRepository
 from app.schemas.auth import CurrentUser
 from app.schemas.patient import PatientCreate, PatientUpdate
 from app.services.policies import MENSAGEM_PACIENTE_NAO_ENCONTRADO, assert_pode_ver_paciente
-from app.utils.file_handler import apagar_audio
+
+MENSAGEM_PACIENTE_COM_HISTORICO = "Paciente com histórico clínico não pode ser excluído"
 
 class PatientService:
     def __init__(self, db: Session):
@@ -42,13 +43,16 @@ class PatientService:
         except IntegrityError:
             raise self._duplicate_email_error()
 
+    # a exclusão desfaz um cadastro feito por engano: o histórico clínico, de qualquer médico, a clínica guarda
     def delete_patient(self, patient_id: int, usuario: CurrentUser) -> dict[str, str]:
-        db_patient = self.get_patient_by_id(patient_id, usuario)
-        audios = [consulta.audio_path for consulta in db_patient.consultas if consulta.audio_path]
+        assert_pode_ver_paciente(usuario, patient_id)
+        # a ficha travada segura a consulta criada no mesmo instante: sem isso, a cascata a apagaria sem ser vista
+        db_patient = self.repository.get_by_id_para_atualizar(patient_id)
+        if db_patient is None:
+            raise NotFoundError(MENSAGEM_PACIENTE_NAO_ENCONTRADO)
+        if self.repository.tem_historico(patient_id):
+            raise BusinessRuleError(MENSAGEM_PACIENTE_COM_HISTORICO)
         self.repository.delete(db_patient)
-        # a cascata apaga as consultas no banco; as gravações delas saem do disco só depois do commit
-        for audio_path in audios:
-            apagar_audio(audio_path)
         return {"detail": "Paciente excluído com sucesso"}
 
     @staticmethod

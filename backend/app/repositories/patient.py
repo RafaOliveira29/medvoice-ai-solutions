@@ -1,7 +1,10 @@
 from typing import Optional
+from sqlalchemy import exists, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from app.models.consultation import Consultation
 from app.models.patient import Patient
+from app.models.prescription import Prescription
 from app.schemas.patient import PatientCreate
 
 class PatientRepository:
@@ -44,6 +47,16 @@ class PatientRepository:
         self._commit()
         self.db.refresh(db_patient)
         return db_patient
+
+    def tem_historico(self, patient_id: int) -> bool:
+        return self.db.execute(
+            select(
+                or_(
+                    exists().where(Consultation.paciente_id == patient_id),
+                    exists().where(Prescription.paciente_id == patient_id),
+                )
+            )
+        ).scalar_one()
 
     def delete(self, db_patient: Patient):
         self.db.delete(db_patient)
