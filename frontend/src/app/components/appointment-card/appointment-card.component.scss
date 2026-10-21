@@ -1,0 +1,176 @@
+@use 'sass:list';
+
+$primary: #0284c7;
+$primary-hover: #0369a1;
+$surface: #ffffff;
+$border: #e2e8f0;
+$text-main: #0f172a;
+$text-muted: #64748b;
+$danger: #dc2626;
+
+$cor-do-status: (
+  agendado: ($primary, #e0f2fe, #075985),
+  confirmado: (#0d9488, #ccfbf1, #115e59),
+  realizado: (#10b981, #d1fae5, #065f46),
+  cancelado: (#94a3b8, #f1f5f9, #475569),
+  faltou: (#f59e0b, #fef3c7, #92400e)
+);
+
+.agendamento {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem 1.25rem;
+  background: $surface;
+  border: 1px solid $border;
+  border-left: 4px solid $border;
+  border-radius: 0.75rem;
+  transition: box-shadow 0.2s, border-color 0.2s;
+
+  &:hover {
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+  }
+
+  @each $status, $cores in $cor-do-status {
+    &.#{$status} {
+      border-left-color: list.nth($cores, 1);
+    }
+  }
+
+  &.is-encerrado {
+    opacity: 0.6;
+  }
+}
+
+.agendamento__cabecalho {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.agendamento__horario {
+  color: $text-main;
+  font-size: 1.05rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.status-badge {
+  flex-shrink: 0;
+  padding: 0.25rem 0.75rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+
+  @each $status, $cores in $cor-do-status {
+    &.#{$status} {
+      background: list.nth($cores, 2);
+      color: list.nth($cores, 3);
+    }
+  }
+}
+
+.agendamento__pessoas {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+
+  p {
+    overflow-wrap: anywhere;
+  }
+}
+
+.agendamento__paciente {
+  color: $text-main;
+  font-weight: 600;
+}
+
+.agendamento__medico {
+  color: $text-main;
+  font-size: 0.95rem;
+
+  span {
+    color: $text-muted;
+  }
+}
+
+.agendamento__origem {
+  color: $text-muted;
+  font-size: 0.8rem;
+}
+
+.agendamento__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.agendamento__pergunta span {
+  flex-basis: 100%;
+  color: $text-main;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+%botao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.5rem;
+  padding: 0.5rem 1rem;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s, color 0.2s;
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.btn-primario {
+  @extend %botao;
+  background: $primary;
+  color: #fff;
+
+  &:not(:disabled):hover {
+    background: $primary-hover;
+  }
+}
+
+.btn-outline {
+  @extend %botao;
+  background: $surface;
+  border: 1px solid $border;
+  color: $primary;
+
+  &:not(:disabled):hover {
+    background: #f0f9ff;
+    border-color: #bae6fd;
+  }
+}
+
+.btn-outline--perigo {
+  color: $danger;
+
+  &:not(:disabled):hover {
+    background: #fef2f2;
+    border-color: #fecaca;
+  }
+}
+
+.btn-perigo {
+  @extend %botao;
+  background: $danger;
+  color: #fff;
+
+  &:not(:disabled):hover {
+    background: #b91c1c;
+  }
+}

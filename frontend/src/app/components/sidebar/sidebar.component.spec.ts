@@ -105,12 +105,11 @@ describe('SidebarComponent', () => {
     await entrar('medico', 'Dra. Helena Martins');
     const [agenda, pacientes, buscar] = elementos('.sidebar__nav .sidebar__item');
 
-    for (const item of [agenda, buscar]) {
-      expect(item.tagName).toBe('SPAN');
-      expect(item.getAttribute('aria-disabled')).toBe('true');
-      expect(item.hasAttribute('href')).toBe(false);
-      expect(item.textContent).toContain('em breve');
-    }
+    expect(buscar.tagName).toBe('SPAN');
+    expect(buscar.getAttribute('aria-disabled')).toBe('true');
+    expect(buscar.hasAttribute('href')).toBe(false);
+    expect(buscar.textContent).toContain('em breve');
+    expect(agenda.getAttribute('href')).toBe('/agenda');
     expect(pacientes.getAttribute('href')).toBe('/patients');
   });
 
@@ -120,14 +119,20 @@ describe('SidebarComponent', () => {
     expect(elementos('.sidebar__brand')[0].getAttribute('href')).toBe('/portal');
   });
 
-  it('o paciente tem Início e Meus dados no portal; agendamentos seguem em breve', async () => {
+  it('o paciente tem Início e Meus dados no portal, e Meus agendamentos na agenda', async () => {
     await entrar('paciente', 'Conta de teste');
     const [inicio, agendamentos, dados] = elementos('.sidebar__nav .sidebar__item');
 
     expect(inicio.getAttribute('href')).toBe('/portal');
     expect(dados.getAttribute('href')).toBe('/portal#meus-dados');
-    expect(agendamentos.tagName).toBe('SPAN');
-    expect(agendamentos.textContent).toContain('em breve');
+    expect(agendamentos.getAttribute('href')).toBe('/agenda');
+  });
+
+  it('a recepcionista chega à agenda geral pelo menu', async () => {
+    await entrar('recepcionista', 'Carla Souza');
+
+    expect(elementos('.sidebar__nav .sidebar__item')[0].getAttribute('href')).toBe('/agenda');
+    expect(elementos('.sidebar__brand')[0].getAttribute('href')).toBe('/agenda');
   });
 
   it.each([
@@ -136,6 +141,8 @@ describe('SidebarComponent', () => {
     ['recepcionista', '/patients?busca=ana', ['Pacientes']],
     ['medico', '/patients/3/consultations/new', ['Pacientes']],
     ['medico', '/sem-acesso', []],
+    ['medico', '/agenda', ['Agenda']],
+    ['paciente', '/agenda', ['Meus agendamentos']],
     ['paciente', '/portal', ['Início']],
     ['paciente', '/portal#meus-dados', ['Meus dados']]
   ] as const)('perfil %s em %s acende só %j', async (role, url, esperado) => {

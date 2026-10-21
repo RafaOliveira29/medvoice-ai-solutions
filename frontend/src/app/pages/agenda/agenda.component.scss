@@ -1,0 +1,146 @@
+$primary: #0284c7;
+$primary-hover: #0369a1;
+$surface: #ffffff;
+$border: #e2e8f0;
+$text-main: #0f172a;
+$text-muted: #64748b;
+
+.agenda {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 1.25rem 1rem 2rem;
+}
+
+.agenda__cabecalho {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+
+  h1 {
+    color: $text-main;
+    font-size: 1.5rem;
+    font-weight: 700;
+  }
+}
+
+.agenda__dia {
+  color: $text-muted;
+  font-size: 0.95rem;
+}
+
+.agenda__medico {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  width: 100%;
+  max-width: 320px;
+  color: $text-muted;
+  font-size: 0.8rem;
+  font-weight: 600;
+
+  select {
+    min-height: 2.5rem;
+    padding: 0 0.75rem;
+    border: 1px solid $border;
+    border-radius: 0.5rem;
+    background: $surface;
+    color: $text-main;
+    font: inherit;
+    font-size: 1rem;
+    font-weight: 400;
+  }
+}
+
+.agenda__navegacao {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+%controle {
+  min-height: 2.5rem;
+  border: 1px solid $border;
+  border-radius: 0.5rem;
+  background: $surface;
+  color: $text-main;
+  font: inherit;
+  cursor: pointer;
+}
+
+.agenda__seta {
+  @extend %controle;
+  width: 2.5rem;
+  font-size: 1.25rem;
+  line-height: 1;
+
+  &:hover {
+    border-color: #bae6fd;
+  }
+}
+
+.agenda__hoje {
+  @extend %controle;
+  padding: 0 1rem;
+  color: $primary;
+  font-weight: 600;
+
+  &:disabled {
+    color: $text-muted;
+    cursor: default;
+  }
+}
+
+.agenda__data {
+  @extend %controle;
+  flex: 1;
+  min-width: 0;
+  padding: 0 0.5rem;
+  font-size: 1rem;
+}
+
+.agenda__aviso {
+  padding: 0.75rem 1rem;
+  border: 1px solid #fde68a;
+  border-radius: 0.5rem;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 0.9rem;
+}
+
+.agenda__estado {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 1.5rem 1.25rem;
+  border: 1px solid $border;
+  border-radius: 0.75rem;
+  background: $surface;
+  color: $text-muted;
+}
+
+.agenda__tentar {
+  min-height: 2.5rem;
+  padding: 0 1rem;
+  border-radius: 0.5rem;
+  background: $primary;
+  color: #fff;
+  font-weight: 500;
+  cursor: pointer;
+
+  &:hover {
+    background: $primary-hover;
+  }
+}
+
+.agenda__lista {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  list-style: none;
+}

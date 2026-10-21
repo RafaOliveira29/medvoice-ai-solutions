@@ -28,10 +28,10 @@ describe('LoginComponent', () => {
 
   it.each([
     ['/patients/3/consultations/9/process', '/patients/3/consultations/9/process'],
-    [null, '/patients'],
-    ['//exemplo.com', '/patients'],
-    ['/\\exemplo.com', '/patients'],
-    ['https://exemplo.com', '/patients']
+    [null, '/agenda'],
+    ['//exemplo.com', '/agenda'],
+    ['/\\exemplo.com', '/agenda'],
+    ['https://exemplo.com', '/agenda']
   ])('depois do login, returnUrl %s leva a %s', (returnUrl, destino) => {
     const router = entrarDepoisDoLogin('recepcionista', returnUrl);
 

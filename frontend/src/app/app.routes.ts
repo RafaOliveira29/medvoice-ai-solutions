@@ -31,6 +31,11 @@ export const routes: Routes = [
     canActivate: [paciente]
   },
   {
+    path: 'agenda',
+    loadComponent: () => import('./pages/agenda/agenda.component').then(m => m.AgendaComponent),
+    canActivate: [authGuard]
+  },
+  {
     path: 'sem-acesso',
     loadComponent: () => import('./pages/access-denied/access-denied.component').then(m => m.AccessDeniedComponent),
     canActivate: [authGuard]

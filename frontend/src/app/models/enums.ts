@@ -19,3 +19,11 @@ export type StatusConsulta = (typeof STATUS_CONSULTA)[number];
 export const CAUSAS_DO_ERRO = ['audio_ilegivel', 'transcricao', 'laudo_tempo_esgotado', 'laudo_cota', 'laudo', 'banco', 'interrompido'] as const;
 
 export type CausaDoErro = (typeof CAUSAS_DO_ERRO)[number];
+
+export const STATUS_AGENDAMENTO = ['agendado', 'confirmado', 'realizado', 'cancelado', 'faltou'] as const;
+
+export type StatusAgendamento = (typeof STATUS_AGENDAMENTO)[number];
+
+export const ORIGENS_AGENDAMENTO = ['paciente', 'recepcao'] as const;
+
+export type OrigemAgendamento = (typeof ORIGENS_AGENDAMENTO)[number];

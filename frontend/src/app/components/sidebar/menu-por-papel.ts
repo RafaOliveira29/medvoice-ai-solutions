@@ -18,18 +18,18 @@ const ICONE = {
 
 export const MENU_POR_PAPEL: Record<Papel, readonly ItemMenu[]> = {
   medico: [
-    { rotulo: 'Agenda', icone: ICONE.agenda, rota: null },
+    { rotulo: 'Agenda', icone: ICONE.agenda, rota: '/agenda' },
     { rotulo: 'Pacientes', icone: ICONE.pacientes, rota: '/patients' },
     { rotulo: 'Buscar laudos', icone: ICONE.buscar, rota: null }
   ],
   recepcionista: [
-    { rotulo: 'Agenda geral', icone: ICONE.agenda, rota: null },
+    { rotulo: 'Agenda geral', icone: ICONE.agenda, rota: '/agenda' },
     { rotulo: 'Pacientes', icone: ICONE.pacientes, rota: '/patients' },
     { rotulo: 'Novo paciente', icone: ICONE.novoPaciente, rota: '/patients/new' }
   ],
   paciente: [
     { rotulo: 'Início', icone: ICONE.inicio, rota: '/portal' },
-    { rotulo: 'Meus agendamentos', icone: ICONE.agenda, rota: null },
+    { rotulo: 'Meus agendamentos', icone: ICONE.agenda, rota: '/agenda' },
     { rotulo: 'Meus dados', icone: ICONE.dados, rota: '/portal', fragmento: 'meus-dados' }
   ]
 };
