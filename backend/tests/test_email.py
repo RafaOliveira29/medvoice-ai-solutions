@@ -264,3 +264,7 @@ def test_script_de_teste_com_smtp_mostra_o_resultado_sem_expor_credencial_nem_de
     assert resultado in saida.out
     for segredo in (credenciais_smtp.usuario, credenciais_smtp.senha, DESTINATARIO):
         assert segredo not in saida.out + saida.err + caplog.text
+
+def test_so_o_smtp_declara_que_o_e_mail_sai_da_maquina() -> None:
+    assert ConsoleEmailService.ENTREGA_DE_VERDADE is False
+    assert SmtpEmailService.ENTREGA_DE_VERDADE is True
