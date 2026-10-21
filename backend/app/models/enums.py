@@ -19,6 +19,11 @@ class TipoToken(str, Enum):
     PRIMEIRO_ACESSO = "primeiro_acesso"
     RESET_SENHA = "reset_senha"
 
+class StatusEnvio(str, Enum):
+    ENVIADO = "enviado"
+    FALHOU = "falhou"
+    CONSOLE = "console"
+
 class EscopoJwt(str, Enum):
     FULL = "full"
     ONBOARDING = "onboarding"
@@ -39,3 +44,12 @@ class StatusAgendamento(str, Enum):
     REALIZADO = "realizado"
     CANCELADO = "cancelado"
     FALTOU = "faltou"
+
+class CausaErroProcessamento(str, Enum):
+    AUDIO_ILEGIVEL = "audio_ilegivel"
+    TRANSCRICAO = "transcricao"
+    LAUDO_TEMPO_ESGOTADO = "laudo_tempo_esgotado"
+    LAUDO_COTA = "laudo_cota"
+    LAUDO = "laudo"
+    BANCO = "banco"
+    INTERROMPIDO = "interrompido"

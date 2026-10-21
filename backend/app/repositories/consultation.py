@@ -1,16 +1,34 @@
-from sqlalchemy.orm import Session
+from sqlalchemy import update
+from sqlalchemy.orm import Session, joinedload
 from app.models.consultation import Consultation
+from app.models.enums import CausaErroProcessamento, StatusConsulta
 from app.schemas.consultation import ConsultationCreate
 
 class ConsultationRepository:
     def __init__(self, db: Session):
         self.db = db
         
-    def get_all(self):
-        return self.db.query(Consultation).all()
-        
+    def get_by_medico(self, medico_id: int, limit: int, offset: int) -> list[Consultation]:
+        return (
+            self.db.query(Consultation)
+            .filter(Consultation.medico_id == medico_id)
+            .order_by(Consultation.data.desc(), Consultation.id.desc())
+            .limit(limit)
+            .offset(offset)
+            .all()
+        )
+
     def get_by_paciente_id(self, paciente_id: int):
         return self.db.query(Consultation).filter(Consultation.paciente_id == paciente_id).all()
+
+    def get_liberadas_do_paciente(self, paciente_id: int) -> list[Consultation]:
+        return (
+            self.db.query(Consultation)
+            .options(joinedload(Consultation.medico))
+            .filter(Consultation.paciente_id == paciente_id, Consultation.liberado_em.isnot(None))
+            .order_by(Consultation.data.desc(), Consultation.id.desc())
+            .all()
+        )
         
     def create(self, consultation: ConsultationCreate, medico_id: int):
         db_consultation = Consultation(paciente_id=consultation.paciente_id, medico_id=medico_id)
@@ -38,3 +56,12 @@ class ConsultationRepository:
     def delete(self, db_consultation: Consultation):
         self.db.delete(db_consultation)
         self.db.commit()
+
+    def encerrar_processamentos_interrompidos(self) -> int:
+        resultado = self.db.execute(
+            update(Consultation)
+            .where(Consultation.status == StatusConsulta.PROCESSANDO)
+            .values(status=StatusConsulta.ERRO_PROCESSAMENTO, erro_detalhe=CausaErroProcessamento.INTERROMPIDO)
+        )
+        self.db.commit()
+        return resultado.rowcount

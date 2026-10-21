@@ -15,3 +15,7 @@ export type Especialidade =
 export const STATUS_CONSULTA = ['pendente', 'processando', 'finalizada', 'erro_processamento'] as const;
 
 export type StatusConsulta = (typeof STATUS_CONSULTA)[number];
+
+export const CAUSAS_DO_ERRO = ['audio_ilegivel', 'transcricao', 'laudo_tempo_esgotado', 'laudo_cota', 'laudo', 'banco', 'interrompido'] as const;
+
+export type CausaDoErro = (typeof CAUSAS_DO_ERRO)[number];

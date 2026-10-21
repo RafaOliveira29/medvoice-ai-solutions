@@ -1,15 +1,20 @@
 import importlib
+import logging
 import sys
 import types
 from pathlib import Path
 from typing import Optional
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from app.database import SessionLocal, engine
-from app.models.enums import StatusConsulta
+from app.exceptions import FalhaNaIA
+from app.main import app, ciclo_de_vida
+from app.models.enums import CausaErroProcessamento, StatusConsulta
+from app.repositories.consultation import ConsultationRepository
 from app.schemas.consultation import ConsultationInternalUpdate
 from app.services.consultation import ConsultationService
 
@@ -27,6 +32,15 @@ def status_no_banco(consultation_id: int) -> Optional[str]:
             text("SELECT status FROM consultations WHERE id = :id"), {"id": consultation_id}
         ).scalar_one()
 
+def falha_no_banco(consultation_id: int) -> tuple[Optional[str], Optional[str], Optional[str]]:
+    with engine.connect() as connection:
+        return tuple(
+            connection.execute(
+                text("SELECT status, erro_detalhe, transcricao FROM consultations WHERE id = :id"),
+                {"id": consultation_id},
+            ).one()
+        )
+
 def pacote_substituto(monkeypatch: pytest.MonkeyPatch, pacote: str) -> types.ModuleType:
     # o __init__ real importa whisper/genai no topo: o substituto reaproveita a pasta e carrega só o base.py (as ABCs)
     substituto = types.ModuleType(f"app.services.{pacote}")
@@ -35,7 +49,10 @@ def pacote_substituto(monkeypatch: pytest.MonkeyPatch, pacote: str) -> types.Mod
     return substituto
 
 def preparar_pipeline_sem_ia(
-    monkeypatch: pytest.MonkeyPatch, pasta_de_audios: Path, falhar_na_transcricao: bool = False
+    monkeypatch: pytest.MonkeyPatch,
+    pasta_de_audios: Path,
+    erro_na_transcricao: Optional[Exception] = None,
+    erro_no_laudo: Optional[Exception] = None,
 ) -> None:
     transcricao = pacote_substituto(monkeypatch, "transcription")
     laudo = pacote_substituto(monkeypatch, "report")
@@ -44,14 +61,16 @@ def preparar_pipeline_sem_ia(
 
     class TranscricaoFalsa(base_da_transcricao.BaseTranscriptionService):
         def transcribe(self, audio_path: str) -> str:
-            if falhar_na_transcricao:
-                raise RuntimeError("falha simulada na transcrição")
+            if erro_na_transcricao is not None:
+                raise erro_na_transcricao
             if not (Path(audio_path).is_file() and Path(audio_path).parent == pasta_de_audios.resolve()):
                 raise RuntimeError("a transcrição não recebeu o arquivo gravado na pasta de áudios")
             return TEXTO_TRANSCRITO
 
     class LaudoFalso(base_do_laudo.BaseReportService):
         def generate_report(self, transcription: str, patient_info: Optional[dict] = None) -> str:
+            if erro_no_laudo is not None:
+                raise erro_no_laudo
             return f"### Conduta\n{transcription}"
 
     transcricao.get_transcription_service = TranscricaoFalsa
@@ -85,7 +104,7 @@ def test_status_e_gravado_pelo_valor_do_enum(cliente_medico: TestClient) -> None
     consultation_id = create_consultation(cliente_medico)
 
     with SessionLocal() as db:
-        ConsultationService(db).update_consultation(
+        ConsultationService(db).atualizar_processamento(
             consultation_id, ConsultationInternalUpdate(status=StatusConsulta.FINALIZADA)
         )
 
@@ -134,7 +153,7 @@ def test_upload_e_pipeline_gravam_status_transcricao_e_laudo_sem_ia_real(
 def test_falha_no_pipeline_grava_erro_de_processamento(
     cliente_medico: TestClient, monkeypatch: pytest.MonkeyPatch, pasta_de_audios: Path
 ) -> None:
-    preparar_pipeline_sem_ia(monkeypatch, pasta_de_audios, falhar_na_transcricao=True)
+    preparar_pipeline_sem_ia(monkeypatch, pasta_de_audios, erro_na_transcricao=RuntimeError("falha simulada"))
     consultation_id = create_consultation(cliente_medico)
 
     enviar_audio(cliente_medico, consultation_id)
@@ -142,3 +161,182 @@ def test_falha_no_pipeline_grava_erro_de_processamento(
     assert status_no_banco(consultation_id) == StatusConsulta.ERRO_PROCESSAMENTO.value
     assert "whisper" not in sys.modules
     assert "google.generativeai" not in sys.modules
+
+@pytest.mark.parametrize(
+    ("erro_na_transcricao", "erro_no_laudo", "causa"),
+    [
+        (FalhaNaIA(CausaErroProcessamento.AUDIO_ILEGIVEL), None, CausaErroProcessamento.AUDIO_ILEGIVEL),
+        (RuntimeError("falha simulada"), None, CausaErroProcessamento.TRANSCRICAO),
+        (None, FalhaNaIA(CausaErroProcessamento.LAUDO_COTA), CausaErroProcessamento.LAUDO_COTA),
+        (None, FalhaNaIA(CausaErroProcessamento.LAUDO_TEMPO_ESGOTADO), CausaErroProcessamento.LAUDO_TEMPO_ESGOTADO),
+        (None, ValueError("falha simulada"), CausaErroProcessamento.LAUDO),
+    ],
+)
+def test_falha_no_pipeline_grava_a_causa_e_a_api_a_devolve(
+    cliente_medico: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    pasta_de_audios: Path,
+    erro_na_transcricao: Optional[Exception],
+    erro_no_laudo: Optional[Exception],
+    causa: CausaErroProcessamento,
+) -> None:
+    preparar_pipeline_sem_ia(monkeypatch, pasta_de_audios, erro_na_transcricao, erro_no_laudo)
+    consultation_id = create_consultation(cliente_medico)
+
+    enviar_audio(cliente_medico, consultation_id)
+    final = cliente_medico.get(f"/consultations/{consultation_id}").json()
+
+    assert final["status"] == StatusConsulta.ERRO_PROCESSAMENTO.value
+    assert final["erro_detalhe"] == causa.value
+    assert "whisper" not in sys.modules
+    assert "google.generativeai" not in sys.modules
+
+def test_falha_no_laudo_guarda_a_transcricao_ja_feita(
+    cliente_medico: TestClient, monkeypatch: pytest.MonkeyPatch, pasta_de_audios: Path
+) -> None:
+    preparar_pipeline_sem_ia(monkeypatch, pasta_de_audios, erro_no_laudo=FalhaNaIA(CausaErroProcessamento.LAUDO_COTA))
+    consultation_id = create_consultation(cliente_medico)
+
+    enviar_audio(cliente_medico, consultation_id)
+
+    assert falha_no_banco(consultation_id) == ("erro_processamento", "laudo_cota", TEXTO_TRANSCRITO)
+
+def test_transacao_abortada_pelo_banco_e_desfeita_antes_de_gravar_a_falha(
+    cliente_medico: TestClient, monkeypatch: pytest.MonkeyPatch, pasta_de_audios: Path
+) -> None:
+    preparar_pipeline_sem_ia(monkeypatch, pasta_de_audios)
+    gravar_de_verdade = ConsultationService.atualizar_processamento
+    tentativas: list[ConsultationInternalUpdate] = []
+
+    def primeira_gravacao_aborta_a_transacao(
+        self: ConsultationService, consultation_id: int, dados: ConsultationInternalUpdate
+    ) -> None:
+        tentativas.append(dados)
+        if len(tentativas) == 1:
+            self.repository.db.execute(text("SELECT 1 / 0"))
+        gravar_de_verdade(self, consultation_id, dados)
+
+    monkeypatch.setattr(ConsultationService, "atualizar_processamento", primeira_gravacao_aborta_a_transacao)
+    consultation_id = create_consultation(cliente_medico)
+
+    enviar_audio(cliente_medico, consultation_id)
+
+    assert len(tentativas) == 2
+    assert falha_no_banco(consultation_id) == ("erro_processamento", "banco", TEXTO_TRANSCRITO)
+
+def test_gravacao_da_falha_que_tambem_falha_nao_derruba_a_tarefa_e_fica_no_log(
+    cliente_medico: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    pasta_de_audios: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    preparar_pipeline_sem_ia(monkeypatch, pasta_de_audios)
+
+    def banco_fora_do_ar(self: ConsultationService, consultation_id: int, dados: ConsultationInternalUpdate) -> None:
+        raise OperationalError("UPDATE consultations", {}, ConnectionError())
+
+    consultation_id = create_consultation(cliente_medico)
+    with SessionLocal() as db:
+        ConsultationService(db).atualizar_processamento(
+            consultation_id, ConsultationInternalUpdate(audio_path="gravacao.webm", status=StatusConsulta.PROCESSANDO)
+        )
+    monkeypatch.setattr(ConsultationService, "atualizar_processamento", banco_fora_do_ar)
+    caplog.set_level(logging.INFO, logger="app")
+
+    with SessionLocal() as db:
+        ConsultationService(db).process_consultation_data(consultation_id)
+
+    assert status_no_banco(consultation_id) == StatusConsulta.PROCESSANDO.value
+    assert f"A consulta {consultation_id} ficou sem o registro da falha" in caplog.text
+
+def test_log_da_falha_traz_o_id_e_a_causa_sem_a_mensagem_nem_o_dado_clinico(
+    cliente_medico: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    pasta_de_audios: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    preparar_pipeline_sem_ia(monkeypatch, pasta_de_audios, erro_no_laudo=ValueError("trecho do prompt do gemini"))
+    consultation_id = create_consultation(cliente_medico)
+    caplog.set_level(logging.INFO, logger="app")
+
+    enviar_audio(cliente_medico, consultation_id)
+    log = caplog.text
+
+    assert f"Falha no processamento da consulta {consultation_id}: causa=laudo, tipo=ValueError" in log
+    assert "trecho do prompt" not in log
+    assert TEXTO_TRANSCRITO not in log
+    assert "Traceback" not in log
+
+def test_audio_novo_apaga_a_causa_da_falha_anterior(
+    cliente_medico: TestClient, monkeypatch: pytest.MonkeyPatch, pasta_de_audios: Path
+) -> None:
+    preparar_pipeline_sem_ia(monkeypatch, pasta_de_audios, erro_na_transcricao=RuntimeError("falha simulada"))
+    consultation_id = create_consultation(cliente_medico)
+    enviar_audio(cliente_medico, consultation_id)
+
+    preparar_pipeline_sem_ia(monkeypatch, pasta_de_audios)
+    upload = enviar_audio(cliente_medico, consultation_id)
+    final = cliente_medico.get(f"/consultations/{consultation_id}").json()
+
+    assert upload.json()["erro_detalhe"] is None
+    assert final["status"] == StatusConsulta.FINALIZADA.value
+    assert final["erro_detalhe"] is None
+
+def test_banco_recusa_causa_fora_do_vocabulario(cliente_medico: TestClient) -> None:
+    consultation_id = create_consultation(cliente_medico)
+
+    with pytest.raises(IntegrityError, match="ck_consultations_erro_detalhe"):
+        with engine.begin() as connection:
+            connection.execute(
+                text("UPDATE consultations SET erro_detalhe = 'desconhecida' WHERE id = :id"), {"id": consultation_id}
+            )
+
+def test_inicio_do_servidor_encerra_so_as_consultas_em_processamento(cliente_medico: TestClient) -> None:
+    patient = cliente_medico.post("/patients/", json={"name": "Paciente Varredura", "email": "varredura@teste.com"})
+    situacoes = {
+        "pendente": {},
+        "processando": {"status": StatusConsulta.PROCESSANDO},
+        "finalizada": {"status": StatusConsulta.FINALIZADA},
+        "erro": {"status": StatusConsulta.ERRO_PROCESSAMENTO, "erro_detalhe": CausaErroProcessamento.LAUDO},
+    }
+    ids = {}
+    for nome, dados in situacoes.items():
+        ids[nome] = cliente_medico.post("/consultations/", json={"paciente_id": patient.json()["id"]}).json()["id"]
+        with SessionLocal() as db:
+            ConsultationService(db).atualizar_processamento(ids[nome], ConsultationInternalUpdate(**dados))
+    app_de_teste = FastAPI(lifespan=ciclo_de_vida)
+
+    with TestClient(app_de_teste):
+        pass
+
+    assert falha_no_banco(ids["pendente"])[:2] == ("pendente", None)
+    assert falha_no_banco(ids["processando"])[:2] == ("erro_processamento", "interrompido")
+    assert falha_no_banco(ids["finalizada"])[:2] == ("finalizada", None)
+    assert falha_no_banco(ids["erro"])[:2] == ("erro_processamento", "laudo")
+
+def test_o_app_principal_roda_a_varredura_ao_subir(cliente_medico: TestClient) -> None:
+    consultation_id = create_consultation(cliente_medico)
+    with SessionLocal() as db:
+        ConsultationService(db).atualizar_processamento(
+            consultation_id, ConsultationInternalUpdate(status=StatusConsulta.PROCESSANDO)
+        )
+
+    with TestClient(app):
+        pass
+
+    assert falha_no_banco(consultation_id)[:2] == ("erro_processamento", "interrompido")
+
+def test_inicio_do_servidor_sobe_mesmo_se_a_varredura_falhar(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def banco_fora_do_ar(self: ConsultationRepository) -> int:
+        raise OperationalError("UPDATE consultations", {}, ConnectionError())
+
+    monkeypatch.setattr(ConsultationRepository, "encerrar_processamentos_interrompidos", banco_fora_do_ar)
+    caplog.set_level(logging.INFO, logger="app")
+
+    with TestClient(FastAPI(lifespan=ciclo_de_vida)) as cliente:
+        resposta = cliente.get("/rota-inexistente")
+
+    assert resposta.status_code == 404
+    assert "A varredura das consultas interrompidas não rodou (tipo=OperationalError)" in caplog.text

@@ -15,7 +15,52 @@ $success-bg: #f0fdf4;
   padding: 2.5rem 2rem;
 
   .dashboard-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem 1.5rem;
     margin-bottom: 2rem;
+
+    .header-acesso {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 0.5rem;
+
+      .btn-acesso {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.625rem 1.25rem;
+        border-radius: 0.5rem;
+        background: $primary;
+        color: white;
+        font-weight: 500;
+        font-size: 0.875rem;
+        cursor: pointer;
+        transition: background 0.2s;
+
+        .icon {
+          width: 1.125rem;
+          height: 1.125rem;
+        }
+
+        &:hover:not(:disabled) {
+          background: $primary-hover;
+        }
+
+        &:disabled {
+          opacity: 0.5;
+          cursor: not-allowed;
+        }
+      }
+
+      .acesso-dica {
+        font-size: 0.75rem;
+        color: $text-muted;
+      }
+    }
 
     .back-link {
       display: inline-flex;
@@ -303,6 +348,10 @@ $success-bg: #f0fdf4;
 @media (max-width: 640px) {
   .form-dashboard {
     padding: 1.5rem 1rem;
+
+    .dashboard-header .header-acesso {
+      align-items: flex-start;
+    }
 
     .form-card {
       padding: 1.5rem;

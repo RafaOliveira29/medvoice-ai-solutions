@@ -24,6 +24,12 @@ class CurrentUser(BaseModel):
     specialty: Optional[Especialidade] = None
     patient_id: Optional[int] = None
 
+class SessaoDeOnboarding(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    user_id: int
+    link_id: int
+
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
@@ -32,3 +38,12 @@ class TokenResponse(BaseModel):
 class TrocaSenhaRequest(BaseModel):
     senha_atual: str
     nova_senha: Senha
+
+class EsqueciSenhaRequest(BaseModel):
+    email: str = Field(..., pattern=r"^\S+@\S+\.\S+$", max_length=100)
+
+class RedefinirSenhaRequest(BaseModel):
+    nova_senha: Senha
+
+class MensagemResponse(BaseModel):
+    mensagem: str

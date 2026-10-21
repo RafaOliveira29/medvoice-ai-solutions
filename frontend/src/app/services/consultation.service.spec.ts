@@ -64,6 +64,13 @@ describe('ConsultationService com o interceptor de sessão', () => {
     expect(router.navigate).not.toHaveBeenCalled();
   });
 
+  it('401 ao salvar o laudo limpa a sessão sem navegar', () => {
+    responder401(service.updateConsultation(42, { laudo: '### Conduta\nRepouso' }), `${API}/consultations/42`);
+
+    expect(TestBed.inject(AuthService).logado()).toBe(false);
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
   it('401 ao consultar o andamento continua levando a /login', () => {
     responder401(service.getConsultation(42), `${API}/consultations/42`);
 

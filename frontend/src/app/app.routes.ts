@@ -8,19 +8,33 @@ import { ConsultationRecordingComponent } from './pages/consultation-recording/c
 import { ConsultationProcessingComponent } from './pages/consultation-processing/consultation-processing.component';
 import { ConsultationReportComponent } from './pages/consultation-report/consultation-report.component';
 import { PrescriptionFormComponent } from './pages/prescription-form/prescription-form.component';
-import { LoginComponent } from './pages/login/login.component';
-import { AccessDeniedComponent } from './pages/access-denied/access-denied.component';
-import { NotFoundComponent } from './pages/not-found/not-found.component';
 import { authGuard, papelGuard, publicOnlyGuard } from './guards/auth.guard';
 import { perfilPacienteGuard } from './guards/perfil-paciente.guard';
 import { AuthService } from './services/auth.service';
 
 const staff = papelGuard('medico', 'recepcionista');
 const medico = papelGuard('medico');
+const paciente = papelGuard('paciente');
+const primeiroAcesso = () => import('./pages/primeiro-acesso/primeiro-acesso.component').then(m => m.PrimeiroAcessoComponent);
 
 export const routes: Routes = [
-  { path: 'login', component: LoginComponent, canActivate: [publicOnlyGuard] },
-  { path: 'sem-acesso', component: AccessDeniedComponent, canActivate: [authGuard] },
+  {
+    path: 'login',
+    loadComponent: () => import('./pages/login/login.component').then(m => m.LoginComponent),
+    canActivate: [publicOnlyGuard]
+  },
+  { path: 'acesso/:token', loadComponent: primeiroAcesso, canActivate: [publicOnlyGuard] },
+  { path: 'acesso', loadComponent: primeiroAcesso, canActivate: [publicOnlyGuard] },
+  {
+    path: 'portal',
+    loadComponent: () => import('./pages/portal/portal.component').then(m => m.PortalComponent),
+    canActivate: [paciente]
+  },
+  {
+    path: 'sem-acesso',
+    loadComponent: () => import('./pages/access-denied/access-denied.component').then(m => m.AccessDeniedComponent),
+    canActivate: [authGuard]
+  },
   { path: 'patients', component: PatientListComponent, canActivate: [staff] },
   { path: 'patients/new', component: PatientFormComponent, canActivate: [staff] },
   { path: 'patients/edit/:id', component: PatientFormComponent, canActivate: [staff] },
@@ -32,5 +46,5 @@ export const routes: Routes = [
   { path: 'patients/:id/prescriptions/new', component: PrescriptionFormComponent, canActivate: [medico] },
   { path: 'patients/:id/prescriptions/:prescriptionId/edit', component: PrescriptionFormComponent, canActivate: [medico] },
   { path: '', pathMatch: 'full', redirectTo: () => inject(AuthService).rotaInicial() },
-  { path: '**', component: NotFoundComponent }
+  { path: '**', loadComponent: () => import('./pages/not-found/not-found.component').then(m => m.NotFoundComponent) }
 ];

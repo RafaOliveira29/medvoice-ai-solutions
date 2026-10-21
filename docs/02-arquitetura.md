@@ -1,6 +1,6 @@
 # 02 — Arquitetura
 
-**Última atualização:** 2026-10-15
+**Última atualização:** 2026-10-16
 
 ---
 
@@ -71,9 +71,9 @@ A regra de ouro: **cada camada só fala com a camada imediatamente abaixo**. Nen
 
 ## Comunicação Frontend ↔ Backend
 
-- O frontend nunca usa `HttpClient` diretamente nas telas: passa por uma **camada de serviço** (`PatientService`, `ConsultationService`, `PrescriptionService` e `AuthService`) que herda de uma `BaseService` comum (centraliza a URL da API).
-- A URL base fica em `frontend/src/environments/environment.ts` (`apiUrl`).
-- **Sessão:** depois do login, o token fica no `sessionStorage` da aba (fechou a aba, acabou a sessão; cada aba pode ter um perfil diferente). Um **interceptor** HTTP (`interceptors/auth.interceptor.ts`) põe o cabeçalho `Authorization: Bearer <token>` em toda chamada à API, menos no `POST /auth/login`, e nunca o envia para outro endereço. Uma resposta **401** em rota protegida encerra a sessão e leva a pessoa para `/login`, guardando de onde ela veio (`returnUrl`); 403, 409 e falha de conexão voltam para a tela tratar, sem deslogar.
+- O frontend nunca usa `HttpClient` diretamente nas telas: passa por uma **camada de serviço** (`PatientService`, `ConsultationService`, `PrescriptionService`, `AuthService`, `OnboardingService`, `AccessLinkService` e `MeService`) que herda de uma `BaseService` comum (centraliza a URL da API).
+- A URL base fica em `frontend/src/environments/environment.ts` (`apiUrl`) no desenvolvimento; no build de produção, vem da configuração do build (`environment.prod.ts`), sem editar código — ver [06-stack-tecnologica.md](06-stack-tecnologica.md).
+- **Sessão:** depois do login, o token fica no `sessionStorage` da aba (fechou a aba, acabou a sessão; cada aba pode ter um perfil diferente). Um **interceptor** HTTP (`interceptors/auth.interceptor.ts`) põe o cabeçalho `Authorization: Bearer <token>` em toda chamada à API, menos nas rotas públicas — o `POST /auth/login` e as duas que abrem o link de primeiro acesso do paciente, `GET /auth/primeiro-acesso/{token}` (confere o link sem gastá-lo) e `POST /auth/patient-access` (troca o link pelo token de onboarding) —, e nunca o envia para outro endereço. As duas chamadas seguintes do primeiro acesso, completar o cadastro e criar a senha, levam o **token de onboarding** no lugar do da sessão, declarado na própria chamada; um 401 nelas é do link, não da sessão, e volta para a tela tratar. Uma resposta **401** em rota protegida encerra a sessão e leva a pessoa para `/login`, guardando de onde ela veio (`returnUrl`); 403, 409 e falha de conexão voltam para a tela tratar, sem deslogar.
 
 ## Autenticação e autorização
 
@@ -102,7 +102,7 @@ limpa a sessão e leva a /login?returnUrl
 
 - **1. Sessão:** o token é conferido **a cada requisição**, e a conta é relida no banco: conta desativada, ou com a versão de token trocada por um logout ou troca de senha, cai na hora — sem tabela de sessões. Toda falha devolve o mesmo 401, sem dizer qual checagem falhou.
 - **2. Papel:** cada rota declara os papéis que passam (`require_medico`, `require_staff`…), e os routers de domínio já nascem exigindo sessão: uma rota nova esquecida fica **fechada**, e um teste de varredura falha se alguma escapar.
-- **3. Registro:** a política (`services/policies.py`) decide **qual** registro a pessoa abre dentro da ala dela — hoje ligada na rota do áudio, onde o paciente só ouve a gravação do próprio prontuário e recebe 404 (e não 403) para a de outro, sem descobrir que ela existe.
+- **3. Registro:** a política (`services/policies.py`) decide **qual** registro a pessoa abre — e **altera** — dentro da ala dela: o paciente só o próprio prontuário; o médico lê o de qualquer um, mas só altera o que ele mesmo criou. O que não é da pessoa devolve 404 (e não 403), a mesma resposta de um registro que não existe. Ver [Quem vê e quem altera o prontuário](#quem-vê-e-quem-altera-o-prontuário).
 - **No navegador**, os mesmos papéis escolhem as telas (guards de rota) e o menu lateral, mas isso é só conforto: quem garante o acesso é o backend.
 
 ### Quem acessa cada recurso
@@ -110,14 +110,35 @@ limpa a sessão e leva a /login?returnUrl
 | Recurso | Médico | Recepcionista | Paciente |
 |---------|:------:|:-------------:|:--------:|
 | Cadastro de pacientes (criar, listar, editar) | ✅ | ✅ | — |
-| Dados cadastrais de um paciente | ✅ | ✅ | ✅¹ |
-| Histórico clínico (consultas, laudos e receitas do paciente) | ✅ | **403** | ✅¹ |
-| Consulta: gravar, processar, ler e editar o laudo | ✅² | — | — |
-| Receitas: criar, editar, excluir | ✅² | — | — |
-| Áudio da consulta | ✅ | — | só o do próprio prontuário |
-| Excluir paciente (apaga o prontuário em cascata) | ✅ | — | — |
+| Dados cadastrais de um paciente, pelo id | ✅ | ✅ | **403** (o próprio, só pelo portal¹) |
+| Liberar o acesso do paciente ao portal (link de primeiro acesso por e-mail) | ✅ | ✅ | — |
+| Primeiro acesso: abrir o link, completar o cadastro e criar a senha | — | — | quem tem o link³ |
+| Recuperar a senha: pedir o link por e-mail e redefinir | ✅ | ✅ | ✅ (rota pública: a resposta é a mesma para todo e-mail) |
+| Histórico clínico pelo id (consultas, laudos e receitas do paciente) | ✅ | **403** | **403** (os laudos liberados, só pelo portal¹) |
+| Portal do paciente (`/me`): o próprio cadastro e os laudos que o médico liberou | — | — | ✅ só o próprio¹ |
+| Consulta: ler o laudo | ✅ de qualquer médico | — | — |
+| Consulta: gravar, enviar o áudio, editar o laudo, excluir | ✅ só as suas² | — | — |
+| Receitas: ler | ✅ de qualquer médico | — | — |
+| Receitas: criar, editar, excluir | ✅ só as suas² | — | — |
+| Áudio da consulta | ✅ de qualquer médico | — | — |
+| Excluir paciente (só o cadastro sem histórico clínico: com consulta ou receita, **409**) | ✅ | — | — |
 
-- ¹ O paciente passa no papel porque vai ler o próprio prontuário pelo portal; o isolamento — cada paciente só o seu — entra junto com as contas de paciente, que ainda não existem.
-- ² Toda consulta e toda receita registram o médico que as criou (`medico_id`), tirado da **sessão**, nunca do corpo da requisição. Hoje qualquer médico lê e edita qualquer consulta: o prontuário é da clínica.
+- ¹ A conta do paciente é ligada a uma ficha (`patients.user_id`). Ele lê o que é dele **só pelo portal** (`/me`), que acha a ficha pela sessão — nenhuma rota do portal recebe id, então não há id para trocar e ler o de outra pessoa; conta de paciente sem ficha recebe **403**, nunca uma lista vazia. O portal mostra o cadastro (o paciente altera telefone, idade, gênero e observações, nunca o nome nem o e-mail, que é o login) e só os laudos que o médico **liberou** — sem a transcrição e sem o áudio, que são a conversa literal da sala. A conta do paciente nasce quando a equipe gera o link de primeiro acesso, e nunca é ligada a um e-mail que já pertence a outra conta.
+- ² Toda consulta e toda receita registram o médico que as criou (`medico_id`), tirado da **sessão**, nunca do corpo da requisição — e só ele as altera.
+- ³ O link abre uma **sessão de primeiro acesso** de 30 minutos, que só completa o cadastro do próprio paciente e cria a senha: qualquer outra rota recusa essa sessão com 403, e um link substituído pela recepção derruba a sessão aberta por ele. Criada a senha, o link queima e o paciente passa a entrar pelo login.
 - A tabela rota a rota (com os códigos de resposta) e a de telas e menu do frontend estão no [04-fluxo-ponta-a-ponta.md](04-fluxo-ponta-a-ponta.md); os padrões por trás, no [05-padroes-de-projeto.md](05-padroes-de-projeto.md).
-- **A exceção nomeada:** o processamento da IA roda em segundo plano, fora de qualquer requisição — portanto **sem usuário**. A autorização é conferida uma vez, na rota que o dispara (`POST /consultations/{id}/audio`, só médico); a tarefa recebe só o id da consulta e grava só o que a IA produz (status, transcrição e laudo). Detalhe no [05-padroes-de-projeto.md](05-padroes-de-projeto.md).
+- **A exceção nomeada:** o processamento da IA roda em segundo plano, fora de qualquer requisição — portanto **sem usuário**. A autorização é conferida uma vez, na rota que o dispara (`POST /consultations/{id}/audio`, só o médico dono da consulta); a tarefa recebe só o id da consulta e grava só o que a IA produz (status, transcrição e laudo), por um caminho próprio, fora das checagens de dono. Detalhe no [05-padroes-de-projeto.md](05-padroes-de-projeto.md).
+
+### Quem vê e quem altera o prontuário
+
+Decisão de produto: **o prontuário é da clínica, e a autoria é de quem atendeu.**
+
+| Perfil | Lê | Altera |
+|--------|----|--------|
+| **Médico** | o cadastro e o histórico clínico (consultas, laudos, receitas, áudio) de **qualquer** paciente, inclusive o que outro médico registrou | só as consultas e as receitas que **ele** criou (editar o laudo, excluir, enviar o áudio, editar ou excluir a receita) |
+| **Recepcionista** | o cadastro de qualquer paciente — **nunca** o conteúdo clínico (403) | o cadastro (cadastrar e editar) |
+| **Paciente** | pelo portal, o próprio cadastro e os laudos que o médico liberou (sem transcrição nem áudio) | telefone, idade, gênero e observações do próprio cadastro |
+
+- **Por que todo médico lê tudo:** se cada médico visse só o que é seu, o paciente atendido por outro médico da clínica — e o recém-cadastrado pela recepção, que ainda não tem consulta — ficaria invisível para quem o atende hoje, e a importação de laudos externos perderia o sentido. A **autoria** (`medico_id`, gravado da sessão de quem criou o registro) é o que restringe: a escrita, as listagens gerais (`GET /consultations/` e `/prescriptions/` trazem só os registros do médico logado) e, nas próximas entregas, o escopo da busca.
+- **"Não é seu" é igual a "não existe":** o médico que tenta alterar o registro de outro médico, e o paciente que tenta abrir o prontuário de outro, recebem **404** — a mesma resposta de um id que não existe. Um 403 confirmaria que o registro está lá.
+- **Onde a regra mora:** o **papel** é conferido na rota (`require_medico`, `require_staff`…); o **dono**, nos services, por políticas puras (`backend/app/services/policies.py`) chamadas dentro dos guards que carregam cada registro. O processamento da IA, que roda em segundo plano e sem usuário, grava por um caminho próprio, fora dessas checagens — ver [05-padroes-de-projeto.md](05-padroes-de-projeto.md).

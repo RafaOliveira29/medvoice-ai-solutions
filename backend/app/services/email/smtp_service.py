@@ -4,17 +4,15 @@ import ssl
 from email.message import EmailMessage
 from app.config import settings
 from app.services.email.base import BaseEmailService
+from app.utils.mascara import mascarar_email
 
 TIMEOUT_SMTP_SEGUNDOS = 10
 
 logger = logging.getLogger(__name__)
 
-def mascarar_email(email: str) -> str:
-    usuario, _, dominio = email.partition("@")
-    # o resultado vai para o log: uma quebra de linha escapada não forja uma linha nova
-    return f"{usuario[:1]}***@{dominio}".encode("unicode_escape").decode("ascii")
-
 class SmtpEmailService(BaseEmailService):
+    ENTREGA_DE_VERDADE = True
+
     def enviar(self, destinatario: str, assunto: str, corpo: str) -> bool:
         try:
             # header com quebra de linha levanta ValueError aqui, antes de qualquer conexão

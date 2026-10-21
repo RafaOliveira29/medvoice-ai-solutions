@@ -2,9 +2,14 @@ from typing import Optional
 from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from app.exceptions import BusinessRuleError, NotFoundError
+from app.models.patient import Patient
 from app.repositories.patient import PatientRepository
+from app.schemas.auth import CurrentUser
 from app.schemas.patient import PatientCreate, PatientUpdate
-from app.utils.file_handler import apagar_audio
+from app.services.policies import MENSAGEM_PACIENTE_NAO_ENCONTRADO, assert_pode_ver_paciente
+
+MENSAGEM_PACIENTE_COM_HISTORICO = "Paciente com histórico clínico não pode ser excluído"
 
 class PatientService:
     def __init__(self, db: Session):
@@ -13,13 +18,12 @@ class PatientService:
     def get_all_patients(self):
         return self.repository.get_all()
 
-    def get_patient_by_id(self, patient_id: int):
+    def get_patient_by_id(self, patient_id: int, usuario: CurrentUser) -> Patient:
+        # a política vem antes da busca: o paciente nem chega a saber se o outro prontuário existe
+        assert_pode_ver_paciente(usuario, patient_id)
         patient = self.repository.get_by_id(patient_id)
         if not patient:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Paciente não encontrado"
-            )
+            raise NotFoundError(MENSAGEM_PACIENTE_NAO_ENCONTRADO)
         return patient
 
     def create_patient(self, patient: PatientCreate):
@@ -29,8 +33,8 @@ class PatientService:
         except IntegrityError:
             raise self._duplicate_email_error()
 
-    def update_patient(self, patient_id: int, patient_update: PatientUpdate):
-        db_patient = self.get_patient_by_id(patient_id)
+    def update_patient(self, patient_id: int, patient_update: PatientUpdate, usuario: CurrentUser) -> Patient:
+        db_patient = self.get_patient_by_id(patient_id, usuario)
         update_data = patient_update.model_dump(exclude_unset=True)
         if "email" in update_data:
             update_data["email"] = self._normalize_email(update_data["email"])
@@ -39,13 +43,16 @@ class PatientService:
         except IntegrityError:
             raise self._duplicate_email_error()
 
-    def delete_patient(self, patient_id: int):
-        db_patient = self.get_patient_by_id(patient_id)
-        audios = [consulta.audio_path for consulta in db_patient.consultas if consulta.audio_path]
+    # a exclusão desfaz um cadastro feito por engano: o histórico clínico, de qualquer médico, a clínica guarda
+    def delete_patient(self, patient_id: int, usuario: CurrentUser) -> dict[str, str]:
+        assert_pode_ver_paciente(usuario, patient_id)
+        # a ficha travada segura a consulta criada no mesmo instante: sem isso, a cascata a apagaria sem ser vista
+        db_patient = self.repository.get_by_id_para_atualizar(patient_id)
+        if db_patient is None:
+            raise NotFoundError(MENSAGEM_PACIENTE_NAO_ENCONTRADO)
+        if self.repository.tem_historico(patient_id):
+            raise BusinessRuleError(MENSAGEM_PACIENTE_COM_HISTORICO)
         self.repository.delete(db_patient)
-        # a cascata apaga as consultas no banco; as gravações delas saem do disco só depois do commit
-        for audio_path in audios:
-            apagar_audio(audio_path)
         return {"detail": "Paciente excluído com sucesso"}
 
     @staticmethod

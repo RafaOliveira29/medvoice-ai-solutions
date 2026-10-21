@@ -1,46 +1,71 @@
+import logging
+import traceback
 from pathlib import Path
-from typing import Union
+from typing import Any, Optional, Union
 from fastapi import HTTPException, status
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
-from app.exceptions import NotFoundError
-from app.models.enums import StatusConsulta
+from app.exceptions import FalhaNaIA, NotFoundError
+from app.models.consultation import Consultation
+from app.models.enums import CausaErroProcessamento, StatusConsulta
 from app.repositories.consultation import ConsultationRepository
 from app.schemas.auth import CurrentUser
 from app.schemas.consultation import ConsultationCreate, ConsultationInternalUpdate, ConsultationUpdate
 from app.database import SessionLocal
-from app.services.policies import MENSAGEM_CONSULTA_NAO_ENCONTRADA, assert_pode_ver_consulta
+from app.services.policies import (
+    MENSAGEM_CONSULTA_NAO_ENCONTRADA,
+    assert_pode_editar_consulta,
+    assert_pode_ver_consulta,
+)
+from app.utils.datetime import agora
 from app.utils.file_handler import MENSAGEM_AUDIO_NAO_ENCONTRADO, apagar_audio, caminho_do_audio
+
+STATUS_QUE_LIBERAM_O_LAUDO = (StatusConsulta.FINALIZADA, StatusConsulta.ERRO_PROCESSAMENTO)
+
+logger = logging.getLogger(__name__)
 
 class ConsultationService:
     def __init__(self, db: Session):
         self.repository = ConsultationRepository(db)
 
-    def get_all_consultations(self):
-        return self.repository.get_all()
+    def get_consultations_by_medico(self, usuario: CurrentUser, limit: int, offset: int) -> list[Consultation]:
+        return self.repository.get_by_medico(usuario.id, limit, offset)
 
-    def get_consultation_by_id(self, consultation_id: int):
+    # o ator é obrigatório nos dois guards: esquecê-lo quebra a chamada em vez de pular a checagem
+    def get_consultation_by_id(self, consultation_id: int, usuario: CurrentUser) -> Consultation:
         consultation = self.repository.get_by_id(consultation_id)
         if not consultation:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Consulta não encontrada"
-            )
+            raise NotFoundError(MENSAGEM_CONSULTA_NAO_ENCONTRADA)
+        assert_pode_ver_consulta(usuario, consultation)
         return consultation
 
-    def create_consultation(self, consultation: ConsultationCreate, usuario: CurrentUser):
+    def get_consultation_to_edit(self, consultation_id: int, usuario: CurrentUser) -> Consultation:
+        consultation = self.get_consultation_by_id(consultation_id, usuario)
+        assert_pode_editar_consulta(usuario, consultation)
+        return consultation
+
+    def create_consultation(self, consultation: ConsultationCreate, usuario: CurrentUser) -> Consultation:
         from app.services.patient import PatientService
 
         patient_service = PatientService(self.repository.db)
-        patient_service.get_patient_by_id(consultation.paciente_id)
+        patient_service.get_patient_by_id(consultation.paciente_id, usuario)
 
         return self.repository.create(consultation, medico_id=usuario.id)
 
     def update_consultation(
-        self, consultation_id: int, consultation_update: Union[ConsultationUpdate, ConsultationInternalUpdate]
-    ):
-        db_consultation = self.get_consultation_by_id(consultation_id)
+        self,
+        consultation_id: int,
+        consultation_update: Union[ConsultationUpdate, ConsultationInternalUpdate],
+        usuario: CurrentUser,
+    ) -> Consultation:
+        db_consultation = self.get_consultation_to_edit(consultation_id, usuario)
         update_data = consultation_update.model_dump(exclude_unset=True)
         prescription_ids = update_data.pop("prescription_ids", None)
+        if "audio_path" in update_data:
+            # áudio novo, laudo novo da IA: o paciente deixa de ver a consulta até o médico salvar de novo
+            update_data["liberado_em"] = None
+        elif self._libera_o_laudo(db_consultation, update_data):
+            update_data["liberado_em"] = agora()
 
         if update_data:
             self.repository.update(db_consultation, update_data)
@@ -50,6 +75,22 @@ class ConsultationService:
             self.repository.set_prescriptions(db_consultation, prescriptions)
 
         return db_consultation
+
+    @staticmethod
+    def _libera_o_laudo(consultation: Consultation, update_data: dict[str, Any]) -> bool:
+        # antes do fim do processamento a IA ainda reescreveria o laudo: liberar ali mostraria o rascunho ao paciente
+        laudo = update_data.get("laudo")
+        return (
+            consultation.liberado_em is None
+            and consultation.status in STATUS_QUE_LIBERAM_O_LAUDO
+            and bool(laudo and laudo.strip())
+        )
+
+    # o pipeline roda em background, sem usuário: grava fora dos guards, e só os campos internos
+    def atualizar_processamento(self, consultation_id: int, dados: ConsultationInternalUpdate) -> None:
+        consultation = self.repository.get_by_id(consultation_id)
+        if consultation is not None:
+            self.repository.update(consultation, dados.model_dump(exclude_unset=True))
 
     def _resolve_prescriptions(self, paciente_id: int, prescription_ids: list):
         from app.repositories.prescription import PrescriptionRepository
@@ -72,11 +113,8 @@ class ConsultationService:
         return prescriptions
 
     def arquivo_de_audio(self, consultation_id: int, usuario: CurrentUser) -> Path:
-        consulta = self.repository.get_by_id(consultation_id)
-        if consulta is None:
-            raise NotFoundError(MENSAGEM_CONSULTA_NAO_ENCONTRADA)
         # a política vem antes do arquivo: a resposta não revela se a consulta de outro prontuário tem áudio
-        assert_pode_ver_consulta(usuario, consulta)
+        consulta = self.get_consultation_by_id(consultation_id, usuario)
         if not consulta.audio_path:
             raise NotFoundError(MENSAGEM_AUDIO_NAO_ENCONTRADO)
         caminho = caminho_do_audio(consulta.audio_path)
@@ -84,53 +122,114 @@ class ConsultationService:
             raise NotFoundError(MENSAGEM_AUDIO_NAO_ENCONTRADO)
         return caminho
 
-    def delete_consultation(self, consultation_id: int):
-        db_consultation = self.get_consultation_by_id(consultation_id)
+    def delete_consultation(self, consultation_id: int, usuario: CurrentUser) -> dict[str, str]:
+        db_consultation = self.get_consultation_to_edit(consultation_id, usuario)
         audio_path = db_consultation.audio_path
         self.repository.delete(db_consultation)
         # o arquivo só sai depois do commit: se o banco falhar, a gravação continua com a consulta que a referencia
         apagar_audio(audio_path)
         return {"detail": "Consulta excluída com sucesso"}
 
-    def process_consultation_data(self, consultation_id: int):
-        from app.services.patient import PatientService
-        from app.services.transcription import get_transcription_service
-        from app.services.report import get_report_service
-
+    def process_consultation_data(self, consultation_id: int) -> None:
+        etapa = CausaErroProcessamento.BANCO
+        texto_transcrito: Optional[str] = None
         try:
-            consultation = self.get_consultation_by_id(consultation_id)
-            if not consultation.audio_path:
+            # sem usuário no background: o guard de leitura recusaria, e a consulta ficaria em "processando"
+            consultation = self.repository.get_by_id(consultation_id)
+            if consultation is None or not consultation.audio_path:
                 return
 
-            patient_service = PatientService(self.repository.db)
-            patient = patient_service.get_patient_by_id(consultation.paciente_id)
+            # dentro do try: se a IA nem carregar, a consulta ainda termina em erro_processamento
+            etapa = CausaErroProcessamento.TRANSCRICAO
+            from app.services.transcription import get_transcription_service
 
             transcriber = get_transcription_service()
             texto_transcrito = transcriber.transcribe(str(caminho_do_audio(consultation.audio_path)))
 
+            etapa = CausaErroProcessamento.LAUDO
+            from app.services.report import get_report_service
+
             report_generator = get_report_service()
-            patient_info = {"name": patient.name}
+            patient_info = {"name": consultation.paciente.name}
             laudo_gerado = report_generator.generate_report(texto_transcrito, patient_info)
 
+            etapa = CausaErroProcessamento.BANCO
             update_data = ConsultationInternalUpdate(
                 transcricao=texto_transcrito,
                 laudo=laudo_gerado,
-                status=StatusConsulta.FINALIZADA
+                status=StatusConsulta.FINALIZADA,
+                erro_detalhe=None,
             )
-            self.update_consultation(consultation_id, update_data)
+            self.atualizar_processamento(consultation_id, update_data)
+            logger.info("Consulta %s processada.", consultation_id)
 
-        except Exception as e:
-            import traceback
-            print(f"ERRO NO PROCESSAMENTO DA CONSULTA {consultation_id}:")
-            traceback.print_exc()
-            self.update_consultation(
-                consultation_id, ConsultationInternalUpdate(status=StatusConsulta.ERRO_PROCESSAMENTO)
+        except Exception as erro:
+            # um erro do banco deixa a transação abortada: sem desfazer, a gravação da falha também estouraria
+            self.repository.db.rollback()
+            causa = self._causa_da_falha(erro, etapa)
+            self._registrar_no_log(consultation_id, causa, erro)
+            self._gravar_falha(consultation_id, causa, texto_transcrito)
+
+    @staticmethod
+    def _causa_da_falha(erro: Exception, etapa: CausaErroProcessamento) -> CausaErroProcessamento:
+        if isinstance(erro, FalhaNaIA):
+            return erro.causa
+        if isinstance(erro, SQLAlchemyError):
+            return CausaErroProcessamento.BANCO
+        return etapa
+
+    @staticmethod
+    def _registrar_no_log(consultation_id: int, causa: CausaErroProcessamento, erro: Exception) -> None:
+        # nunca a mensagem nem o traceback: o erro do SQLAlchemy repete os parâmetros (transcrição e laudo), e o do Gemini, trecho do prompt
+        origem = traceback.extract_tb(erro.__traceback__)[-1]
+        logger.error(
+            "Falha no processamento da consulta %s: causa=%s, tipo=%s, em %s:%s.",
+            consultation_id,
+            causa.value,
+            type(erro.__cause__ or erro).__name__,
+            Path(origem.filename).name,
+            origem.lineno,
+        )
+
+    def _gravar_falha(
+        self, consultation_id: int, causa: CausaErroProcessamento, texto_transcrito: Optional[str]
+    ) -> None:
+        dados: dict[str, Any] = {"status": StatusConsulta.ERRO_PROCESSAMENTO, "erro_detalhe": causa}
+        if texto_transcrito is not None:
+            # o laudo falhou depois da transcrição: o médico não perde o que o Whisper já fez
+            dados["transcricao"] = texto_transcrito
+        try:
+            self.atualizar_processamento(consultation_id, ConsultationInternalUpdate(**dados))
+        except Exception as erro:
+            self.repository.db.rollback()
+            logger.error(
+                "A consulta %s ficou sem o registro da falha (tipo=%s): a varredura do próximo início do servidor a encerra.",
+                consultation_id,
+                type(erro).__name__,
             )
 
+    def encerrar_processamentos_interrompidos(self) -> int:
+        return self.repository.encerrar_processamentos_interrompidos()
 
-def process_consultation_in_background(consultation_id: int):
+
+def process_consultation_in_background(consultation_id: int) -> None:
     db = SessionLocal()
     try:
         ConsultationService(db).process_consultation_data(consultation_id)
     finally:
         db.close()
+
+
+# a tarefa em segundo plano morre com o processo (restart, --reload): o que ficou em "processando" não termina mais
+def encerrar_processamentos_interrompidos() -> None:
+    db = SessionLocal()
+    try:
+        encerradas = ConsultationService(db).encerrar_processamentos_interrompidos()
+    except SQLAlchemyError as erro:
+        # o servidor sobe mesmo sem banco, como antes da varredura: cada rota responde pela própria falha
+        logger.error("A varredura das consultas interrompidas não rodou (tipo=%s).", type(erro).__name__)
+        return
+    finally:
+        db.close()
+    if encerradas:
+        logger.warning("%s consulta(s) em processamento interrompidas pelo reinício do servidor.", encerradas)

@@ -1,5 +1,6 @@
 import shutil
-from typing import Callable, Optional
+from contextlib import asynccontextmanager
+from typing import AsyncIterator, Callable, Optional
 from fastapi import Depends, FastAPI, Request, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
@@ -12,9 +13,13 @@ from app.exceptions import (
     AuthenticationError,
     BusinessRuleError,
     ForbiddenError,
+    InsufficientScopeError,
+    InvalidDataError,
     NotFoundError,
 )
-from app.routers import auth, patient, consultation, prescription
+from app.routers import auth, me, patient, consultation, prescription
+from app.services.consultation import encerrar_processamentos_interrompidos
+from app.utils.logs import configurar_log_da_aplicacao, instalar_mascara_no_access_log
 
 if shutil.which("ffmpeg") is None:
     print(
@@ -42,22 +47,36 @@ def _responder_validacao(request: Request, exc: RequestValidationError) -> JSONR
     return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, content={"detail": jsonable_encoder(erros)})
 
 def registrar_handlers_de_dominio(aplicacao: FastAPI) -> None:
+    aplicacao.add_exception_handler(InvalidDataError, _responder(status.HTTP_400_BAD_REQUEST))
     aplicacao.add_exception_handler(NotFoundError, _responder(status.HTTP_404_NOT_FOUND))
     aplicacao.add_exception_handler(ForbiddenError, _responder(status.HTTP_403_FORBIDDEN))
+    # RFC 6750, 3.1: o token é válido, mas o escopo dele não abre esta rota
+    aplicacao.add_exception_handler(
+        InsufficientScopeError,
+        _responder(status.HTTP_403_FORBIDDEN, {"WWW-Authenticate": 'Bearer error="insufficient_scope"'}),
+    )
     aplicacao.add_exception_handler(BusinessRuleError, _responder(status.HTTP_409_CONFLICT))
     aplicacao.add_exception_handler(
         AuthenticationError, _responder(status.HTTP_401_UNAUTHORIZED, {"WWW-Authenticate": "Bearer"})
     )
     aplicacao.add_exception_handler(AccountLockedError, _responder_conta_bloqueada)
 
+@asynccontextmanager
+async def ciclo_de_vida(aplicacao: FastAPI) -> AsyncIterator[None]:
+    encerrar_processamentos_interrompidos()
+    yield
+
 app = FastAPI(
     title="MedVoice AI Solutions",
     description="API para gerenciamento de pacientes com consultas por áudio e IA",
-    version="1.0.0"
+    version="1.0.0",
+    lifespan=ciclo_de_vida,
 )
 
 registrar_handlers_de_dominio(app)
 app.add_exception_handler(RequestValidationError, _responder_validacao)
+instalar_mascara_no_access_log()
+configurar_log_da_aplicacao()
 
 app.add_middleware(
     CORSMiddleware,
@@ -74,6 +93,7 @@ app.include_router(auth.router)
 app.include_router(patient.router, dependencies=SESSAO_OBRIGATORIA)
 app.include_router(consultation.router, dependencies=SESSAO_OBRIGATORIA)
 app.include_router(prescription.router, dependencies=SESSAO_OBRIGATORIA)
+app.include_router(me.router, dependencies=SESSAO_OBRIGATORIA)
 
 @app.get("/")
 def root():

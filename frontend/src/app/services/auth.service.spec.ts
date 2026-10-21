@@ -84,6 +84,20 @@ describe('AuthService', () => {
     expect(auth.logado()).toBe(true);
   });
 
+  it('iniciarSessao guarda a resposta no formato do login e sobrevive ao F5', () => {
+    const token = crypto.randomUUID();
+    const { auth } = configurar();
+
+    auth.iniciarSessao({ access_token: token, token_type: 'bearer', usuario: { ...USUARIO, role: 'paciente', patient_id: 3 } });
+
+    expect(auth.token()).toBe(token);
+    expect(auth.papel()).toBe('paciente');
+    TestBed.resetTestingModule();
+    const recarregado = configurar().auth;
+    expect(recarregado.token()).toBe(token);
+    expect(recarregado.rotaInicial()).toBe('/portal');
+  });
+
   it('preserva o nome com acento depois do F5, sem decodificar o JWT', () => {
     const decodificar = vi.spyOn(window, 'atob');
     const { auth, controle } = configurar();
@@ -166,5 +180,29 @@ describe('AuthService', () => {
     expect(auth.logado()).toBe(false);
     expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull();
     expect(terminou).toBe(true);
+  });
+
+  it('logout desiste do servidor travado depois de 5 s e limpa a sessão', () => {
+    vi.useFakeTimers();
+    try {
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ access_token: crypto.randomUUID(), usuario: USUARIO }));
+      const { auth, controle } = configurar();
+      let terminou = false;
+
+      auth.logout().subscribe({ complete: () => (terminou = true) });
+      const pedido = controle.expectOne(`${API}/auth/logout`);
+
+      vi.advanceTimersByTime(4999);
+      expect(auth.logado()).toBe(true);
+      expect(terminou).toBe(false);
+
+      vi.advanceTimersByTime(1);
+      expect(auth.logado()).toBe(false);
+      expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull();
+      expect(terminou).toBe(true);
+      expect(pedido.cancelled).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

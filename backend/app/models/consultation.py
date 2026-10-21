@@ -1,7 +1,7 @@
 from sqlalchemy import Column, Integer, String, DateTime, Enum, ForeignKey, Index, Text, func
 from sqlalchemy.orm import relationship
 from app.database import Base
-from app.models.enums import StatusConsulta
+from app.models.enums import CausaErroProcessamento, StatusConsulta
 from app.models.prescription import consultation_prescriptions
 from app.utils.datetime import agora
 
@@ -26,11 +26,24 @@ class Consultation(Base):
         ),
         default=StatusConsulta.PENDENTE,
     )
+    liberado_em = Column(DateTime(timezone=True), nullable=True)
+    erro_detalhe = Column(
+        Enum(
+            CausaErroProcessamento,
+            native_enum=False,
+            length=30,
+            create_constraint=True,
+            name="ck_consultations_erro_detalhe",
+            values_callable=lambda enum: [member.value for member in enum],
+        ),
+        nullable=True,
+    )
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
 
     __table_args__ = (Index("ix_consultations_medico_id_data", medico_id, data.desc()),)
 
     paciente = relationship("Patient", back_populates="consultas")
+    medico = relationship("User")
     receitas = relationship(
         "Prescription",
         secondary=consultation_prescriptions,

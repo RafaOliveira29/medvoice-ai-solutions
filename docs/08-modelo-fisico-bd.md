@@ -1,9 +1,9 @@
 # 08 — Modelo Físico do Banco de Dados
 
-**Última atualização:** 2026-10-15
+**Última atualização:** 2026-10-21
 **SGBD:** PostgreSQL 16 (container Docker `medvoice-postgres`)
 
-Modelo relacional com **4 tabelas de domínio** (+ **1 tabela de junção**) e **6 relacionamentos** (quatro 1:N, um 1:1 opcional e um N:N). Descrito pelos `models/` (SQLAlchemy) e versionado por migrações Alembic em `backend/alembic/versions/`: `0001_baseline` (o schema da parte 1), `0002_integridade` (paciente obrigatório, exclusão em cascata, datas com fuso, `created_at`/`updated_at`), `0003_email_unico` (e-mail de paciente único, sem diferenciar maiúsculas), `0004_status_consulta` (status da consulta restrito ao vocabulário do `enums.py` por CHECK), `0005_users` (as contas de acesso dos três perfis — médico, recepcionista e paciente — e o vínculo opcional entre paciente e conta) e `0006_autoria` (o médico dono de cada consulta e de cada receita). Além delas, o banco guarda a tabela técnica `alembic_version`, com uma linha: a revisão aplicada. A DDL abaixo é a do `pg_dump --schema-only` do banco real, e o dicionário de dados separa **o que o banco garante** do **que só a aplicação valida**.
+Modelo relacional com **4 tabelas de domínio**, **1 tabela de junção** e **1 tabela de credenciais** (`auth_tokens`), e **8 relacionamentos** (seis 1:N, um 1:1 opcional e um N:N). Descrito pelos `models/` (SQLAlchemy) e versionado por migrações Alembic em `backend/alembic/versions/`: `0001_baseline` (o schema da parte 1), `0002_integridade` (paciente obrigatório, exclusão em cascata, datas com fuso, `created_at`/`updated_at`), `0003_email_unico` (e-mail de paciente único, sem diferenciar maiúsculas), `0004_status_consulta` (status da consulta restrito ao vocabulário do `enums.py` por CHECK), `0005_users` (as contas de acesso dos três perfis — médico, recepcionista e paciente — e o vínculo opcional entre paciente e conta), `0006_autoria` (o médico dono de cada consulta e de cada receita), `0007_auth_tokens` (os links descartáveis de primeiro acesso e de redefinição de senha, guardados só como hash) e `0008_liberado_em` (quando o laudo revisado pelo médico foi liberado ao paciente). Além delas, o banco guarda a tabela técnica `alembic_version`, com uma linha: a revisão aplicada. A DDL abaixo é a do `pg_dump --schema-only` do banco real, e o dicionário de dados separa **o que o banco garante** do **que só a aplicação valida**.
 
 ---
 
@@ -14,6 +14,8 @@ erDiagram
     users |o--o| patients : "acessa"
     users ||--o{ consultations : "atende"
     users ||--o{ prescriptions : "prescreve"
+    users ||--o{ auth_tokens : "recebe o link"
+    users |o--o{ auth_tokens : "gera o link"
     patients ||--o{ consultations : "possui"
     patients ||--o{ prescriptions : "possui"
     consultations ||--o{ consultation_prescriptions : "vincula"
@@ -55,6 +57,8 @@ erDiagram
         text transcricao
         text laudo
         varchar status
+        timestamptz liberado_em
+        varchar erro_detalhe
         timestamptz updated_at
     }
     prescriptions {
@@ -70,10 +74,22 @@ erDiagram
         integer consultation_id PK_FK
         integer prescription_id PK_FK
     }
+    auth_tokens {
+        integer id PK
+        integer user_id FK
+        varchar tipo
+        char token_hash
+        timestamptz expira_em
+        timestamptz used_at
+        timestamptz invalidado_em
+        integer criado_por_user_id FK
+        timestamptz created_at
+    }
 ```
 
 - **users** `0..1 ── 0..1` **patients**: a ficha do paciente pode ter uma conta de acesso (FK `patients.user_id → users.id`, **opcional**, `ON DELETE SET NULL`), e uma conta se liga a no máximo uma ficha (índice único parcial `uq_patients_user_id`). O prontuário existe sem conta — o paciente cadastrado pela recepção ainda não fez o primeiro acesso —, e excluir a conta desvincula a ficha sem apagar o prontuário. Contas de médico e de recepcionista não se ligam a ficha nenhuma.
 - **users** `1 ──< N` **consultations** e **users** `1 ──< N` **prescriptions**: **toda** consulta e **toda** receita têm um médico dono — quem atendeu e quem prescreveu (FKs `consultations.medico_id` e `prescriptions.medico_id → users.id`, `NOT NULL`, `ON DELETE RESTRICT`). O dono é gravado da sessão de quem cria o registro, nunca do corpo da requisição. É a coluna sobre a qual as próximas entregas apoiam o isolamento por dono, a agenda e a busca — o prontuário continua sendo da clínica (qualquer médico lê); a autoria é que vai restringir a escrita e o escopo da busca.
+- **users** `1 ──< N` **auth_tokens** (dono) e **users** `0..1 ──< N` **auth_tokens** (quem gerou): cada link descartável — de primeiro acesso ou de redefinição de senha — pertence a **uma** conta (FK `auth_tokens.user_id`, `NOT NULL`, `ON DELETE CASCADE`: apagar a conta apaga os links dela) e pode registrar quem o gerou, como a recepcionista que criou o acesso do paciente (FK `criado_por_user_id`, opcional, `ON DELETE SET NULL`: apagar quem gerou não derruba o acesso de quem recebeu).
 - **patients** `1 ──< N` **consultations**: um paciente possui várias consultas; **toda** consulta pertence a um paciente (FK `consultations.paciente_id → patients.id`, `NOT NULL`, `ON DELETE CASCADE`).
 - **patients** `1 ──< N` **prescriptions**: um paciente possui várias receitas; **toda** receita pertence a um paciente (FK `prescriptions.paciente_id → patients.id`, `NOT NULL`, `ON DELETE CASCADE`).
 - **consultations** `N >──< N` **prescriptions**: uma receita pode constar em vários laudos e um laudo pode ter várias receitas — sempre do **mesmo paciente** (regra garantida na camada de serviço). O vínculo é materializado pela tabela de junção **consultation_prescriptions** (PK composta + duas FKs com `ON DELETE CASCADE`).
@@ -89,6 +105,9 @@ erDiagram
 - **Uma conta por e-mail e por CRM:** o índice único `uq_users_email_lower` (sobre `lower(email)`) recusa `a@x.com` quando já existe `A@x.com`; o `uq_users_crm` (parcial, só onde há CRM) impede dois médicos com o mesmo CRM.
 - **Conta sem senha é um estado, não um erro:** `password_hash` nulo significa conta criada que ainda aguarda o primeiro acesso. A senha nunca é gravada em texto: só o hash bcrypt (`backend/app/utils/security.py`). `is_active`, `token_version`, `failed_attempts` e `locked_until` sustentam a desativação, a revogação de sessões e o bloqueio por tentativas das próximas entregas.
 - **Status com vocabulário fechado:** a CHECK `ck_consultations_status` só aceita `pendente`, `processando`, `finalizada` e `erro_processamento` (o `StatusConsulta` de `backend/app/models/enums.py`) — um `UPDATE ... SET status='concluída'` é recusado pelo banco.
+- **Causa da falha com vocabulário fechado:** a CHECK `ck_consultations_erro_detalhe` só aceita `audio_ilegivel`, `transcricao`, `laudo_tempo_esgotado`, `laudo_cota`, `laudo`, `banco` e `interrompido` (o `CausaErroProcessamento` de `backend/app/models/enums.py`). A coluna guarda um **código**, nunca a mensagem da exceção: o texto de um erro do Gemini ou do driver do banco pode trazer trecho da consulta, URL ou chave, e chegaria à tela do médico.
+- **Link descartável guardado só como hash:** `auth_tokens.token_hash` é `CHAR(64)` com a CHECK `ck_auth_tokens_token_hash_sha256` (`token_hash ~ '^[0-9a-f]{64}$'`): o banco só aceita o **sha256 em hexadecimal** do token, e recusa o token em claro (43 caracteres em base64url) — quem lê a tabela não encontra nenhum valor que funcione como link. O índice único `uq_auth_tokens_token_hash` localiza o link pelo hash, e a CHECK `ck_auth_tokens_tipo` restringe o tipo a `primeiro_acesso` e `reset_senha` (o `TipoToken` do `enums.py`).
+- **Links pendentes e histórico por conta:** o índice parcial `ix_auth_tokens_pendentes_expira_em` cobre só os links ainda não usados nem invalidados, e o `ix_auth_tokens_user_id_tipo_created_at` (`user_id, tipo, created_at DESC`) acha os links de uma conta, do mais novo ao mais antigo — o que serve para invalidar os anteriores e para limitar pedidos repetidos de redefinição.
 - **Consulta por médico em ordem de data:** os índices `ix_consultations_medico_id_data` e `ix_prescriptions_medico_id_data` (`medico_id, data DESC`) servem às listagens "os registros deste médico, do mais recente ao mais antigo" da agenda e da busca.
 - **Datas com fuso:** as colunas de data são `timestamp with time zone` e guardam o instante em UTC — o backend as preenche com `agora()` (`backend/app/utils/datetime.py`, sempre com fuso), sem depender do fuso da sessão do banco; a API as devolve com o fuso explícito (ex.: `2026-06-08T21:58:43Z`) e o frontend as exibe no fuso do navegador.
 
@@ -97,7 +116,7 @@ Criar uma coluna `NOT NULL` direto numa tabela com linhas falha: as linhas exist
 
 ---
 
-## DDL real (extraída do PostgreSQL via `pg_dump --schema-only`, revisão `0006`)
+## DDL real (extraída do PostgreSQL via `pg_dump --schema-only`, revisão `0009`)
 
 ```sql
 CREATE TABLE public.users (
@@ -143,6 +162,9 @@ CREATE TABLE public.consultations (
     status character varying(20),
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     medico_id integer NOT NULL,
+    liberado_em timestamp with time zone,
+    erro_detalhe character varying(30),
+    CONSTRAINT ck_consultations_erro_detalhe CHECK (((erro_detalhe)::text = ANY ((ARRAY['audio_ilegivel'::character varying, 'transcricao'::character varying, 'laudo_tempo_esgotado'::character varying, 'laudo_cota'::character varying, 'laudo'::character varying, 'banco'::character varying, 'interrompido'::character varying])::text[]))),
     CONSTRAINT ck_consultations_status CHECK (((status)::text = ANY ((ARRAY['pendente'::character varying, 'processando'::character varying, 'finalizada'::character varying, 'erro_processamento'::character varying])::text[])))
 );
 
@@ -161,13 +183,31 @@ CREATE TABLE public.consultation_prescriptions (
     prescription_id integer NOT NULL
 );
 
+CREATE TABLE public.auth_tokens (
+    id integer NOT NULL,                      -- serial: DEFAULT nextval('auth_tokens_id_seq')
+    user_id integer NOT NULL,
+    tipo character varying(20) NOT NULL,
+    token_hash character(64) NOT NULL,
+    expira_em timestamp with time zone NOT NULL,
+    used_at timestamp with time zone,
+    invalidado_em timestamp with time zone,
+    criado_por_user_id integer,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_auth_tokens_tipo CHECK (((tipo)::text = ANY ((ARRAY['primeiro_acesso'::character varying, 'reset_senha'::character varying])::text[]))),
+    CONSTRAINT ck_auth_tokens_token_hash_sha256 CHECK ((token_hash ~ '^[0-9a-f]{64}$'::text))
+);
+
 ALTER TABLE ONLY public.users ADD CONSTRAINT users_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.patients ADD CONSTRAINT patients_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.consultations ADD CONSTRAINT consultations_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.prescriptions ADD CONSTRAINT prescriptions_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.consultation_prescriptions
     ADD CONSTRAINT consultation_prescriptions_pkey PRIMARY KEY (consultation_id, prescription_id);
+ALTER TABLE ONLY public.auth_tokens ADD CONSTRAINT auth_tokens_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.auth_tokens ADD CONSTRAINT uq_auth_tokens_token_hash UNIQUE (token_hash);
 
+CREATE INDEX ix_auth_tokens_pendentes_expira_em ON public.auth_tokens USING btree (expira_em) WHERE ((used_at IS NULL) AND (invalidado_em IS NULL));
+CREATE INDEX ix_auth_tokens_user_id_tipo_created_at ON public.auth_tokens USING btree (user_id, tipo, created_at DESC);
 CREATE INDEX ix_consultations_medico_id_data ON public.consultations USING btree (medico_id, data DESC);
 CREATE INDEX ix_patients_name ON public.patients USING btree (name);
 CREATE INDEX ix_prescriptions_medico_id_data ON public.prescriptions USING btree (medico_id, data DESC);
@@ -176,6 +216,10 @@ CREATE UNIQUE INDEX uq_patients_user_id ON public.patients USING btree (user_id)
 CREATE UNIQUE INDEX uq_users_crm ON public.users USING btree (crm) WHERE (crm IS NOT NULL);
 CREATE UNIQUE INDEX uq_users_email_lower ON public.users USING btree (lower((email)::text));
 
+ALTER TABLE ONLY public.auth_tokens
+    ADD CONSTRAINT auth_tokens_criado_por_user_id_fkey FOREIGN KEY (criado_por_user_id) REFERENCES public.users(id) ON DELETE SET NULL;
+ALTER TABLE ONLY public.auth_tokens
+    ADD CONSTRAINT auth_tokens_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.patients
     ADD CONSTRAINT patients_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE SET NULL;
 ALTER TABLE ONLY public.consultations
@@ -192,7 +236,7 @@ ALTER TABLE ONLY public.consultation_prescriptions
     ADD CONSTRAINT consultation_prescriptions_prescription_id_fkey FOREIGN KEY (prescription_id) REFERENCES public.prescriptions(id) ON DELETE CASCADE;
 ```
 
-> Omitidos acima: as quatro sequências `*_id_seq` (auto-incremento das PKs) e a tabela técnica `alembic_version`. O banco de desenvolvimento também tem as extensões `pg_trgm` e `unaccent`, instaladas fora das migrações e sem nenhum objeto que dependa delas.
+> Omitidos acima: as cinco sequências `*_id_seq` (auto-incremento das PKs) e a tabela técnica `alembic_version`. O banco de desenvolvimento também tem as extensões `pg_trgm` e `unaccent`, instaladas fora das migrações e sem nenhum objeto que dependa delas.
 
 ---
 
@@ -234,6 +278,7 @@ Cada tabela separa **duas camadas de regra**:
 | `observations` | varchar | pode ser nulo | opcional, até 1000 caracteres; em branco vira nulo |
 | `user_id` | integer | pode ser nulo (ficha sem conta); **FK → `users.id`**, `ON DELETE SET NULL`; único onde houver (`uq_patients_user_id`, parcial) — uma conta, no máximo uma ficha | não exposto pela API (o vínculo é criado no fluxo de acesso do paciente, Sprint 3) |
 | `created_at` | timestamptz | `DEFAULT now()`; **pode ser nulo** | o ORM grava `agora()`; não é editável pela API |
+| `erro_detalhe` | varchar(30) | pode ser nulo; **CHECK `ck_consultations_erro_detalhe`** com as 7 causas (revisão `0009`, sem preenchimento: a causa dos erros anteriores nunca foi registrada) | enum `CausaErroProcessamento`; gravado só pelo processamento da IA quando ele falha (`erro_processamento`) e pela varredura do início do servidor (`interrompido`); o sucesso e um áudio novo o voltam a nulo; sai no `ConsultationResponse`, nunca no `/me` do paciente |
 | `updated_at` | timestamptz | `NOT NULL`, `DEFAULT now()` **só na inserção** | o ORM a atualiza a cada alteração |
 
 ### `consultations`
@@ -247,6 +292,7 @@ Cada tabela separa **duas camadas de regra**:
 | `transcricao` | text | pode ser nulo | preenchida pelo Whisper; editável |
 | `laudo` | text | pode ser nulo | laudo em Markdown gerado pelo Gemini; editável pelo médico |
 | `status` | varchar(20) | **CHECK `ck_consultations_status`**: `pendente`, `processando`, `finalizada`, `erro_processamento`; **sem `DEFAULT` e pode ser nulo** (a CHECK aceita nulo) | enum `StatusConsulta`; valor fora da lista → **422**; o default `pendente` existe **só na aplicação** (schema e ORM) |
+| `liberado_em` | timestamptz | pode ser nulo: **nulo = laudo ainda não liberado ao paciente** (revisão `0008`, sem preenchimento das consultas antigas) | gravado na **primeira** vez que o médico salva um laudo não vazio pelo `PUT /consultations/{id}`, com o processamento já terminado (`finalizada` ou `erro_processamento`); edições seguintes não mudam a data; um áudio novo o volta a nulo; o processamento da IA nunca o grava |
 | `updated_at` | timestamptz | `NOT NULL`, `DEFAULT now()` **só na inserção** | o ORM a atualiza a cada alteração |
 
 ### `prescriptions`
@@ -268,6 +314,21 @@ Cada tabela separa **duas camadas de regra**:
 
 > A junção liga laudos e receitas **do mesmo paciente**. Essa restrição não é estrutural (o banco só garante as FKs); ela é aplicada na **camada de serviço** (`PrescriptionService` / `ConsultationService`).
 
+### `auth_tokens` (links descartáveis)
+> Credencial de uso único para o primeiro acesso do paciente e para a redefinição de senha. O token em claro só existe no link entregue à pessoa; a tabela guarda apenas o hash. Quem grava e lê a tabela é o `AuthTokenService` (`services/auth_token.py`: gerar, espiar e consumir — ver o [05-padroes-de-projeto.md](05-padroes-de-projeto.md)); as rotas de primeiro acesso e de redefinição chegam nas próximas entregas.
+
+| Coluna | Tipo | Banco (PostgreSQL) | Aplicação (API, serviço, script) |
+|--------|------|--------------------|----------------------------------|
+| `id` | integer | PK, auto-incremento (`auth_tokens_id_seq`) | — |
+| `user_id` | integer | `NOT NULL`; **FK → `users.id`**, `ON DELETE CASCADE` | a conta que o link libera |
+| `tipo` | varchar(20) | `NOT NULL`; **CHECK `ck_auth_tokens_tipo`**: `primeiro_acesso`, `reset_senha` | enum `TipoToken` (`enums.py`); entra no critério de busca, para um link de um tipo nunca valer como o outro |
+| `token_hash` | char(64) | `NOT NULL`; **único** (`uq_auth_tokens_token_hash`); **CHECK `ck_auth_tokens_token_hash_sha256`**: só 64 caracteres hexadecimais | sha256 do token (`hash_token`); o token em claro (`gerar_token`, 256 bits) nunca é gravado |
+| `expira_em` | timestamptz | `NOT NULL`; índice parcial dos pendentes (`ix_auth_tokens_pendentes_expira_em`) | `agora()` + o prazo do tipo (`TTL_POR_TIPO`: 48 horas no primeiro acesso, 30 minutos na redefinição) |
+| `used_at` | timestamptz | pode ser nulo: **nulo = ainda não usado** | gravado pelo `consumir`, no mesmo commit do efeito (a senha nova) |
+| `invalidado_em` | timestamptz | pode ser nulo: **nulo = não substituído** por um link mais novo | gravado pelo `gerar` nos pendentes do mesmo tipo e da mesma conta |
+| `criado_por_user_id` | integer | pode ser nulo; **FK → `users.id`**, `ON DELETE SET NULL` | quem gerou o link (ex.: a recepcionista) |
+| `created_at` | timestamptz | `NOT NULL`, `DEFAULT now()`; índice `(user_id, tipo, created_at DESC)` | o ORM grava `agora()` |
+
 ### O que só a aplicação garante
 Um `INSERT` ou `UPDATE` feito direto no banco — fora da API — **não** respeitaria estas regras, porque elas não estão na DDL:
 - **Obrigatoriedade:** `patients.name`, `prescriptions.titulo` e `prescriptions.conteudo` são obrigatórios na API, mas aceitam nulo no banco.
@@ -276,6 +337,7 @@ Um `INSERT` ou `UPDATE` feito direto no banco — fora da API — **não** respe
 - **Mesmo paciente:** o vínculo laudo↔receita só entre registros do mesmo paciente.
 - **O dono é um médico, e é quem está logado:** a FK de `medico_id` só garante que a conta existe — o banco não confere o **papel** dela. É a API que grava sempre o médico da sessão (as rotas de criação exigem o papel médico) e ignora qualquer `medico_id` enviado.
 - **Senha:** gravada só como hash bcrypt, com o limite de 72 bytes (o banco guarda qualquer texto em `password_hash`).
+- **Link descartável:** um só link pendente por conta e tipo, uso único e prazo por tipo são do `AuthTokenService` — o banco aceitaria dois pendentes da mesma conta, um `used_at` gravado duas vezes e qualquer `expira_em`.
 
 Qualquer uma delas pode virar constraint numa revisão futura, depois de conferir que os dados existentes já a respeitam.
 

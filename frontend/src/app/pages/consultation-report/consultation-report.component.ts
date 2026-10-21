@@ -2,16 +2,20 @@ import { Component, OnInit, signal, ChangeDetectionStrategy, DestroyRef, inject 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterModule, Router } from '@angular/router';
+import { HttpErrorResponse } from '@angular/common/http';
 import { forkJoin, catchError, of } from 'rxjs';
 import { ConsultationService } from '../../services/consultation.service';
 import { PrescriptionService } from '../../services/prescription.service';
+import { AuthService } from '../../services/auth.service';
 import { Prescription } from '../../models/prescription.model';
+import { UsuarioSessao } from '../../models/auth.model';
+import { SessionExpiredComponent } from '../../components/session-expired/session-expired.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 @Component({
   selector: 'app-consultation-report',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule],
+  imports: [CommonModule, RouterModule, FormsModule, SessionExpiredComponent],
   templateUrl: './consultation-report.component.html',
   styleUrls: ['./consultation-report.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -24,6 +28,8 @@ export class ConsultationReportComponent implements OnInit {
   isEditing = signal<boolean>(false);
   isSaving = signal<boolean>(false);
   showSuccess = signal<boolean>(false);
+  sessionExpired = signal<boolean>(false);
+  saveNotice = signal<string | null>(null);
 
   report = signal({
     identificacao: '',
@@ -46,6 +52,8 @@ export class ConsultationReportComponent implements OnInit {
   };
 
   private destroyRef = inject(DestroyRef);
+  private auth = inject(AuthService);
+  private savingAccountId: number | null = null;
 
   constructor(
     private route: ActivatedRoute,
@@ -156,11 +164,16 @@ export class ConsultationReportComponent implements OnInit {
       this.isEditing.set(true);
     } else {
       this.isEditing.set(false);
+      this.sessionExpired.set(false);
+      this.saveNotice.set(null);
     }
   }
 
   saveReport() {
     this.isSaving.set(true);
+    this.sessionExpired.set(false);
+    this.saveNotice.set(null);
+    this.savingAccountId = this.auth.usuario()?.id ?? null;
 
     const reportStr = `### Identificação\n${this.editBuffer.identificacao}\n\n### Queixa principal\n${this.editBuffer.queixa_principal}\n\n### História\n${this.editBuffer.historia}\n\n### Conduta\n${this.editBuffer.conduta}\n`;
     const prescription_ids = Array.from(this.editSelectedPrescriptionIds());
@@ -178,11 +191,26 @@ export class ConsultationReportComponent implements OnInit {
         this.showSuccess.set(true);
         setTimeout(() => this.showSuccess.set(false), 3000);
       },
-      error: (err) => {
+      error: (err: unknown) => {
         console.error(err);
         this.isSaving.set(false);
+        if (err instanceof HttpErrorResponse && err.status === 401) {
+          this.sessionExpired.set(true);
+          return;
+        }
+        this.saveNotice.set('Não foi possível salvar o laudo. Tente novamente.');
       }
     });
+  }
+
+  // Só a mesma conta salva sozinha: com outra, o laudo seria gravado por quem não o editou.
+  resumeAfterLogin(usuario: UsuarioSessao): void {
+    this.sessionExpired.set(false);
+    if (usuario.id === this.savingAccountId) {
+      this.saveReport();
+      return;
+    }
+    this.saveNotice.set('Você entrou com outra conta. O texto continua na tela: confira e clique em "Salvar Alterações".');
   }
 
   goBack() {

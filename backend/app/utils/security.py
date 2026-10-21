@@ -1,7 +1,7 @@
 import hashlib
 import secrets
 from datetime import timedelta
-from typing import Any
+from typing import Any, Optional
 import bcrypt
 import jwt
 from app.config import settings
@@ -33,25 +33,30 @@ def criar_access_token(
     token_version: int,
     escopo: EscopoJwt = EscopoJwt.FULL,
     duracao: timedelta = DURACAO_SESSAO,
+    link: Optional[int] = None,
 ) -> str:
     emitido_em = agora()
-    payload = {
+    payload: dict[str, Any] = {
         "sub": str(user_id),
         "ver": token_version,
         "scope": escopo.value,
         "iat": emitido_em,
         "exp": emitido_em + duracao,
     }
+    # o id do link descartável vai assinado: a sessão de onboarding fica presa ao link que a abriu
+    if link is not None:
+        payload["lnk"] = link
     return jwt.encode(payload, settings.JWT_SECRET, algorithm=ALGORITMO_JWT)
 
-def decodificar_token(token: str, escopo: EscopoJwt = EscopoJwt.FULL) -> dict[str, Any]:
+def decodificar_token(token: str, *escopos_aceitos: EscopoJwt) -> dict[str, Any]:
     payload = jwt.decode(
         token,
         settings.JWT_SECRET,
         algorithms=[ALGORITMO_JWT],
         options={"require": CLAIMS_OBRIGATORIOS},
     )
-    if payload["scope"] != escopo.value:
+    # sem escopo pedido, só a sessão completa passa: quem esquecer de dizer o escopo não abre a porta
+    if payload["scope"] not in {escopo.value for escopo in escopos_aceitos or (EscopoJwt.FULL,)}:
         raise jwt.InvalidTokenError("Escopo do token não permitido para esta operação.")
     return payload
 

@@ -22,7 +22,10 @@ export class SidebarComponent {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
-  collapsed = signal<boolean>(this.readInitialState());
+  // No celular a sidebar aberta ocupa 240 px de uma tela de 375: lá ela começa recolhida, e o que a pessoa escolhe não vira a preferência do computador.
+  private readonly telaEstreita = typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 639.98px)').matches;
+
+  collapsed = signal<boolean>(this.telaEstreita || this.readInitialState());
   saindo = signal<boolean>(false);
 
   readonly usuario = this.auth.usuario;
@@ -55,9 +58,17 @@ export class SidebarComponent {
       .reduce<string | null>((maisLonga, rota) => (maisLonga === null || rota.length > maisLonga.length ? rota : maisLonga), null);
   });
 
+  // Dois itens na mesma tela (Início e Meus dados, no portal) se separam pelo fragmento da URL.
+  private readonly fragmentoAtivo = computed(() => this.url().split('#')[1] ?? null);
+
+  ativo(item: ItemMenu): boolean {
+    return item.rota === this.rotaAtiva() && (item.fragmento ?? null) === this.fragmentoAtivo();
+  }
+
   toggle(): void {
     const next = !this.collapsed();
     this.collapsed.set(next);
+    if (this.telaEstreita) return;
     try {
       localStorage.setItem(SidebarComponent.STORAGE_KEY, next ? '1' : '0');
     } catch {

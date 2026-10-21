@@ -117,8 +117,17 @@ describe('SidebarComponent', () => {
   it('o logo leva à tela inicial do perfil', async () => {
     await entrar('paciente', 'Conta de teste');
 
-    expect(elementos('.sidebar__nav a')).toHaveLength(0);
     expect(elementos('.sidebar__brand')[0].getAttribute('href')).toBe('/portal');
+  });
+
+  it('o paciente tem Início e Meus dados no portal; agendamentos seguem em breve', async () => {
+    await entrar('paciente', 'Conta de teste');
+    const [inicio, agendamentos, dados] = elementos('.sidebar__nav .sidebar__item');
+
+    expect(inicio.getAttribute('href')).toBe('/portal');
+    expect(dados.getAttribute('href')).toBe('/portal#meus-dados');
+    expect(agendamentos.tagName).toBe('SPAN');
+    expect(agendamentos.textContent).toContain('em breve');
   });
 
   it.each([
@@ -126,7 +135,9 @@ describe('SidebarComponent', () => {
     ['recepcionista', '/patients/edit/5', ['Pacientes']],
     ['recepcionista', '/patients?busca=ana', ['Pacientes']],
     ['medico', '/patients/3/consultations/new', ['Pacientes']],
-    ['medico', '/sem-acesso', []]
+    ['medico', '/sem-acesso', []],
+    ['paciente', '/portal', ['Início']],
+    ['paciente', '/portal#meus-dados', ['Meus dados']]
   ] as const)('perfil %s em %s acende só %j', async (role, url, esperado) => {
     await entrar(role, 'Conta de teste');
 
@@ -164,5 +175,51 @@ describe('SidebarComponent', () => {
 
     controle.expectOne(`${API}/auth/logout`).flush(null, { status: 204, statusText: 'No Content' });
     await fixture.whenStable();
+  });
+
+  describe('recolher', () => {
+    const CHAVE = 'medvoice-sidebar-collapsed';
+
+    function telaDe(estreita: boolean): void {
+      vi.stubGlobal('matchMedia', (consulta: string) => ({ matches: estreita && consulta.includes('max-width'), media: consulta }));
+    }
+
+    function criar(): ComponentFixture<SidebarComponent> {
+      const nova = TestBed.createComponent(SidebarComponent);
+      nova.detectChanges();
+      return nova;
+    }
+
+    function recolhida(alvo: ComponentFixture<SidebarComponent>): boolean {
+      return (alvo.nativeElement as HTMLElement).classList.contains('is-collapsed');
+    }
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('no computador começa aberta, e recolher vira a preferência guardada', () => {
+      telaDe(false);
+      const sidebar = criar();
+      expect(recolhida(sidebar)).toBe(false);
+
+      (sidebar.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.sidebar__toggle')?.click();
+      sidebar.detectChanges();
+
+      expect(recolhida(sidebar)).toBe(true);
+      expect(localStorage.getItem(CHAVE)).toBe('1');
+      expect(recolhida(criar())).toBe(true);
+    });
+
+    it('no celular começa recolhida mesmo com a preferência de aberta, e abrir ali não muda a preferência', () => {
+      localStorage.setItem(CHAVE, '0');
+      telaDe(true);
+      const sidebar = criar();
+      expect(recolhida(sidebar)).toBe(true);
+
+      (sidebar.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.sidebar__toggle')?.click();
+      sidebar.detectChanges();
+
+      expect(recolhida(sidebar)).toBe(false);
+      expect(localStorage.getItem(CHAVE)).toBe('0');
+    });
   });
 });

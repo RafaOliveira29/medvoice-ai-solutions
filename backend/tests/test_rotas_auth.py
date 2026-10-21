@@ -306,4 +306,5 @@ def test_openapi_liga_o_botao_authorize_ao_login(client: TestClient) -> None:
     esquema = openapi["components"]["securitySchemes"]["OAuth2PasswordBearer"]
     assert esquema["flows"]["password"]["tokenUrl"] == "/auth/login"
     assert "application/x-www-form-urlencoded" in openapi["paths"]["/auth/login"]["post"]["requestBody"]["content"]
-    assert openapi["paths"]["/auth/me"]["get"]["security"] == [{"OAuth2PasswordBearer": []}]
+    # a segunda entrada é a caixa de colar um token pronto (o mesmo cabeçalho Authorization: Bearer)
+    assert openapi["paths"]["/auth/me"]["get"]["security"] == [{"OAuth2PasswordBearer": []}, {"HTTPBearer": []}]

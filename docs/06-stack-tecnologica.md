@@ -1,6 +1,6 @@
 # 06 — Stack Tecnológica
 
-**Última atualização:** 2026-10-15
+**Última atualização:** 2026-10-16
 
 ---
 
@@ -51,6 +51,7 @@ O `config.py` (pydantic-settings) lê o `backend/.env` pelo **caminho absoluto**
 | `CORS_ORIGINS` | ✅ | — | Origens de navegador aceitas, em lista JSON (ex.: `["http://localhost:4200"]`) |
 | `GEMINI_API_KEY` | — | vazio | Chave do Google Gemini (sem ela o laudo não é gerado) |
 | `FRONTEND_URL` | — | `http://localhost:4200` | Endereço do frontend, para links enviados ao usuário |
+| `EXPOR_LINK_ACESSO` | — | `false` | Com `true`, a resposta da geração do link de primeiro acesso traz o próprio link, para a demonstração funcionar sem e-mail. Fora do desenvolvimento fica `false`: o link sai só no e-mail do paciente |
 | `UPLOAD_DIR` | — | `backend/uploads/audios` | Pasta dos áudios das consultas |
 | `UPLOAD_DIR_DOCUMENTOS` | — | `backend/uploads/documentos` | Pasta dos documentos importados |
 | `MAX_UPLOAD_BYTES` | — | `26214400` (25 MB) | Tamanho máximo de upload |
@@ -87,13 +88,16 @@ As chaves de e-mail escolhem a estratégia de envio (`services/email/`, ver [05-
 Rodam no Node, com o jsdom fazendo o papel do navegador: de dentro de `frontend/`, `npx ng test --watch=false`. Cada `*.spec.ts` fica ao lado do arquivo que testa.
 
 - **Nenhum teste chama a API:** o HTTP passa pelo `HttpTestingController` (`provideHttpClientTesting`), que confere cada pedido — método, cabeçalho `Authorization`, contexto do 401 — e devolve a resposta que o teste escolher, inclusive 401, 429 com `Retry-After` e falta de conexão.
-- **As peças de segurança rodam de verdade:** os testes de sessão usam o `AuthService` e o interceptor reais, e os de rota usam a tabela real do `app.routes.ts` (`RouterTestingHarness`), com os guards. O polling usa relógio falso (`vi.useFakeTimers()`) para percorrer as 90 tentativas sem esperar 3 minutos. Senhas e tokens dos testes saem de `crypto.randomUUID()`, nunca de um valor fixo.
-- **O que cobrem:** a sessão (F5, acentos, revalidação, logout), o interceptor (token só para a API, 401 num lugar só), os guards e a matriz de telas por papel, as mensagens do login (401 e 429), a gravação com a sessão vencida, o polling com teto, o menu por papel com o Sair, e o rótulo e a cor de cada status da consulta.
+- **As peças de segurança rodam de verdade:** os testes de sessão usam o `AuthService` e o interceptor reais, e os de rota usam a tabela real do `app.routes.ts` (`RouterTestingHarness`), com os guards. O polling e a gravação usam relógio falso (`vi.useFakeTimers()`): o polling percorre as 90 tentativas sem esperar 3 minutos, e o cronômetro da gravação anda só quando o teste manda. Senhas e tokens dos testes saem de `crypto.randomUUID()`, nunca de um valor fixo.
+- **Folga de tempo:** cada teste pode levar até 15 s — o padrão do Vitest é 5 s. O valor está em `frontend/vitest-base.config.ts`, o nome de arquivo que o `ng test` procura quando o `angular.json` liga `runnerConfig`; o arquivo só define o `testTimeout`, e o build e o `ng serve` não o leem. Nenhum teste espera tempo real: a folga só protege a suíte numa máquina ocupada (o backend rodando a própria suíte e as migrações ao mesmo tempo).
+- **O que cobrem:** a sessão (F5, acentos, revalidação, logout), o interceptor (token só para a API, rotas públicas, o token de onboarding no lugar do da sessão, 401 num lugar só), as chamadas e a tela do primeiro acesso do paciente (conferir o link sem gastá-lo, F5 em cada passo, link usado, tempo esgotado, a régua da senha e a sessão aberta no fim), os guards e a matriz de telas por papel, as mensagens do login (401 e 429), a gravação com a sessão vencida, o polling com teto, o menu por papel com o Sair, o cadastro que leva à edição e o modal do Gerar acesso (copiar, falha de envio, link ausente, 400 e 409), e o rótulo e a cor de cada status da consulta.
 
 ## Integração
 
 - Comunicação **Frontend ↔ Backend** via **HTTP/REST** (JSON + upload multipart).
-- URL base configurada em `frontend/src/environments/environment.ts` (`apiUrl: http://localhost:8000`).
+- URL base da API: no desenvolvimento (`ng serve`, `ng test`), `frontend/src/environments/environment.ts` (`apiUrl: http://localhost:8000`); no build de produção, ver abaixo.
+- **Build de produção (`npm run build`):** a configuration `production` do `angular.json` troca o `environment.ts` pelo `environment.prod.ts` (`fileReplacements`, com `production: true`) e define o endereço da API em tempo de build: o `environment.prod.ts` lê a constante `MEDVOICE_API_URL`, que a opção `define` do `angular.json` preenche com `'http://localhost:8000'` por padrão. Para gerar o build apontando para outro servidor, sem editar nenhum arquivo: `npx ng build --define "MEDVOICE_API_URL='https://api.exemplo'"` — o valor da linha de comando substitui o padrão, e o bundle sai com `{production: true, apiUrl: "https://api.exemplo"}` (conferido num build de teste).
+- **O endereço também é uma regra de segurança:** o interceptor só põe o `Authorization: Bearer` nas chamadas cujo endereço começa pelo `apiUrl` do build. Trocar o endereço no build troca, junto, o único servidor que recebe o token — nenhuma outra origem o recebe.
 - **CORS restrito:** o backend só atende chamadas de navegador vindas das origens em `CORS_ORIGINS` (localmente, `http://localhost:4200`), com métodos (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`) e cabeçalhos (`Authorization`, `Content-Type`) em lista explícita e sem credenciais de cookie (`allow_credentials` desligado). Uma origem fora da lista recebe `400 Disallowed CORS origin` no preflight. Dos cabeçalhos da resposta, o navegador só entrega ao JavaScript de outra origem os da lista segura do CORS e os expostos explicitamente: o backend expõe **apenas o `Retry-After`** (`expose_headers`), para a tela de login ler quanto falta para a conta bloqueada liberar (429).
 - Os áudios gravados **não** são servidos como arquivos estáticos: cada um sai só pela rota `GET /consultations/{id}/audio`, com sessão e regra de prontuário, e sem cache.
 - **E-mail:** com `EMAIL_PROVIDER=smtp`, o backend envia por SMTP com STARTTLS (porta `587` ou `2525`) a um provedor externo — o recomendado é o relay SMTP da **Brevo**, que entrega a qualquer destinatário no plano gratuito sem exigir domínio próprio. A conexão confere o certificado do servidor antes de mandar a senha e desiste em 10 segundos se o servidor não responder ([05-padroes-de-projeto.md](05-padroes-de-projeto.md)).
