@@ -1,0 +1,15 @@
+<div class="faixa" role="group" aria-label="Dias da semana">
+  <button
+    type="button"
+    *ngFor="let item of itens()"
+    class="faixa__dia"
+    [class.is-selecionado]="item.dia === selecionado()"
+    [class.is-hoje]="item.dia === hoje()"
+    [attr.aria-pressed]="item.dia === selecionado()"
+    [attr.aria-label]="item.rotulo"
+    (click)="escolher.emit(item.dia)">
+    <span class="faixa__semana">{{ item.semana }}</span>
+    <span class="faixa__numero">{{ item.numero }}</span>
+    <span class="faixa__contagem" [class.is-vazia]="item.quantidade === 0">{{ item.quantidade }}</span>
+  </button>
+</div>

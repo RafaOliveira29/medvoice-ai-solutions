@@ -22,6 +22,17 @@ export function diasDaSemana(dia: string): string[] {
   return Array.from({ length: 7 }, (_, indice) => somarDias(segunda, indice));
 }
 
+const DIAS_DA_SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'] as const;
+
+export function diaDaSemanaCurto(dia: string): string {
+  return DIAS_DA_SEMANA[deDataLocal(dia).getDay()];
+}
+
+export function diaEMes(dia: string): string {
+  const [, mes, diaDoMes] = dia.split('-');
+  return `${diaDoMes}/${mes}`;
+}
+
 export function diaLocalDe(instante: string): string {
   return dataLocal(new Date(instante));
 }

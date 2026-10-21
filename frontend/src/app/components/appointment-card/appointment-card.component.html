@@ -1,0 +1,52 @@
+<article class="agendamento" [class]="agendamento().status" [class.is-encerrado]="encerrado()">
+  <header class="agendamento__cabecalho">
+    <span class="agendamento__horario">{{ agendamento().inicio | date:'HH:mm' }} – {{ agendamento().fim | date:'HH:mm' }}</span>
+    <span class="status-badge" [class]="agendamento().status">{{ rotuloStatus() }}</span>
+  </header>
+
+  <div class="agendamento__pessoas">
+    @if (papel() !== 'paciente') {
+      <p class="agendamento__paciente">{{ agendamento().paciente_nome ?? '—' }}</p>
+    }
+    @if (papel() !== 'medico') {
+      <p class="agendamento__medico">
+        {{ agendamento().medico_nome }}
+        @if (especialidade(); as especialidade) {
+          <span>· {{ especialidade }}</span>
+        }
+      </p>
+    }
+    <p class="agendamento__origem">{{ rotuloOrigem() }}</p>
+  </div>
+
+  @if (perguntandoCancelamento()) {
+    <div class="agendamento__acoes agendamento__pergunta" role="group" aria-label="Confirmar cancelamento">
+      <span>Cancelar este agendamento?</span>
+      <button type="button" class="btn-perigo" [disabled]="ocupado()" (click)="confirmarCancelamento()">Sim, cancelar</button>
+      <button type="button" class="btn-outline" (click)="perguntandoCancelamento.set(false)">Não</button>
+    </div>
+  } @else if (temAcoes()) {
+    <div class="agendamento__acoes">
+      @if (podeAtender()) {
+        <a class="btn-primario" [routerLink]="['/patients', agendamento().paciente_id, 'consultations', 'new']" [queryParams]="{ appointment_id: agendamento().id }">Atender</a>
+      }
+      @if (podeVerLaudo()) {
+        <a class="btn-outline" [routerLink]="['/patients', agendamento().paciente_id, 'consultations', agendamento().consultation_id, 'report']">Ver laudo</a>
+      }
+      @if (podeConfirmar()) {
+        <button type="button" class="btn-primario" [disabled]="ocupado()" (click)="confirmar.emit()">Confirmar presença</button>
+      }
+      @if (mostraFalta()) {
+        <button
+          type="button"
+          class="btn-outline"
+          [disabled]="ocupado() || !faltaLiberada()"
+          [attr.title]="faltaLiberada() ? null : 'Disponível depois do fim do horário'"
+          (click)="marcarFalta.emit()">Marcar falta</button>
+      }
+      @if (podeCancelar()) {
+        <button type="button" class="btn-outline btn-outline--perigo" [disabled]="ocupado()" (click)="perguntandoCancelamento.set(true)">Cancelar</button>
+      }
+    </div>
+  }
+</article>
