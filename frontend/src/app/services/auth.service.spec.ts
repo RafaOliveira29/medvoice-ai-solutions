@@ -133,8 +133,8 @@ describe('AuthService', () => {
   });
 
   it.each([
-    ['medico', '/patients'],
-    ['recepcionista', '/patients'],
+    ['medico', '/agenda'],
+    ['recepcionista', '/agenda'],
     ['paciente', '/portal']
   ] as const)('rotaInicial do %s é %s', (role, destino) => {
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ access_token: crypto.randomUUID(), usuario: { ...USUARIO, role } }));

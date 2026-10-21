@@ -1,6 +1,6 @@
 # 02 — Arquitetura
 
-**Última atualização:** 2026-10-16
+**Última atualização:** 2026-10-21
 
 ---
 
@@ -71,7 +71,7 @@ A regra de ouro: **cada camada só fala com a camada imediatamente abaixo**. Nen
 
 ## Comunicação Frontend ↔ Backend
 
-- O frontend nunca usa `HttpClient` diretamente nas telas: passa por uma **camada de serviço** (`PatientService`, `ConsultationService`, `PrescriptionService`, `AuthService`, `OnboardingService`, `AccessLinkService` e `MeService`) que herda de uma `BaseService` comum (centraliza a URL da API).
+- O frontend nunca usa `HttpClient` diretamente nas telas: passa por uma **camada de serviço** (`PatientService`, `ConsultationService`, `PrescriptionService`, `AuthService`, `OnboardingService`, `AccessLinkService`, `MeService`, `AppointmentService` e `DoctorService`) que herda de uma `BaseService` comum (centraliza a URL da API).
 - A URL base fica em `frontend/src/environments/environment.ts` (`apiUrl`) no desenvolvimento; no build de produção, vem da configuração do build (`environment.prod.ts`), sem editar código — ver [06-stack-tecnologica.md](06-stack-tecnologica.md).
 - **Sessão:** depois do login, o token fica no `sessionStorage` da aba (fechou a aba, acabou a sessão; cada aba pode ter um perfil diferente). Um **interceptor** HTTP (`interceptors/auth.interceptor.ts`) põe o cabeçalho `Authorization: Bearer <token>` em toda chamada à API, menos nas rotas públicas — o `POST /auth/login` e as duas que abrem o link de primeiro acesso do paciente, `GET /auth/primeiro-acesso/{token}` (confere o link sem gastá-lo) e `POST /auth/patient-access` (troca o link pelo token de onboarding) —, e nunca o envia para outro endereço. As duas chamadas seguintes do primeiro acesso, completar o cadastro e criar a senha, levam o **token de onboarding** no lugar do da sessão, declarado na própria chamada; um 401 nelas é do link, não da sessão, e volta para a tela tratar. Uma resposta **401** em rota protegida encerra a sessão e leva a pessoa para `/login`, guardando de onde ela veio (`returnUrl`); 403, 409 e falha de conexão voltam para a tela tratar, sem deslogar.
 

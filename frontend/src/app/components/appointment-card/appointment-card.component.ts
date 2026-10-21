@@ -1,5 +1,5 @@
 import { Component, ChangeDetectionStrategy, computed, input, output, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { DatePipe, NgClass } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { Appointment, ROTULO_ORIGEM_AGENDAMENTO, ROTULO_STATUS_AGENDAMENTO } from '../../models/appointment.model';
 import { ROTULO_ESPECIALIDADE } from '../../models/doctor.model';
@@ -9,7 +9,7 @@ import { dataLocal, mesmoDiaLocal } from '../../utils/data-local';
 @Component({
   selector: 'app-appointment-card',
   standalone: true,
-  imports: [DatePipe, RouterLink],
+  imports: [DatePipe, NgClass, RouterLink],
   templateUrl: './appointment-card.component.html',
   styleUrls: ['./appointment-card.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -48,7 +48,7 @@ export class AppointmentCardComponent {
 
   readonly podeConfirmar = computed(() => this.papel() === 'recepcionista' && this.agendamento().status === 'agendado');
   readonly mostraFalta = computed(() => this.papel() === 'recepcionista' && this.agendamento().status === 'agendado');
-  readonly faltaLiberada = computed(() => this.agora().getTime() >= new Date(this.agendamento().fim).getTime());
+  readonly faltaLiberada = computed(() => this.agora().getTime() > new Date(this.agendamento().fim).getTime());
 
   readonly podeCancelar = computed(() => {
     const agendamento = this.agendamento();

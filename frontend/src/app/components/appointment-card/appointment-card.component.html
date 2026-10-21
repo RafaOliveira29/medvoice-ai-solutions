@@ -1,7 +1,7 @@
-<article class="agendamento" [class]="agendamento().status" [class.is-encerrado]="encerrado()">
+<article class="agendamento" [ngClass]="agendamento().status" [class.is-encerrado]="encerrado()">
   <header class="agendamento__cabecalho">
     <span class="agendamento__horario">{{ agendamento().inicio | date:'HH:mm' }} – {{ agendamento().fim | date:'HH:mm' }}</span>
-    <span class="status-badge" [class]="agendamento().status">{{ rotuloStatus() }}</span>
+    <span class="status-badge" [ngClass]="agendamento().status">{{ rotuloStatus() }}</span>
   </header>
 
   <div class="agendamento__pessoas">

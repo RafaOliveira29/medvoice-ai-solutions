@@ -40,7 +40,7 @@ describe('rotas por papel', () => {
     });
 
     it('/login com sessão leva à rota inicial do papel', async () => {
-      expect((await navegar('/login', 'medico')).url).toBe('/patients');
+      expect((await navegar('/login', 'medico')).url).toBe('/agenda');
     });
 
     it('/login sem sessão mostra a tela de entrada', async () => {
@@ -59,7 +59,7 @@ describe('rotas por papel', () => {
     });
 
     it('/acesso/:token com uma sessão aberta na aba leva à tela inicial dela, sem trocá-la pela do paciente', async () => {
-      expect((await navegar(`/acesso/${crypto.randomUUID()}`, 'recepcionista')).url).toBe('/patients');
+      expect((await navegar(`/acesso/${crypto.randomUUID()}`, 'recepcionista')).url).toBe('/agenda');
     });
 
     it('/patients sem sessão leva a /login com returnUrl', async () => {
@@ -85,8 +85,8 @@ describe('rotas por papel', () => {
 
   describe('raiz por papel', () => {
     it.each([
-      ['medico', '/patients'],
-      ['recepcionista', '/patients'],
+      ['medico', '/agenda'],
+      ['recepcionista', '/agenda'],
       ['paciente', '/portal']
     ] as const)('/ como %s leva a %s', async (role, destino) => {
       expect((await navegar('/', role)).url).toBe(destino);
@@ -102,6 +102,10 @@ describe('rotas por papel', () => {
     });
 
     it.each([
+      ['/agenda', 'medico', '/agenda'],
+      ['/agenda', 'recepcionista', '/agenda'],
+      ['/agenda', 'paciente', '/agenda'],
+      ['/agenda', null, '/login?returnUrl=%2Fagenda'],
       ['/patients', 'recepcionista', '/patients'],
       ['/patients/new', 'recepcionista', '/patients/new'],
       ['/patients/edit/5', 'recepcionista', '/patients/edit/5'],

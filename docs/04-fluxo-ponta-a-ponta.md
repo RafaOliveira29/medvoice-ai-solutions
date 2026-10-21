@@ -59,23 +59,24 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 
 | Tela | Médico | Recepcionista | Paciente |
 |------|:------:|:-------------:|:--------:|
-| `/` (início) | vai para `/patients` | vai para `/patients` | vai para `/portal` |
+| `/` (início) | vai para `/agenda` | vai para `/agenda` | vai para `/portal` |
+| Agenda (`/agenda`) — a mesma tela, três leituras | ✅ a própria | ✅ de todos os médicos | ✅ a própria |
 | Lista, cadastro e edição de paciente (`/patients`, `/patients/new`, `/patients/edit/:id`) | ✅ | ✅ | sem acesso |
 | Perfil do paciente (`/patients/:id`, com histórico clínico) | ✅ | vai para a **edição do cadastro** (`/patients/edit/:id`) | sem acesso |
 | Consulta (iniciar, gravar, processar, laudo) e receita | ✅ | sem acesso | sem acesso |
 | Portal do paciente (`/portal`)¹ | sem acesso | sem acesso | ✅ |
-| Primeiro acesso do paciente (`/acesso/:token`), aberto **sem sessão** | vai para `/patients` | vai para `/patients` | vai para `/portal` |
+| Primeiro acesso do paciente (`/acesso/:token`), aberto **sem sessão** | vai para `/agenda` | vai para `/agenda` | vai para `/portal` |
 
 - **"Sem acesso"** é a tela `/sem-acesso`: "Seu perfil não tem acesso a esta área", com "Voltar ao início" — em vez de uma tela em branco ou de dados de outro perfil.
 - **A recepcionista** clica num paciente da lista e cai direto no formulário de cadastro: ela edita os dados do paciente, mas não vê laudos nem receitas.
 - **Endereço que não existe** cai na página 404, com "Voltar ao início".
-- ¹ O portal do paciente mostra os laudos liberados e os dados dele (ver "A tela do portal", acima). Os agendamentos chegam numa próxima entrega.
+- ¹ O portal do paciente mostra os laudos liberados e os dados dele (ver "A tela do portal", acima). Os agendamentos dele ficam na agenda (`/agenda`, "Meus agendamentos" no menu).
 
 **O menu lateral também muda com o perfil** (`components/sidebar`), e só aparece com sessão — a tela de login não tem menu:
 
 | Médico | Recepcionista | Paciente |
 |--------|---------------|----------|
-| Agenda *(em breve)* · **Pacientes** · Buscar laudos *(em breve)* | Agenda geral *(em breve)* · **Pacientes** · **Novo paciente** | **Início** · Meus agendamentos *(em breve)* · **Meus dados** |
+| **Agenda** · **Pacientes** · Buscar laudos *(em breve)* | **Agenda geral** · **Pacientes** · **Novo paciente** | **Início** · **Meus agendamentos** · **Meus dados** |
 
 - Item de tela que ainda não existe aparece desabilitado, com "em breve", e sem link — nunca leva a um 404.
 - Fica aceso o item da tela aberta; dentro do perfil e das consultas de um paciente, "Pacientes" continua aceso.
@@ -83,6 +84,22 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 - Trocar de conta troca o menu na hora, sem recarregar a página: o menu é calculado a partir da sessão.
 - **No celular** (tela com menos de 768 px), o menu sai da lateral e vira uma **gaveta**: o topo da tela ganha uma barra com o botão de menu (☰) e o logo, e o conteúdo usa a largura inteira. O botão abre a gaveta por cima da tela, com o menu completo e o fundo escurecido; ela fecha ao escolher um item (inclusive o da tela aberta), ao tocar no fundo escurecido, ao trocar de tela e com Esc. No computador o menu segue lateral e recolhível pela seta, e a escolha de recolher fica guardada só ali — no celular a gaveta abre sempre inteira.
 - Ao imprimir o laudo ou a receita, a barra do topo, a gaveta e o fundo escurecido não saem na folha — só o documento.
+
+### A agenda (`/agenda`, frontend)
+
+Uma tela só (`pages/agenda`) para os três perfis — é o início do médico e da recepcionista. O topo mostra o dia escolhido, os botões **‹ Hoje ›**, um campo de data e a **faixa da semana** (de segunda a domingo), com quantos agendamentos cada dia tem — agendados, confirmados e realizados; cancelados e faltas não contam. Embaixo, os agendamentos do dia em ordem de horário, cada um num cartão com o horário, o status (cor na lateral e no selo), quem agendou e quem é o outro lado.
+
+| | Médico | Recepcionista | Paciente |
+|---|---|---|---|
+| O que vê | a própria agenda; o nome do paciente | a agenda de todos, com o seletor **Médico** ("Todos os médicos" ou um); paciente e médico | a própria agenda; o médico e a especialidade |
+| Ações | **Atender** (agendado ou confirmado, **só no dia do agendamento**: leva à gravação da consulta) · **Ver laudo** (realizado, quando a consulta existe) | **Confirmar presença** (agendado) · **Marcar falta** (agendado, só depois do fim do horário) · **Cancelar** (agendado ou confirmado) | **Cancelar** (agendado, antes do horário) |
+
+- **Uma chamada por semana:** a tela pede a semana inteira (`GET /appointments` para a equipe, `GET /me/appointments` para o paciente) e filtra o dia na própria tela; trocar de dia dentro da semana não chama o servidor, sair dela chama de novo. As datas vão pelo dia do relógio local, nunca pelo UTC.
+- **Confirmar, cancelar e marcar falta mudam o selo na hora** (`PATCH .../status`); se o servidor recusar, o cartão volta ao que era e o motivo aparece num aviso acima da lista. **Cancelar** pergunta antes, no próprio cartão ("Cancelar este agendamento?").
+- Cancelados e faltas aparecem esmaecidos e sem ações. Um realizado cuja consulta foi apagada fica só com o selo, sem link.
+- A tela tem um relógio de um minuto: **Marcar falta** se libera sozinho quando o horário termina, sem recarregar.
+- Estados: "Carregando a agenda...", erro com **Tentar novamente**, "Nenhum agendamento em sex, 06/11." no dia vazio. O paciente cuja conta ainda não tem ficha vê a mesma orientação do portal.
+- Ainda não: agendar pela tela e o vínculo do **Atender** com a consulta gravada chegam nas próximas entregas.
 
 | Rota | Quem chama | Entrada | Resposta |
 |------|-----------|---------|----------|

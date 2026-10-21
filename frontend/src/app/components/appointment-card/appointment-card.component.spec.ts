@@ -123,9 +123,15 @@ describe('AppointmentCardComponent', () => {
       expect((acao(cartao, 'Marcar falta') as HTMLButtonElement).disabled).toBe(true);
       expect(acao(cartao, 'Marcar falta').getAttribute('title')).toBe('Disponível depois do fim do horário');
 
-      const depoisDoFim = montar('recepcionista', agendamento(), new Date(2026, 10, 6, 15, 0));
+      const depoisDoFim = montar('recepcionista', agendamento(), new Date(2026, 10, 6, 15, 1));
       expect((acao(depoisDoFim, 'Marcar falta') as HTMLButtonElement).disabled).toBe(false);
       expect(acao(depoisDoFim, 'Marcar falta').getAttribute('title')).toBeNull();
+    });
+
+    it('no instante exato do fim o Marcar falta ainda fica desabilitado, como o servidor exige', () => {
+      const noFim = montar('recepcionista', agendamento(), new Date(2026, 10, 6, 15, 0));
+
+      expect((acao(noFim, 'Marcar falta') as HTMLButtonElement).disabled).toBe(true);
     });
 
     it('no confirmado só cancela: quem fez check-in não falta', () => {
