@@ -1,0 +1,110 @@
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
+import { AppointmentService } from './appointment.service';
+import { authInterceptor } from '../interceptors/auth.interceptor';
+import { Appointment } from '../models/appointment.model';
+import { UsuarioSessao } from '../models/auth.model';
+import { Papel } from '../models/enums';
+import { environment } from '../../environments/environment';
+
+const API = environment.apiUrl;
+
+const AGENDAMENTO: Appointment = {
+  id: 12,
+  inicio: '2026-11-06T17:30:00Z',
+  fim: '2026-11-06T18:00:00Z',
+  status: 'agendado',
+  origem: 'paciente',
+  medico_id: 3,
+  medico_nome: 'Dra. Helena Martins',
+  medico_especialidade: 'clinica_geral',
+  paciente_id: 9,
+  paciente_nome: 'Ana Souza',
+  consultation_id: null
+};
+
+function usuario(role: Papel): UsuarioSessao {
+  return {
+    id: 7,
+    name: 'Conta de teste',
+    email: `${role}@medvoice.local`,
+    role,
+    specialty: role === 'medico' ? 'clinica_geral' : null,
+    patient_id: role === 'paciente' ? 9 : null
+  };
+}
+
+describe('AppointmentService', () => {
+  let controle: HttpTestingController;
+  let token: string;
+
+  function servicoDo(role: Papel): AppointmentService {
+    token = crypto.randomUUID();
+    sessionStorage.setItem('medvoice-sessao', JSON.stringify({ access_token: token, usuario: usuario(role) }));
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideHttpClient(withInterceptors([authInterceptor])), provideHttpClientTesting()]
+    });
+    controle = TestBed.inject(HttpTestingController);
+    return TestBed.inject(AppointmentService);
+  }
+
+  afterEach(() => {
+    controle.verify();
+    sessionStorage.clear();
+  });
+
+  it('a equipe lê a semana em /appointments com o intervalo e sem medico_id quando não escolhe médico', () => {
+    let recebidos: Appointment[] | undefined;
+
+    servicoDo('medico').listar('2026-11-02', '2026-11-08').subscribe(lista => (recebidos = lista));
+    const pedido = controle.expectOne(req => req.url === `${API}/appointments`);
+    pedido.flush([AGENDAMENTO]);
+
+    expect(pedido.request.method).toBe('GET');
+    expect(pedido.request.params.get('data_inicio')).toBe('2026-11-02');
+    expect(pedido.request.params.get('data_fim')).toBe('2026-11-08');
+    expect(pedido.request.params.has('medico_id')).toBe(false);
+    expect(pedido.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
+    expect(recebidos).toEqual([AGENDAMENTO]);
+  });
+
+  it('a recepção filtra por médico com medico_id', () => {
+    servicoDo('recepcionista').listar('2026-11-02', '2026-11-08', 3).subscribe();
+    const pedido = controle.expectOne(req => req.url === `${API}/appointments`);
+    pedido.flush([]);
+
+    expect(pedido.request.params.get('medico_id')).toBe('3');
+  });
+
+  it('o paciente lê a própria agenda em /me/appointments, sem id de paciente', () => {
+    servicoDo('paciente').listar('2026-11-02', '2026-11-08').subscribe();
+    const pedido = controle.expectOne(req => req.url === `${API}/me/appointments`);
+    pedido.flush([]);
+
+    expect(pedido.request.params.get('data_inicio')).toBe('2026-11-02');
+    expect(pedido.request.params.has('paciente_id')).toBe(false);
+  });
+
+  it('a recepção muda o status com PATCH em /appointments/{id}/status e recebe o agendamento atualizado', () => {
+    let recebido: Appointment | undefined;
+
+    servicoDo('recepcionista').mudarStatus(12, 'confirmado').subscribe(agendamento => (recebido = agendamento));
+    const pedido = controle.expectOne(`${API}/appointments/12/status`);
+    pedido.flush({ ...AGENDAMENTO, status: 'confirmado' });
+
+    expect(pedido.request.method).toBe('PATCH');
+    expect(pedido.request.body).toEqual({ status: 'confirmado' });
+    expect(recebido?.status).toBe('confirmado');
+  });
+
+  it('o paciente cancela pelo /me/appointments/{id}/status', () => {
+    servicoDo('paciente').mudarStatus(12, 'cancelado').subscribe();
+    const pedido = controle.expectOne(`${API}/me/appointments/12/status`);
+    pedido.flush({ ...AGENDAMENTO, status: 'cancelado' });
+
+    expect(pedido.request.method).toBe('PATCH');
+    expect(pedido.request.body).toEqual({ status: 'cancelado' });
+  });
+});
