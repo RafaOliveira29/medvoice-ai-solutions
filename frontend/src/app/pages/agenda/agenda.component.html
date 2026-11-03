@@ -4,6 +4,9 @@
       <h1>{{ titulo() }}</h1>
       <p class="agenda__dia">{{ rotuloDoDia() }}</p>
     </div>
+    @if (papel() !== 'medico') {
+      <a routerLink="/agendar" class="agenda__agendar">Agendar consulta</a>
+    }
     @if (papel() === 'recepcionista') {
       <label class="agenda__medico">
         <span>Médico</span>

@@ -158,6 +158,16 @@
               </button>
             </form>
           }
+
+          @case ('agendar') {
+            <h1>Sua conta está pronta</h1>
+            <p>Quer agendar a sua primeira consulta?</p>
+
+            <div class="acesso-acoes">
+              <a routerLink="/agendar" class="btn-primary">Agendar agora</a>
+              <a [routerLink]="rotaInicial()" class="btn-secundario">Agora não</a>
+            </div>
+          }
         }
       }
     }

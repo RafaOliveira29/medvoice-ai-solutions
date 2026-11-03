@@ -252,7 +252,7 @@ describe('PrimeiroAcessoComponent', () => {
     expect(form.valid).toBe(true);
   });
 
-  it('Criar senha abre a sessão plena, apaga o andamento e leva ao portal sem passar pelo login', async () => {
+  it('Criar senha abre a sessão plena, apaga o andamento e oferece agendar a primeira consulta', async () => {
     const tokenDeOnboarding = guardarAndamento('senha');
     const novaSenha = crypto.randomUUID();
     const tokenDaSessao = crypto.randomUUID();
@@ -267,9 +267,41 @@ describe('PrimeiroAcessoComponent', () => {
     await harness.fixture.whenStable();
 
     const auth = TestBed.inject(AuthService);
-    expect(router.url).toBe('/portal');
+    const tela = harness.routeNativeElement as HTMLElement;
+    expect(router.url).toBe('/acesso');
     expect(auth.token()).toBe(tokenDaSessao);
     expect(auth.papel()).toBe('paciente');
     expect(andamentoGuardado()).toBeNull();
+    expect(Array.from(tela.querySelectorAll('.acesso-passos li')).map(item => item.textContent?.trim())).toEqual([
+      'Boas-vindas',
+      'Seus dados',
+      'Sua senha',
+      'Sua consulta'
+    ]);
+    expect(tela.querySelector('.acesso-passos .atual')?.textContent?.trim()).toBe('Sua consulta');
+    expect(tela.querySelector('h1')?.textContent).toBe('Sua conta está pronta');
+    expect(tela.querySelector('.acesso-acoes .btn-primary')?.getAttribute('href')).toBe('/agendar');
+    expect(tela.querySelector('.acesso-acoes .btn-secundario')?.getAttribute('href')).toBe('/portal');
+  });
+
+  it('Agora não leva ao portal sem passar pelo login', async () => {
+    const tokenDeOnboarding = guardarAndamento('senha');
+    const novaSenha = crypto.randomUUID();
+    const tokenDaSessao = crypto.randomUUID();
+    const { harness, controle, router } = await abrir('/acesso');
+    componente(harness).senhaForm.setValue({ senha: novaSenha, confirmacao: novaSenha });
+
+    clicar(harness, 'button[type=submit]');
+    const pedido = controle.expectOne(`${API}/auth/definir-senha`);
+    expect(pedido.request.body).toEqual({ nova_senha: novaSenha });
+    expect(pedido.request.headers.get('Authorization')).toBe(`Bearer ${tokenDeOnboarding}`);
+    pedido.flush({ access_token: tokenDaSessao, token_type: 'bearer', usuario: PACIENTE });
+    await harness.fixture.whenStable();
+
+    clicar(harness, '.acesso-acoes .btn-secundario');
+    await harness.fixture.whenStable();
+
+    expect(router.url).toBe('/portal');
+    expect(TestBed.inject(AuthService).token()).toBe(tokenDaSessao);
   });
 });

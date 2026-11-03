@@ -6,6 +6,11 @@ export interface Medico {
   specialty: Especialidade;
 }
 
+export interface HorarioLivre {
+  inicio: string;
+  fim: string;
+}
+
 export const ROTULO_ESPECIALIDADE: Record<Especialidade, string> = {
   clinica_geral: 'Clínica geral',
   cardiologia: 'Cardiologia',
