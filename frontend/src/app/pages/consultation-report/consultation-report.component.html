@@ -12,7 +12,7 @@
           <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
           Imprimir
         </button>
-        <button class="btn-outline" (click)="toggleEdit()">
+        <button class="btn-outline" *ngIf="podeEditar()" (click)="toggleEdit()">
           <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
           Editar Documento
         </button>
@@ -48,21 +48,27 @@
       <div class="doc-header">
         <div class="brand">
           <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
-          Laudo Médico Gerado por IA
+          {{ marca() }}
         </div>
-        <div class="doc-meta">
+        <div class="doc-meta" *ngIf="!laudoImportado()">
           <span>Consulta #{{ consultationId || '001' }}</span>
           <span>Emissão: {{ today | date:'dd/MM/yyyy' }}</span>
+        </div>
+        <div class="doc-meta" *ngIf="laudoImportado() as importado">
+          <span>Registro #{{ consultationId }}</span>
+          <span>Documento: {{ importado.data_documento | date:'dd/MM/yyyy' }}</span>
         </div>
       </div>
 
       <div class="doc-body" *ngIf="!isEditing()">
-        <div class="laudo-indisponivel" *ngIf="!hasLaudo()">
+        <div class="laudo-indisponivel" *ngIf="!hasLaudo() && !carregando()">
           <h3>Laudo não disponível</h3>
           <p>Esta consulta ainda não possui um laudo gerado. Ele aparecerá aqui após o processamento da IA — ou você pode preenchê-lo manualmente em "Editar Documento".</p>
         </div>
 
-        <ng-container *ngIf="hasLaudo()">
+        <app-laudo-externo *ngIf="laudoImportado() as importado" [laudo]="importado"></app-laudo-externo>
+
+        <ng-container *ngIf="hasLaudo() && !laudoImportado()">
           <section class="doc-section">
             <h3>Identificação</h3>
             <p>{{ report().identificacao }}</p>
@@ -88,6 +94,7 @@
           <h3>Receituário</h3>
           <div class="rx-empty" *ngIf="linkedPrescriptions().length === 0">
             Nenhuma receita vinculada a este laudo.
+            <span class="rx-orientacao" *ngIf="laudoImportado()">Para vincular, abra a receita no Receituário do prontuário.</span>
           </div>
           <div class="rx-linked" *ngIf="linkedPrescriptions().length > 0">
             <a
@@ -143,7 +150,7 @@
         </section>
       </div>
 
-      <div class="doc-footer">
+      <div class="doc-footer" *ngIf="!laudoImportado()">
         <div class="signature-line">
           <span>Assinatura do Médico</span>
         </div>

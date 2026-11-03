@@ -1,0 +1,60 @@
+$border: #e2e8f0;
+$text-main: #0f172a;
+$text-muted: #64748b;
+
+:host { display: block; }
+
+.procedencia {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem 2rem;
+  margin-bottom: 1rem;
+
+  dt {
+    margin-bottom: 0.25rem;
+    color: $text-muted;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+
+  dd {
+    color: $text-main;
+    font-size: 1rem;
+    overflow-wrap: anywhere;
+  }
+}
+
+.aviso-externo {
+  margin-bottom: 2.5rem;
+  padding-bottom: 1.5rem;
+  border-bottom: 1px dashed $border;
+  color: $text-muted;
+  font-size: 0.875rem;
+}
+
+.texto-do-laudo {
+  margin-bottom: 2.5rem;
+
+  h3 {
+    margin-bottom: 0.75rem;
+    color: $text-muted;
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+}
+
+.texto-externo {
+  color: $text-main;
+  font-size: 1.125rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 768px) {
+  .procedencia { grid-template-columns: minmax(0, 1fr); }
+}
