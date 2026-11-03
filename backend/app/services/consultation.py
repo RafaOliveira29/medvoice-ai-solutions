@@ -5,13 +5,20 @@ from typing import Any, Optional, Union
 from fastapi import HTTPException, status
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
-from app.exceptions import FalhaNaIA, NotFoundError
+from app.exceptions import BusinessRuleError, FalhaNaIA, NotFoundError
 from app.models.consultation import Consultation
-from app.models.enums import CausaErroProcessamento, StatusConsulta
+from app.models.enums import CausaErroProcessamento, StatusAgendamento, StatusConsulta
+from app.repositories.appointment import AppointmentRepository
 from app.repositories.consultation import ConsultationRepository
 from app.schemas.auth import CurrentUser
 from app.schemas.consultation import ConsultationCreate, ConsultationInternalUpdate, ConsultationUpdate
 from app.database import SessionLocal
+from app.services.appointment import (
+    MENSAGEM_AGENDAMENTO_DE_OUTRO_PACIENTE,
+    MENSAGEM_AGENDAMENTO_JA_VINCULADO,
+    MENSAGEM_AGENDAMENTO_NAO_ENCONTRADO,
+    validar_transicao,
+)
 from app.services.policies import (
     MENSAGEM_CONSULTA_NAO_ENCONTRADA,
     assert_pode_editar_consulta,
@@ -27,6 +34,7 @@ logger = logging.getLogger(__name__)
 class ConsultationService:
     def __init__(self, db: Session):
         self.repository = ConsultationRepository(db)
+        self.appointments = AppointmentRepository(db)
 
     def get_consultations_by_medico(self, usuario: CurrentUser, limit: int, offset: int) -> list[Consultation]:
         return self.repository.get_by_medico(usuario.id, limit, offset)
@@ -50,7 +58,29 @@ class ConsultationService:
         patient_service = PatientService(self.repository.db)
         patient_service.get_patient_by_id(consultation.paciente_id, usuario)
 
+        if consultation.appointment_id is not None:
+            return self._atender_agendamento(consultation, usuario)
         return self.repository.create(consultation, medico_id=usuario.id)
+
+    def _atender_agendamento(self, consultation: ConsultationCreate, usuario: CurrentUser) -> Consultation:
+        # a linha travada faz o segundo pedido pelo mesmo agendamento esperar e já ler o vínculo gravado pelo primeiro
+        agendamento = self.appointments.get_para_atualizar(consultation.appointment_id)
+        # o de outro médico responde igual ao inexistente: o id enviado não revela que o agendamento existe
+        if agendamento is None or agendamento.medico_id != usuario.id:
+            raise NotFoundError(MENSAGEM_AGENDAMENTO_NAO_ENCONTRADO)
+        if agendamento.paciente_id != consultation.paciente_id:
+            raise BusinessRuleError(MENSAGEM_AGENDAMENTO_DE_OUTRO_PACIENTE)
+        if agendamento.consultation_id is not None:
+            raise BusinessRuleError(MENSAGEM_AGENDAMENTO_JA_VINCULADO)
+        validar_transicao(
+            agendamento.status, StatusAgendamento.REALIZADO, usuario.role, agendamento.inicio, agendamento.fim, agora()
+        )
+        # a consulta só entra no commit do agendamento: ou os dois ficam gravados, ou nenhum
+        consulta = self.repository.adicionar(consultation, usuario.id)
+        self.appointments.atualizar(
+            agendamento, {"status": StatusAgendamento.REALIZADO, "consultation_id": consulta.id}
+        )
+        return consulta
 
     def update_consultation(
         self,

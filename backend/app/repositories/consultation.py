@@ -31,10 +31,16 @@ class ConsultationRepository:
         )
         
     def create(self, consultation: ConsultationCreate, medico_id: int):
-        db_consultation = Consultation(paciente_id=consultation.paciente_id, medico_id=medico_id)
-        self.db.add(db_consultation)
+        db_consultation = self.adicionar(consultation, medico_id)
         self.db.commit()
         self.db.refresh(db_consultation)
+        return db_consultation
+
+    # sem commit: serve quando a consulta nasce na mesma transação de outra escrita
+    def adicionar(self, consultation: ConsultationCreate, medico_id: int) -> Consultation:
+        db_consultation = Consultation(paciente_id=consultation.paciente_id, medico_id=medico_id)
+        self.db.add(db_consultation)
+        self.db.flush()
         return db_consultation
 
     def get_by_id(self, consultation_id: int):
