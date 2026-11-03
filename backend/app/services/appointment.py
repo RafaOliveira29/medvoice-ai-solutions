@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.exceptions import BusinessRuleError, ForbiddenError, InvalidDataError, NotFoundError
 from app.models.appointment import Appointment
-from app.models.enums import QUEM_PODE, TRANSICOES_VALIDAS, OrigemAgendamento, Papel, StatusAgendamento
+from app.models.enums import QUEM_PODE, TRANSICOES_VALIDAS, Especialidade, OrigemAgendamento, Papel, StatusAgendamento
 from app.models.user import User
 from app.repositories.appointment import AppointmentRepository
 from app.repositories.doctor_schedule import DoctorScheduleRepository
@@ -13,6 +13,7 @@ from app.repositories.patient import PatientRepository
 from app.repositories.user import UserRepository
 from app.schemas.appointment import AppointmentCreate, AppointmentResponse, MeAppointmentCreate
 from app.schemas.auth import CurrentUser
+from app.schemas.doctor import DoctorPublicResponse
 from app.services.policies import MENSAGEM_PACIENTE_NAO_ENCONTRADO, medico_da_agenda, prontuario_da_sessao
 from app.services.scheduling import STATUS_QUE_OCUPAM_O_HORARIO, Janela, gerar_slots_livres
 from app.utils.datetime import agora, combinar, fuso_local
@@ -57,6 +58,12 @@ class AppointmentService:
         self.users = UserRepository(db)
         self.patients = PatientRepository(db)
         self.schedules = DoctorScheduleRepository(db)
+
+    def medicos_ativos(self, specialty: Optional[Especialidade]) -> list[DoctorPublicResponse]:
+        return [
+            DoctorPublicResponse(id=medico.id, name=medico.name, specialty=medico.specialty)
+            for medico in self.users.listar_medicos_ativos(specialty)
+        ]
 
     def listar_agenda(
         self, usuario: CurrentUser, data_inicio: date, data_fim: date, medico_id: Optional[int]
@@ -123,8 +130,8 @@ class AppointmentService:
         antecedencia_min: int,
         usuario: CurrentUser,
     ) -> AppointmentResponse:
-        medico = self.users.get_by_id(medico_id)
-        if medico is None or medico.role is not Papel.MEDICO or not medico.is_active:
+        medico = self.users.get_medico_ativo(medico_id)
+        if medico is None:
             raise NotFoundError(MENSAGEM_MEDICO_NAO_ENCONTRADO)
         if self.patients.get_by_id(paciente_id) is None:
             raise NotFoundError(MENSAGEM_PACIENTE_NAO_ENCONTRADO)
