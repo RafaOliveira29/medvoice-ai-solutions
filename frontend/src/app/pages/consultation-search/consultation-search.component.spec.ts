@@ -1,0 +1,359 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Router, UrlTree, provideRouter } from '@angular/router';
+import { ConsultationSearchComponent } from './consultation-search.component';
+import { RespostaDaBusca, ResultadoDaBusca } from '../../models/busca-laudo.model';
+import { UsuarioSessao } from '../../models/auth.model';
+import { AuthService } from '../../services/auth.service';
+import { environment } from '../../../environments/environment';
+
+const URL_DA_BUSCA = `${environment.apiUrl}/consultations/busca`;
+const MEDICA: UsuarioSessao = { id: 7, name: 'Dra. Helena Martins', email: 'medica@medvoice.local', role: 'medico', specialty: 'clinica_geral', patient_id: null };
+const OUTRO_MEDICO: UsuarioSessao = { ...MEDICA, id: 8, name: 'Dr. Paulo Lima', email: 'paulo@medvoice.local' };
+
+const DE_IA: ResultadoDaBusca = {
+  consultation_id: 9, paciente_id: 3, paciente_nome: 'Ana Souza', data: '2026-10-20T13:30:00Z', origem: 'ia_local', clinica_origem: null,
+  trecho: 'relata [[História]], de dois dias'
+};
+const IMPORTADO: ResultadoDaBusca = {
+  consultation_id: 11, paciente_id: 3, paciente_nome: 'Ana Souza', data: '2019-05-20T15:00:00Z', origem: 'importado', clinica_origem: 'Clínica São Lucas',
+  trecho: '[[historia]] familiar'
+};
+
+function resposta(resultados: ResultadoDaBusca[], total = resultados.length): RespostaDaBusca {
+  return { total, resultados };
+}
+
+describe('ConsultationSearchComponent', () => {
+  let fixture: ComponentFixture<ConsultationSearchComponent>;
+  let controle: HttpTestingController;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    sessionStorage.setItem('medvoice-sessao', JSON.stringify({ access_token: crypto.randomUUID(), usuario: MEDICA }));
+    TestBed.configureTestingModule({
+      imports: [ConsultationSearchComponent],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()]
+    });
+    controle = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(ConsultationSearchComponent);
+    fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    controle.verify();
+    sessionStorage.clear();
+    vi.useRealTimers();
+  });
+
+  function tela(): HTMLElement {
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  function digitar(texto: string): void {
+    const campo = tela().querySelector<HTMLInputElement>('input')!;
+    campo.value = texto;
+    campo.dispatchEvent(new Event('input'));
+  }
+
+  function digitarEEsperar(texto: string): void {
+    digitar(texto);
+    vi.advanceTimersByTime(400);
+    fixture.detectChanges();
+  }
+
+  function pedido(termo?: string): TestRequest {
+    return controle.expectOne(requisicao => requisicao.url === URL_DA_BUSCA && (termo === undefined || requisicao.params.get('termo') === termo));
+  }
+
+  function responder(requisicao: TestRequest, corpo: RespostaDaBusca): void {
+    requisicao.flush(corpo);
+    fixture.detectChanges();
+  }
+
+  function buscarComResultado(resultados: ResultadoDaBusca[], total = resultados.length): void {
+    digitarEEsperar('historia');
+    responder(pedido('historia'), resposta(resultados, total));
+  }
+
+  describe('os cinco estados', () => {
+    it('começa pedindo 3 letras, sem chamar o servidor', () => {
+      expect(tela().querySelector('.busca__aviso--inicial')?.textContent).toContain('Digite ao menos 3 letras');
+      controle.expectNone(URL_DA_BUSCA);
+    });
+
+    it('com menos de 3 letras, continua no inicial e não chama o servidor', () => {
+      digitarEEsperar('hi');
+
+      expect(tela().querySelector('.busca__aviso--inicial')).not.toBeNull();
+      controle.expectNone(URL_DA_BUSCA);
+    });
+
+    it('espaços nas bordas não contam: "  hi  " segue no inicial', () => {
+      digitarEEsperar('  hi  ');
+
+      expect(tela().querySelector('.busca__aviso--inicial')).not.toBeNull();
+      controle.expectNone(URL_DA_BUSCA);
+    });
+
+    it('enquanto espera a resposta, mostra que está buscando', () => {
+      digitarEEsperar('historia');
+
+      expect(tela().textContent).toContain('Buscando nos seus laudos');
+      pedido().flush(resposta([]));
+    });
+
+    it('sem resultado, cita o termo, e isso é diferente do inicial', () => {
+      digitarEEsperar('xilofone');
+      responder(pedido(), resposta([]));
+
+      expect(tela().querySelector('.busca__aviso--vazio')?.textContent).toContain('Nenhum dos seus laudos menciona "xilofone"');
+      expect(tela().querySelector('.busca__aviso--inicial')).toBeNull();
+    });
+
+    it('com falha, avisa e "Tentar novamente" repete o mesmo termo', () => {
+      digitarEEsperar('historia');
+      pedido('historia').flush({ detail: 'Erro' }, { status: 500, statusText: 'Erro' });
+      fixture.detectChanges();
+
+      expect(tela().querySelector('.busca__aviso--erro')?.textContent).toContain('Não foi possível buscar agora');
+
+      tela().querySelector<HTMLButtonElement>('.busca__aviso--erro button')!.click();
+      fixture.detectChanges();
+      responder(pedido('historia'), resposta([DE_IA]));
+
+      expect(tela().querySelectorAll('.resultado').length).toBe(1);
+    });
+
+    it('a busca segue funcionando depois de uma falha', () => {
+      digitarEEsperar('historia');
+      pedido().error(new ProgressEvent('error'));
+
+      digitarEEsperar('febre');
+      responder(pedido('febre'), resposta([DE_IA]));
+
+      expect(tela().querySelectorAll('.resultado').length).toBe(1);
+    });
+
+    it('apagar até menos de 3 letras volta ao inicial, sem os resultados antigos', () => {
+      buscarComResultado([DE_IA]);
+
+      digitarEEsperar('hi');
+
+      expect(tela().querySelector('.resultado')).toBeNull();
+      expect(tela().querySelector('.busca__aviso--inicial')).not.toBeNull();
+    });
+  });
+
+  describe('envio', () => {
+    it('manda o termo sem as bordas, com limite 20 e deslocamento 0, sem filtrar paciente', () => {
+      digitarEEsperar('  historia  ');
+
+      const requisicao = pedido();
+      expect(requisicao.request.method).toBe('GET');
+      expect(requisicao.request.params.get('termo')).toBe('historia');
+      expect(requisicao.request.params.get('limit')).toBe('20');
+      expect(requisicao.request.params.get('offset')).toBe('0');
+      expect(requisicao.request.params.has('paciente_id')).toBe(false);
+      requisicao.flush(resposta([]));
+    });
+
+    it('caracteres especiais do termo chegam codificados na URL', () => {
+      digitarEEsperar('a&b+c');
+
+      const requisicao = pedido('a&b+c');
+      expect(requisicao.request.urlWithParams).toContain('termo=a%26b%2Bc');
+      requisicao.flush(resposta([]));
+    });
+
+    it('o termo vai como foi digitado, com ou sem acento', () => {
+      digitarEEsperar('História');
+
+      pedido('História').flush(resposta([]));
+    });
+
+    it('várias teclas em seguida fazem um pedido só, 400 ms depois da última', () => {
+      digitar('his');
+      vi.advanceTimersByTime(300);
+      digitar('hist');
+      vi.advanceTimersByTime(300);
+      digitar('histo');
+      vi.advanceTimersByTime(399);
+      controle.expectNone(URL_DA_BUSCA);
+
+      vi.advanceTimersByTime(1);
+      pedido('histo').flush(resposta([]));
+    });
+
+    it('o mesmo termo de novo não repete o pedido', () => {
+      digitarEEsperar('historia');
+      pedido().flush(resposta([]));
+
+      digitarEEsperar('historia ');
+
+      controle.expectNone(URL_DA_BUSCA);
+    });
+
+    it('um termo novo cancela o pedido antigo, e a resposta atrasada não aparece', () => {
+      digitarEEsperar('historia');
+      const antigo = pedido('historia');
+
+      digitarEEsperar('febre');
+
+      expect(antigo.cancelled).toBe(true);
+      responder(pedido('febre'), resposta([IMPORTADO]));
+      expect(tela().querySelector('.resultado__clinica')?.textContent).toContain('Clínica São Lucas');
+    });
+
+    it('apagar o termo cancela o pedido em andamento', () => {
+      digitarEEsperar('historia');
+      const antigo = pedido('historia');
+
+      digitarEEsperar('');
+
+      expect(antigo.cancelled).toBe(true);
+      expect(tela().querySelector('.busca__aviso--inicial')).not.toBeNull();
+    });
+  });
+
+  describe('resultados', () => {
+    it('mostra paciente, data sem hora e o selo de origem de cada tipo', () => {
+      buscarComResultado([DE_IA, IMPORTADO]);
+      const [ia, importado] = Array.from(tela().querySelectorAll('.resultado'));
+
+      expect(ia.querySelector('.resultado__paciente')?.textContent).toBe('Ana Souza');
+      expect(ia.querySelector('.resultado__data')?.textContent).toBe('20/10/2026');
+      expect(ia.querySelector('.selo--ia')?.textContent).toBe('IA');
+      expect(ia.querySelector('.selo--importado')).toBeNull();
+      expect(importado.querySelector('.resultado__data')?.textContent).toBe('20/05/2019');
+      expect(importado.querySelector('.selo--importado')?.textContent).toBe('IMPORTADO');
+      expect(importado.querySelector('.resultado__clinica')?.textContent).toBe('Clínica São Lucas');
+      expect(importado.querySelector('.selo--ia')).toBeNull();
+    });
+
+    it('destaca só o trecho marcado, sem mostrar os marcadores e sem alterar os espaços', () => {
+      buscarComResultado([DE_IA]);
+      const trecho = tela().querySelector('.resultado__trecho')!;
+
+      expect(Array.from(trecho.querySelectorAll('mark')).map(marca => marca.textContent)).toEqual(['História']);
+      expect(trecho.textContent).toBe('relata História, de dois dias');
+    });
+
+    it('marcação no laudo aparece como texto: não cria elemento nem executa', () => {
+      const alerta = vi.spyOn(window, 'alert').mockImplementation(() => undefined);
+      const perigoso = '<script>alert(1)</script> <img src=x onerror=alert(2)> [[<b>termo</b>]]';
+
+      buscarComResultado([{ ...DE_IA, trecho: perigoso }]);
+      const trecho = tela().querySelector('.resultado__trecho')!;
+
+      expect(trecho.querySelector('script, img, b')).toBeNull();
+      expect(trecho.textContent).toContain('<script>alert(1)</script>');
+      expect(trecho.querySelector('mark')?.textContent).toBe('<b>termo</b>');
+      expect(alerta).not.toHaveBeenCalled();
+    });
+
+    it('nome do paciente e clínica também saem como texto', () => {
+      buscarComResultado([{ ...IMPORTADO, paciente_nome: '<b>Ana</b>', clinica_origem: '<i>Clínica</i>' }]);
+
+      expect(tela().querySelector('.resultado b, .resultado i')).toBeNull();
+      expect(tela().querySelector('.resultado__paciente')?.textContent).toBe('<b>Ana</b>');
+    });
+
+    it('cada resultado é um link para o laudo do paciente certo', () => {
+      const router = TestBed.inject(Router);
+      const navegar = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+      buscarComResultado([{ ...IMPORTADO, paciente_id: 42, consultation_id: 77 }]);
+
+      tela().querySelector<HTMLAnchorElement>('a.resultado')!.click();
+
+      expect(router.serializeUrl(navegar.mock.calls[0][0] as UrlTree)).toBe('/patients/42/consultations/77/report');
+    });
+
+    it.each([
+      [1, '1 laudo encontrado'],
+      [2, '2 laudos encontrados']
+    ])('com %i resultado(s), diz "%s"', (quantos, texto) => {
+      buscarComResultado(Array.from({ length: quantos }, (_, i) => ({ ...DE_IA, consultation_id: i + 1 })));
+
+      expect(tela().querySelector('.busca__contagem')?.textContent?.trim()).toBe(texto);
+    });
+
+    it('com mais que o limite, diz quantos mostra e pede para refinar', () => {
+      buscarComResultado(Array.from({ length: 20 }, (_, i) => ({ ...DE_IA, consultation_id: i + 1 })), 57);
+
+      expect(tela().querySelector('.busca__contagem')?.textContent).toContain('Mostrando 20 de 57. Refine a busca para ver os outros.');
+    });
+  });
+
+  describe('o texto da tela', () => {
+    it('diz que a busca é só nos laudos do próprio médico', () => {
+      expect(tela().querySelector('.busca__topo')?.textContent).toContain('Só aparecem laudos registrados por você.');
+    });
+
+    it('não sugere que varre a clínica inteira', () => {
+      expect(tela().textContent?.toLowerCase()).not.toContain('todos os laudos');
+      expect(tela().textContent?.toLowerCase()).not.toContain('da clínica');
+    });
+  });
+
+  describe('voltar à busca', () => {
+    function abrirDeNovo(): void {
+      fixture.destroy();
+      fixture = TestBed.createComponent(ConsultationSearchComponent);
+      fixture.detectChanges();
+    }
+
+    it('o termo não vai para a URL da tela', () => {
+      const navegar = vi.spyOn(TestBed.inject(Router), 'navigate');
+      const navegarPorUrl = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
+
+      buscarComResultado([DE_IA]);
+
+      expect(navegar).not.toHaveBeenCalled();
+      expect(navegarPorUrl).not.toHaveBeenCalled();
+    });
+
+    it('a mesma conta volta com o termo e os resultados refeitos', () => {
+      buscarComResultado([DE_IA]);
+
+      abrirDeNovo();
+
+      expect(tela().querySelector<HTMLInputElement>('input')?.value).toBe('historia');
+      responder(pedido('historia'), resposta([DE_IA]));
+      expect(tela().querySelectorAll('.resultado').length).toBe(1);
+    });
+
+    it('voltar não dispara um segundo pedido quando o médico não mudou o termo', () => {
+      buscarComResultado([DE_IA]);
+
+      abrirDeNovo();
+      pedido('historia').flush(resposta([DE_IA]));
+      digitarEEsperar('historia');
+
+      controle.expectNone(URL_DA_BUSCA);
+    });
+
+    it('outra conta começa vazia e sem chamar o servidor', () => {
+      buscarComResultado([DE_IA]);
+
+      TestBed.inject(AuthService).login(OUTRO_MEDICO.email, crypto.randomUUID()).subscribe();
+      controle.expectOne(`${environment.apiUrl}/auth/login`).flush({ access_token: crypto.randomUUID(), token_type: 'bearer', usuario: OUTRO_MEDICO });
+      abrirDeNovo();
+
+      expect(tela().querySelector<HTMLInputElement>('input')?.value).toBe('');
+      expect(tela().querySelector('.busca__aviso--inicial')).not.toBeNull();
+      controle.expectNone(URL_DA_BUSCA);
+    });
+
+    it('apagar o termo faz a volta começar vazia', () => {
+      buscarComResultado([DE_IA]);
+      digitarEEsperar('');
+
+      abrirDeNovo();
+
+      expect(tela().querySelector<HTMLInputElement>('input')?.value).toBe('');
+      controle.expectNone(URL_DA_BUSCA);
+    });
+  });
+});

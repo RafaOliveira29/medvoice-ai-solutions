@@ -90,3 +90,4 @@ Fora de `app/`, na própria pasta `backend/`:
 | `consultation-processing` | `.../:consultationId/process` | Tela de "processando" com polling; repassa o `?origem=agenda` ao laudo |
 | `consultation-report` | `.../:consultationId/report` | Visualização e edição do laudo + vínculo de receitas (multiselect); com `?origem=agenda`, volta à agenda em vez do prontuário |
 | `prescription-form` | `.../prescriptions/new` e `.../prescriptions/:prescriptionId/edit` | Cadastro/edição de receita + vínculo de laudos (multiselect) |
+| `consultation-search` | `/buscar-laudos` | Busca por palavra nos laudos do próprio médico, no servidor, com o termo destacado no trecho (`utils/trecho.ts`) |

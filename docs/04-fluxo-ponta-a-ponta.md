@@ -92,6 +92,7 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 | `/` (início) | vai para `/agenda` | vai para `/agenda` | vai para `/portal` |
 | Agenda (`/agenda`) — a mesma tela, três leituras | ✅ a própria | ✅ de todos os médicos | ✅ a própria |
 | Agendar (`/agendar`) | sem acesso | ✅ para um paciente | ✅ para si |
+| Buscar laudos (`/buscar-laudos`) | ✅ os próprios | sem acesso | sem acesso |
 | Lista, cadastro e edição de paciente (`/patients`, `/patients/new`, `/patients/edit/:id`) | ✅ | ✅ | sem acesso |
 | Perfil do paciente (`/patients/:id`, com histórico clínico) | ✅ | vai para a **edição do cadastro** (`/patients/edit/:id`) | sem acesso |
 | Consulta (iniciar, gravar, processar, laudo) e receita | ✅ | sem acesso | sem acesso |
@@ -342,3 +343,13 @@ Se algo falhar em qualquer ponto, o `except` primeiro **desfaz a transação** (
 - O `PUT /consultations/{id}` aceita **só** o `laudo` e as receitas vinculadas (`prescription_ids`); qualquer outro campo enviado é ignorado. Status, transcrição e caminho do áudio só mudam pelo upload e pelo processamento (Passos 4 a 7). Do mesmo jeito, `POST /consultations/` aceita só o `paciente_id` e o `appointment_id` opcional: toda consulta nasce `pendente`, sem laudo e com o médico da sessão como dono, que nenhuma edição troca.
 - **Salvar é liberar ao paciente:** a primeira vez que o médico salva um laudo não vazio, com o processamento já terminado (`finalizada` ou `erro_processamento`), grava `liberado_em` — a resposta passa a trazer a data, e o laudo aparece no portal do paciente. Edições seguintes não mudam a data (o paciente vê sempre a versão atual). Salvar com a consulta ainda `pendente` ou `processando` não libera, e enviar um áudio novo tira a liberação até o médico salvar de novo — a IA vai reescrever o laudo.
 - O histórico de consultas do perfil vem de `GET /patients/{id}/consultations` (só o médico); `GET /patients/{id}` traz apenas os dados cadastrais, sem laudos nem transcrições, porque também é lido pela recepcionista. O paciente usa o portal (`/me`), nunca essas rotas.
+
+## Buscar uma palavra nos laudos
+
+- A tela `/buscar-laudos` é só do médico e procura nos laudos **registrados por ele**, gerados pelo sistema ou importados. O prontuário é da clínica, mas a busca não é: outro médico, com o mesmo termo, não vê esses resultados.
+- A busca é feita no servidor (`GET /consultations/busca?termo=&limit=20&offset=0`), nunca filtrando no navegador. Começa sozinha, 400 ms depois da última tecla, a partir de 3 caracteres sem contar os espaços das bordas. Um termo novo cancela o pedido anterior, então uma resposta atrasada nunca aparece.
+- A tela tem cinco estados: inicial ("Digite ao menos 3 letras"), buscando, erro (com "Tentar novamente"), nenhum resultado (citando o termo) e resultados.
+- **Cada resultado** é um link para o laudo, com o paciente, a data em `dd/MM/yyyy`, o selo de origem (roxo **IA**; âmbar **IMPORTADO**, com a clínica) e o trecho.
+- **Destaque do termo:** o servidor manda o trecho em texto puro, com o termo entre `[[ ]]`. A tela parte o texto nesses marcadores e mostra o termo em `<mark>`, sem `innerHTML`: uma marcação escrita dentro de um laudo aparece como texto e nunca executa.
+- **O termo não vai para o endereço da tela**, para não ficar no histórico de um computador compartilhado. Ele fica só na memória da aba, junto com a conta: ao voltar de um laudo, a mesma conta reencontra a busca, e outra conta começa vazia. Recarregar a página apaga o termo.
+- **Mais de 20 resultados:** a tela diz "Mostrando 20 de N. Refine a busca para ver os outros." Ver `docs/07`.

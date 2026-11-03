@@ -41,6 +41,11 @@ export const routes: Routes = [
     canActivate: [papelGuard('paciente', 'recepcionista')]
   },
   {
+    path: 'buscar-laudos',
+    loadComponent: () => import('./pages/consultation-search/consultation-search.component').then(m => m.ConsultationSearchComponent),
+    canActivate: [medico]
+  },
+  {
     path: 'sem-acesso',
     loadComponent: () => import('./pages/access-denied/access-denied.component').then(m => m.AccessDeniedComponent),
     canActivate: [authGuard]
