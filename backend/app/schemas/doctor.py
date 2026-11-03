@@ -1,3 +1,4 @@
+from datetime import datetime
 from pydantic import BaseModel
 from app.models.enums import Especialidade
 
@@ -6,3 +7,7 @@ class DoctorPublicResponse(BaseModel):
     id: int
     name: str
     specialty: Especialidade
+
+class FreeSlotResponse(BaseModel):
+    inicio: datetime
+    fim: datetime
