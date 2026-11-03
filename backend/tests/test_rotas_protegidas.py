@@ -69,7 +69,7 @@ def test_nada_fora_da_api_escapa_da_varredura() -> None:
 
     assert fora_da_api == ROTAS_DE_DOCUMENTACAO
 
-@pytest.mark.parametrize("path", ["/patients/", "/consultations/", "/prescriptions/"])
+@pytest.mark.parametrize("path", ["/patients/", "/consultations/", "/prescriptions/", "/doctors"])
 def test_router_de_dominio_sem_token_devolve_401(client: TestClient, path: str) -> None:
     resposta = client.get(path)
 

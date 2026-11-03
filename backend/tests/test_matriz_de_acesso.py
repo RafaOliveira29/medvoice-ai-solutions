@@ -10,6 +10,7 @@ MEDICO = frozenset({Papel.MEDICO})
 STAFF = frozenset({Papel.MEDICO, Papel.RECEPCIONISTA})
 PACIENTE = frozenset({Papel.PACIENTE})
 RECEPCAO = frozenset({Papel.RECEPCIONISTA})
+LOGADO = frozenset({Papel.MEDICO, Papel.RECEPCIONISTA, Papel.PACIENTE})
 
 # quem passa em cada rota de domínio pelo papel (o dono do registro é conferido depois, nos services);
 # rota nova sem linha aqui faz o teste falhar
@@ -44,9 +45,11 @@ MATRIZ = {
     ("POST", "/appointments"): RECEPCAO,
     ("PATCH", "/appointments/{appointment_id}/status"): RECEPCAO,
     ("PATCH", "/me/appointments/{appointment_id}/status"): PACIENTE,
+    ("GET", "/doctors"): LOGADO,
+    ("GET", "/doctors/{medico_id}/free-slots"): LOGADO,
 }
 
-PREFIXOS_DE_DOMINIO = ("/patients", "/consultations", "/prescriptions", "/me", "/appointments")
+PREFIXOS_DE_DOMINIO = ("/patients", "/consultations", "/prescriptions", "/me", "/appointments", "/doctors")
 ID_INEXISTENTE = "999999"
 CORPO_403 = {"detail": str(ForbiddenError())}
 

@@ -5,6 +5,7 @@ from sqlalchemy import ColumnElement, exists, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 from app.models.appointment import Appointment
+from app.models.enums import StatusAgendamento
 
 class AppointmentRepository:
     def __init__(self, db: Session):
@@ -35,6 +36,17 @@ class AppointmentRepository:
         if paciente_id is not None:
             consulta = consulta.filter(Appointment.paciente_id == paciente_id)
         return consulta.order_by(Appointment.inicio, Appointment.id).all()
+
+    # só início e status: quem pede horários livres não é da equipe, e o paciente do agendamento nem sai do banco
+    def ocupacoes_do_medico(
+        self, medico_id: int, inicio: datetime, fim: datetime
+    ) -> list[tuple[datetime, StatusAgendamento]]:
+        linhas = self.db.execute(
+            select(Appointment.inicio, Appointment.status).where(
+                Appointment.medico_id == medico_id, Appointment.inicio >= inicio, Appointment.inicio < fim
+            )
+        ).all()
+        return [(linha.inicio, linha.status) for linha in linhas]
 
     def existe_ativo_do_medico(self, medico_id: int, inicio: datetime, status_ativos: Collection[str]) -> bool:
         return self._existe_ativo(Appointment.medico_id == medico_id, inicio, status_ativos)

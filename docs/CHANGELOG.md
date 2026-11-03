@@ -5,6 +5,11 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ---
 
+## 2026-11-03
+
+- 🕒 **Agenda: horários livres.** Nova rota `GET /doctors/{id}/free-slots?data=`, para os três perfis, que devolve só início e fim de cada horário livre do médico no dia, nunca quem ocupa os outros. Agendado e confirmado somem da lista; cancelado volta. O paciente vê com a antecedência mínima e a equipe vê o que ainda não começou, a mesma regra do agendamento. Dia passado, além do prazo ou sem janela devolve lista vazia; médico inexistente ou inativo, 404.
+- 🩺 **Agenda: escolher o médico.** Nova rota `GET /doctors[?specialty=]`, para os três perfis, que lista os médicos ativos por nome com id, nome e especialidade, e nada mais: nem e-mail, nem CRM, nem a situação da conta (`DoctorPublicResponse`, lista fechada de campos).
+
 ## 2026-10-21
 
 - 🗓️ **Tela de agenda para os três perfis.** Nova rota `/agenda` (`pages/agenda`, carregada sob demanda), que passa a ser o início do médico e da recepcionista; no menu, "Agenda", "Agenda geral" e "Meus agendamentos" deixam de ser "em breve". A tela mostra o dia escolhido, os botões ‹ Hoje ›, um campo de data e a faixa da semana com a contagem de cada dia, e os agendamentos do dia em cartões (`components/appointment-card`, `components/faixa-de-dias`). O médico vê a própria agenda e o botão **Atender** só no dia do agendamento, e **Ver laudo** nos realizados; a recepcionista vê todos os médicos (ou um, pelo seletor) e **confirma presença**, **marca falta** (depois do fim do horário) e **cancela**; o paciente vê os próprios e cancela os que ainda não começaram. Confirmar, cancelar e marcar falta mudam o selo na hora e voltam atrás se o servidor recusar, mostrando o motivo. A tela pede a semana inteira numa chamada e monta os dias pelo relógio local (`utils/data-local.ts`). Novos `AppointmentService` (rotas `/appointments` e, para o paciente, `/me/appointments`) e `DoctorService` (`/doctors`). Fluxo no [04-fluxo-ponta-a-ponta.md](04-fluxo-ponta-a-ponta.md), padrões no [05-padroes-de-projeto.md](05-padroes-de-projeto.md). 58 testes novos.

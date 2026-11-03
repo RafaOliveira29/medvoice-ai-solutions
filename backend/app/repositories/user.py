@@ -2,7 +2,8 @@ from datetime import datetime
 from typing import Optional
 from sqlalchemy import case, func, select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Query, Session
+from app.models.enums import Especialidade, Papel
 from app.models.user import User
 
 class UserRepository:
@@ -11,6 +12,18 @@ class UserRepository:
 
     def get_by_id(self, user_id: int) -> Optional[User]:
         return self.db.query(User).filter(User.id == user_id).first()
+
+    def get_medico_ativo(self, medico_id: int) -> Optional[User]:
+        return self._medicos_ativos().filter(User.id == medico_id).first()
+
+    def listar_medicos_ativos(self, specialty: Optional[Especialidade]) -> list[User]:
+        consulta = self._medicos_ativos()
+        if specialty is not None:
+            consulta = consulta.filter(User.specialty == specialty)
+        return consulta.order_by(User.name, User.id).all()
+
+    def _medicos_ativos(self) -> Query:
+        return self.db.query(User).filter(User.role == Papel.MEDICO, User.is_active.is_(True))
 
     def get_by_email(self, email: str) -> Optional[User]:
         return self.db.query(User).filter(func.lower(User.email) == email.strip().lower()).first()
