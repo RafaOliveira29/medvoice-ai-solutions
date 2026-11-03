@@ -6,6 +6,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ConsultationService } from '../../services/consultation.service';
 import { AudioRecordingService, RecordingState } from '../../services/audio-recording.service';
 import { LoginFormComponent } from '../../components/login-form/login-form.component';
+import { NovaConsulta } from '../../models/consultation.model';
+import { idDoAgendamento } from '../../utils/atendimento';
 import { Observable, of } from 'rxjs';
 import { map, switchMap, tap } from 'rxjs/operators';
 
@@ -31,6 +33,9 @@ export class ConsultationRecordingComponent implements OnInit, OnDestroy {
   private audioBlob = signal<Blob | null>(null);
   hasPendingAudio = computed(() => this.audioBlob() !== null);
 
+  private appointmentId = signal<number | null>(null);
+  atendeAgendamento = computed(() => this.appointmentId() !== null);
+
   private consultationId: number | null = null;
   private analyser: AnalyserNode | null = null;
   private timerInterval: ReturnType<typeof setInterval> | null = null;
@@ -45,6 +50,7 @@ export class ConsultationRecordingComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
+    this.appointmentId.set(idDoAgendamento(this.route.snapshot.queryParamMap.get('appointment_id')));
     const idParam = this.route.snapshot.paramMap.get('id');
     if (idParam) {
       this.patientId = +idParam;
@@ -155,15 +161,22 @@ export class ConsultationRecordingComponent implements OnInit, OnDestroy {
     if (this.consultationId !== null) {
       return of(this.consultationId);
     }
-    return this.consultationService.createConsultation({ paciente_id: this.patientId }).pipe(
+    return this.consultationService.createConsultation(this.novaConsulta()).pipe(
       map(consultation => consultation.id!),
       tap(consultationId => (this.consultationId = consultationId))
     );
   }
 
+  private novaConsulta(): NovaConsulta {
+    const appointmentId = this.appointmentId();
+    return appointmentId === null
+      ? { paciente_id: this.patientId }
+      : { paciente_id: this.patientId, appointment_id: appointmentId };
+  }
+
   cancelRecording(): void {
     this.cleanup();
-    this.router.navigate(['/patients', this.patientId]);
+    this.router.navigate(this.atendeAgendamento() ? ['/agenda'] : ['/patients', this.patientId]);
   }
 
   private drawAudioWave = (): void => {

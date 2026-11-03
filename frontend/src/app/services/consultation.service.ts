@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { BaseService } from './base.service';
-import { Consultation } from '../models/consultation.model';
+import { Consultation, NovaConsulta } from '../models/consultation.model';
 import { semRedirecionarEm401 } from '../interceptors/contexto-http';
 import { Observable } from 'rxjs';
 
@@ -17,7 +17,7 @@ export class ConsultationService extends BaseService {
     return this.http.get<Consultation[]>(`${this.apiUrl}/patients/${patientId}/consultations`);
   }
 
-  createConsultation(consultation: Partial<Consultation>): Observable<Consultation> {
+  createConsultation(consultation: NovaConsulta): Observable<Consultation> {
     return this.http.post<Consultation>(`${this.apiUrl}/consultations/`, consultation, { context: semRedirecionarEm401() });
   }
 

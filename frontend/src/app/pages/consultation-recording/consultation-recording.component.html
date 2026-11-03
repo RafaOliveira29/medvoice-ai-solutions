@@ -15,7 +15,7 @@
     <p>{{ errorMessage() }}</p>
     <div class="error-actions mt-4">
       <button class="btn-primary" *ngIf="hasPendingAudio()" (click)="sendAudio()">Enviar novamente</button>
-      <button class="btn-primary" [class.btn-ghost]="hasPendingAudio()" (click)="cancelRecording()">Voltar ao Perfil</button>
+      <button class="btn-primary" [class.btn-ghost]="hasPendingAudio()" (click)="cancelRecording()">{{ atendeAgendamento() ? 'Voltar à Agenda' : 'Voltar ao Perfil' }}</button>
     </div>
   </div>
 

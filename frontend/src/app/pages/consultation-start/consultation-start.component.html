@@ -1,9 +1,9 @@
 <div class="consultation-start-dashboard">
 
   <header class="dashboard-header">
-    <a [routerLink]="['/patients', patientId]" class="back-link">
+    <a [routerLink]="appointmentId() === null ? ['/patients', patientId] : ['/agenda']" class="back-link">
       <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
-      Cancelar e Voltar ao Perfil
+      {{ appointmentId() === null ? 'Cancelar e Voltar ao Perfil' : 'Cancelar e Voltar à Agenda' }}
     </a>
   </header>
 

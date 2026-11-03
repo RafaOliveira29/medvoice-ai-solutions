@@ -131,7 +131,7 @@ Uma tela só (`pages/agenda`) para os três perfis — é o início do médico e
 - A tela tem um relógio de um minuto: **Marcar falta** se libera sozinho quando o horário termina, sem recarregar.
 - Estados: "Carregando a agenda...", erro com **Tentar novamente**, "Nenhum agendamento em sex, 06/11." no dia vazio. O paciente cuja conta ainda não tem ficha vê a mesma orientação do portal.
 - O paciente e a recepcionista têm, no topo, o botão **Agendar consulta** (abaixo). A agenda aberta com `?dia=AAAA-MM-DD` começa nesse dia — é para onde o "Ver na agenda" do agendamento leva.
-- Ainda não: o vínculo do **Atender** com a consulta gravada chega na próxima entrega.
+- **Atender liga a gravação ao agendamento:** o botão abre o início da consulta com `?appointment_id=N`, a tela repassa esse número à gravação e a gravação o envia ao criar a consulta (Passos 2 a 4). O cartão vira **Realizado** sem nenhum clique a mais.
 
 ### Agendar uma consulta (`/agendar`, frontend)
 
@@ -244,6 +244,7 @@ A conta do paciente nasce de um link de primeiro acesso enviado pela clínica. O
 - **Tela:** `consultation-start`.
 - Apenas confirma o paciente e mostra o fluxo visual. Ao clicar em "Iniciar", **só navega** para a gravação.
 - **Detalhe importante:** nenhuma consulta é criada no banco ainda. A consulta só nasce quando a gravação **termina**.
+- **Vindo do Atender da agenda:** a URL traz `?appointment_id=N`. A tela lê o número e o repassa à gravação pela URL, de modo que recarregar a página não o perde, e "Cancelar" volta à agenda. Só vale inteiro positivo dentro do limite seguro do JavaScript; qualquer outro valor é ignorado e a gravação segue sem vínculo. Sem o parâmetro, tudo funciona como antes.
 
 ## Passo 3 — Gravar o áudio
 
@@ -272,6 +273,7 @@ Em português: **"primeiro garanta a consulta (crie-a, se ainda não existir); c
 
 - **A consulta nasce com dono:** o `POST /consultations/` grava em `medico_id` o médico **da sessão** (`ConsultationService.create_consultation(consulta, usuario)`), e a resposta traz esse `medico_id`. Um `medico_id` enviado no corpo é ignorado — não dá para criar uma consulta em nome de outro médico. A receita segue a mesma regra no `POST /prescriptions/`.
 - **A consulta pode nascer de um agendamento:** com `appointment_id` no corpo, o agendamento é conferido e fica travado até o fim da gravação no banco. De outro médico ou inexistente → **404** `"Agendamento não encontrado"`; de outro paciente → **409** `"Esse agendamento é de outro paciente."`; já com consulta → **409** `"Esse agendamento já tem uma consulta registrada."`, inclusive para dois pedidos ao mesmo tempo; cancelado, com falta ou realizado cuja consulta foi apagada → **409** `"Essa mudança de status não é permitida."`. Em qualquer recusa, nada é gravado. Sem o campo, a consulta nasce como sempre, sem tocar na agenda (o encaixe), e a resposta é a mesma nos dois casos, sem campo novo.
+- **Na tela:** a gravação só manda o campo quando veio do Atender; fora da agenda, o corpo é exatamente `{ "paciente_id": N }`. Se o upload falhar, "Enviar novamente" usa a consulta já criada, sem um segundo `POST`. Se a sessão expirar na criação, o `POST` é repetido depois do login com o mesmo `appointment_id`.
 
 - **O áudio fica guardado na tela** (`audioBlob`, um `signal`) até o envio dar certo, e o microfone é liberado assim que a gravação termina.
 - **Sessão expirada no envio (401):** a tela não sai do lugar — a gravação só existe na memória do navegador, e navegar a destruiria. As duas chamadas do envio (`POST /consultations/` e `POST /consultations/{id}/audio`) desligam o redirecionamento do interceptor (`REDIRECIONAR_EM_401`), e a tela passa ao estado `SESSION_EXPIRED`: mostra "Sua sessão expirou, entre novamente para enviar." com o formulário de login ali mesmo. Ao entrar de novo, o **mesmo áudio** é reenviado **para a mesma consulta** (o ID guardado na primeira tentativa), sem criar consulta duplicada.
