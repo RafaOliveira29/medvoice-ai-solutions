@@ -104,7 +104,7 @@ describe('AppointmentCardComponent', () => {
       const cartao = montar('medico', agendamento({ status: 'realizado', consultation_id: 40 }));
 
       expect(acoes(cartao)).toEqual(['Ver laudo']);
-      expect(acao(cartao, 'Ver laudo').getAttribute('href')).toBe('/patients/9/consultations/40/report');
+      expect(acao(cartao, 'Ver laudo').getAttribute('href')).toBe('/patients/9/consultations/40/report?origem=agenda');
     });
 
     it('realizado cuja consulta foi apagada fica só com o status, sem link', () => {

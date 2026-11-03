@@ -65,6 +65,7 @@ $warning: #eab308;
 
     h2 { font-size: 1.5rem; font-weight: 600; margin-bottom: 0.5rem; }
     p { color: #94a3b8; max-width: 400px; }
+    p + p { margin-top: 0.75rem; }
     .mt-4 { margin-top: 2rem; }
 
     .btn-primary {

@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { Appointment, ROTULO_ORIGEM_AGENDAMENTO, ROTULO_STATUS_AGENDAMENTO } from '../../models/appointment.model';
 import { ROTULO_ESPECIALIDADE } from '../../models/doctor.model';
 import { Papel } from '../../models/enums';
+import { ORIGEM_AGENDA } from '../../utils/atendimento';
 import { dataLocal, mesmoDiaLocal } from '../../utils/data-local';
 
 @Component({
@@ -25,6 +26,7 @@ export class AppointmentCardComponent {
   readonly marcarFalta = output<void>();
 
   readonly perguntandoCancelamento = signal(false);
+  readonly origemAgenda = ORIGEM_AGENDA;
 
   readonly rotuloStatus = computed(() => ROTULO_STATUS_AGENDAMENTO[this.agendamento().status]);
   readonly rotuloOrigem = computed(() => ROTULO_ORIGEM_AGENDAMENTO[this.agendamento().origem]);

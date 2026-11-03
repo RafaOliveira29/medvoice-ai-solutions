@@ -117,6 +117,25 @@ describe('AgendaComponent', () => {
     expect(Array.from(tela.querySelectorAll('.agendamento__acoes a')).map(link => link.textContent?.trim())).toEqual(['Atender', 'Atender']);
   });
 
+  it('o médico que volta depois de atender vê, só com a recarga, o cartão realizado e o link do laudo certo', async () => {
+    abrir('medico');
+    await responder(pedidoDaSemana(`${API}/appointments`), [agendamento(1, 6, 9, 0)]);
+    expect(tela.querySelector('.status-badge')?.textContent?.trim()).toBe('Agendado');
+    expect(tela.querySelector('.agendamento__acoes a')?.getAttribute('href')).toBe('/patients/9/consultations/new?appointment_id=1');
+    fixture.destroy();
+
+    fixture = TestBed.createComponent(AgendaComponent);
+    tela = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    await responder(pedidoDaSemana(`${API}/appointments`), [agendamento(1, 6, 9, 0, { status: 'realizado', consultation_id: 40 })]);
+
+    const links = Array.from(tela.querySelectorAll('.agendamento__acoes a'));
+    expect(tela.querySelector('.status-badge')?.textContent?.trim()).toBe('Realizado');
+    expect(links.map(link => link.textContent?.trim())).toEqual(['Ver laudo']);
+    expect(links[0].getAttribute('href')).toBe('/patients/9/consultations/40/report?origem=agenda');
+    expect(tela.querySelectorAll('.agendamento__acoes button')).toHaveLength(0);
+  });
+
   it('a recepcionista vê todos, escolhe um médico e a semana recarrega filtrada', async () => {
     abrir('recepcionista');
     controle.expectOne(`${API}/doctors`).flush([

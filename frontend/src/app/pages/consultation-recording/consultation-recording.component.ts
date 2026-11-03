@@ -7,7 +7,7 @@ import { ConsultationService } from '../../services/consultation.service';
 import { AudioRecordingService, RecordingState } from '../../services/audio-recording.service';
 import { LoginFormComponent } from '../../components/login-form/login-form.component';
 import { NovaConsulta } from '../../models/consultation.model';
-import { idDoAgendamento } from '../../utils/atendimento';
+import { ORIGEM_AGENDA, idDoAgendamento } from '../../utils/atendimento';
 import { Observable, of } from 'rxjs';
 import { map, switchMap, tap } from 'rxjs/operators';
 
@@ -153,7 +153,12 @@ export class ConsultationRecordingComponent implements OnInit, OnDestroy {
       )
       .subscribe({
         next: (updatedConsultation) => {
-          this.router.navigate(['/patients', this.patientId, 'consultations', updatedConsultation.id, 'process']);
+          const processamento = ['/patients', this.patientId, 'consultations', updatedConsultation.id, 'process'];
+          if (this.atendeAgendamento()) {
+            this.router.navigate(processamento, { queryParams: ORIGEM_AGENDA });
+          } else {
+            this.router.navigate(processamento);
+          }
         },
         error: (err: unknown) => {
           console.error(err);

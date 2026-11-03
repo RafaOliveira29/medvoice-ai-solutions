@@ -1,4 +1,14 @@
-import { idDoAgendamento } from './atendimento';
+import { idDoAgendamento, veioDaAgenda } from './atendimento';
+
+describe('veioDaAgenda', () => {
+  it('só o valor exato "agenda" tem efeito', () => {
+    expect(veioDaAgenda('agenda')).toBe(true);
+  });
+
+  it.each([[null], [''], ['Agenda'], ['agenda '], ['/agenda'], ['https://exemplo.invalid'], ['perfil']])('ignora %j', origem => {
+    expect(veioDaAgenda(origem)).toBe(false);
+  });
+});
 
 describe('idDoAgendamento', () => {
   it.each([

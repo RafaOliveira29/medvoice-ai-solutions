@@ -160,6 +160,14 @@ describe('ConsultationRecordingComponent', () => {
       expect(consultas.createConsultation).toHaveBeenCalledWith({ paciente_id: 3, appointment_id: 12 });
     });
 
+    it('segue ao processamento marcando que veio da agenda', async () => {
+      consultas.uploadConsultationAudio.mockReturnValue(of(CONSULTA));
+
+      await gravarEFinalizar();
+
+      expect(router.navigate).toHaveBeenCalledWith(['/patients', 3, 'consultations', 42, 'process'], { queryParams: { origem: 'agenda' } });
+    });
+
     it('falha no upload reenvia para a mesma consulta, sem um segundo POST', async () => {
       consultas.uploadConsultationAudio.mockReturnValueOnce(falha(500)).mockReturnValueOnce(of(CONSULTA));
       const fixture = await gravarEFinalizar();

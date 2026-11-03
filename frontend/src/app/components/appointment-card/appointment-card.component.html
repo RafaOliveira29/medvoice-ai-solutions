@@ -31,7 +31,7 @@
         <a class="btn-primario" [routerLink]="['/patients', agendamento().paciente_id, 'consultations', 'new']" [queryParams]="{ appointment_id: agendamento().id }">Atender</a>
       }
       @if (podeVerLaudo()) {
-        <a class="btn-outline" [routerLink]="['/patients', agendamento().paciente_id, 'consultations', agendamento().consultation_id, 'report']">Ver laudo</a>
+        <a class="btn-outline" [routerLink]="['/patients', agendamento().paciente_id, 'consultations', agendamento().consultation_id, 'report']" [queryParams]="origemAgenda">Ver laudo</a>
       }
       @if (podeConfirmar()) {
         <button type="button" class="btn-primario" [disabled]="ocupado()" (click)="confirmar.emit()">Confirmar presença</button>
