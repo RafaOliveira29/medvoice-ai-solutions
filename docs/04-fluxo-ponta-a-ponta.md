@@ -59,8 +59,6 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 
 ### A agenda (`/appointments`, `/me/appointments` e `/doctors`)
 
-> Backend pronto; as telas da agenda chegam na entrega do frontend.
-
 | Rota | Quem | Entrada | Resposta |
 |------|------|---------|----------|
 | `GET /appointments?data_inicio=&data_fim=[&medico_id=]` | médico, recepção | dias `AAAA-MM-DD` no fuso da clínica, de 1 a 7 dias inclusivos | **200** lista de agendamentos (abaixo), por início · **400** período inválido · **403** médico pedindo a agenda de outro |
