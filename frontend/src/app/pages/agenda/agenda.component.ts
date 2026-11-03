@@ -1,6 +1,7 @@
 import { Component, ChangeDetectionStrategy, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { NgFor } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription, interval } from 'rxjs';
 import { AppointmentCardComponent } from '../../components/appointment-card/appointment-card.component';
@@ -12,7 +13,7 @@ import { MENSAGEM_SEM_PRONTUARIO, semProntuario } from '../../services/me.servic
 import { Appointment, StatusPorAcao } from '../../models/appointment.model';
 import { Medico, ROTULO_ESPECIALIDADE } from '../../models/doctor.model';
 import { Papel, StatusAgendamento } from '../../models/enums';
-import { dataLocal, diaDaSemanaCurto, diaEMes, diaLocalDe, diasDaSemana, mesmoDiaLocal, somarDias } from '../../utils/data-local';
+import { dataLocal, diaDaSemanaCurto, diaEMes, diaLocalDe, diasDaSemana, ehDiaValido, mesmoDiaLocal, somarDias } from '../../utils/data-local';
 
 type Estado = 'carregando' | 'pronto' | 'sem-prontuario' | 'erro';
 
@@ -28,13 +29,14 @@ const RELOGIO_MS = 60_000;
 @Component({
   selector: 'app-agenda',
   standalone: true,
-  imports: [NgFor, AppointmentCardComponent, FaixaDeDiasComponent],
+  imports: [NgFor, RouterLink, AppointmentCardComponent, FaixaDeDiasComponent],
   templateUrl: './agenda.component.html',
   styleUrls: ['./agenda.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class AgendaComponent implements OnInit {
   private readonly auth = inject(AuthService);
+  private readonly rota = inject(ActivatedRoute);
   private readonly agenda = inject(AppointmentService);
   private readonly medicosService = inject(DoctorService);
   private readonly destroyRef = inject(DestroyRef);
@@ -50,7 +52,7 @@ export class AgendaComponent implements OnInit {
   readonly rotuloEspecialidade = ROTULO_ESPECIALIDADE;
 
   agora = signal<Date>(new Date());
-  diaSelecionado = signal<string>(dataLocal(new Date()));
+  diaSelecionado = signal<string>(this.diaPedido() ?? dataLocal(new Date()));
   medicoId = signal<number | null>(null);
   medicos = signal<Medico[]>([]);
   estado = signal<Estado>('carregando');
@@ -177,6 +179,11 @@ export class AgendaComponent implements OnInit {
           this.aviso.set(mensagemDaRecusa(err));
         }
       });
+  }
+
+  private diaPedido(): string | null {
+    const dia = this.rota.snapshot.queryParamMap.get('dia');
+    return ehDiaValido(dia) ? dia : null;
   }
 
   private substituir(agendamento: Appointment): void {

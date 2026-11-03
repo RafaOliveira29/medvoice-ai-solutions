@@ -6,6 +6,10 @@ export function dataLocal(data: Date): string {
   return `${ano}-${mes}-${dia}`;
 }
 
+export function ehDiaValido(texto: string | null): texto is string {
+  return texto !== null && /^\d{4}-\d{2}-\d{2}$/.test(texto) && dataLocal(deDataLocal(texto)) === texto;
+}
+
 export function deDataLocal(dia: string): Date {
   const [ano, mes, diaDoMes] = dia.split('-').map(Number);
   return new Date(ano, mes - 1, diaDoMes);

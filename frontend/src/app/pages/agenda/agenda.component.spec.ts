@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { AgendaComponent } from './agenda.component';
 import { authInterceptor } from '../../interceptors/auth.interceptor';
 import { MENSAGEM_SEM_PRONTUARIO } from '../../services/me.service';
@@ -258,6 +259,43 @@ describe('AgendaComponent', () => {
     pedido.flush({ ...SEMANA[0], status: 'cancelado' });
     await fixture.whenStable();
     expect(badges()).toEqual(['Confirmado', 'Cancelado', 'Cancelado']);
+  });
+
+  it.each([
+    ['medico', null],
+    ['recepcionista', '/agendar'],
+    ['paciente', '/agendar']
+  ] as const)('o %s tem o link Agendar consulta: %s', async (role, destino) => {
+    abrir(role);
+    if (role === 'recepcionista') controle.expectOne(`${API}/doctors`).flush([]);
+    await responder(pedidoDaSemana(`${API}/${role === 'paciente' ? 'me/' : ''}appointments`), []);
+
+    expect(tela.querySelector('.agenda__agendar')?.getAttribute('href') ?? null).toBe(destino);
+  });
+
+  it.each([
+    ['2026-11-11', '2026-11-09', '2026-11-15', 'qua, 11/11'],
+    ['2026-02-30', '2026-11-02', '2026-11-08', 'sex, 06/11']
+  ])('aberta com ?dia=%s, carrega a semana de %s e mostra %s', async (dia, inicio, fim, rotulo) => {
+    vi.useFakeTimers({ now: AGORA, toFake: ['Date', 'setInterval', 'clearInterval'] });
+    sessionStorage.setItem('medvoice-sessao', JSON.stringify({ access_token: crypto.randomUUID(), usuario: usuario('medico') }));
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'agenda', component: AgendaComponent }]),
+        provideHttpClient(withInterceptors([authInterceptor])),
+        provideHttpClientTesting()
+      ]
+    });
+    controle = TestBed.inject(HttpTestingController);
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl(`/agenda?dia=${dia}`, AgendaComponent);
+    fixture = harness.fixture as unknown as ComponentFixture<AgendaComponent>;
+    tela = harness.routeNativeElement as HTMLElement;
+    const pedido = pedidoDaSemana(`${API}/appointments`);
+
+    expect([pedido.request.params.get('data_inicio'), pedido.request.params.get('data_fim')]).toEqual([inicio, fim]);
+    await responder(pedido, []);
+    expect(tela.querySelector('.agenda__dia')?.textContent).toBe(rotulo);
   });
 
   it('o relógio da tela libera o Marcar falta quando o horário termina, sem recarregar', async () => {

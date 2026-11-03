@@ -1,0 +1,16 @@
+@if (horarios().length === 0) {
+  <p class="horarios__vazio">Nenhum horário livre neste dia.</p>
+} @else {
+  <div class="horarios" role="group" aria-label="Horários livres">
+    <button
+      type="button"
+      *ngFor="let horario of horarios(); trackBy: porInicio"
+      class="horarios__chip"
+      [class.is-selecionado]="horario.inicio === selecionado()"
+      [attr.aria-pressed]="horario.inicio === selecionado()"
+      [disabled]="desabilitado()"
+      (click)="escolher.emit(horario.inicio)">
+      {{ horario.inicio | date:'HH:mm' }}
+    </button>
+  </div>
+}
