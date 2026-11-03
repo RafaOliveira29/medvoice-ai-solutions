@@ -111,13 +111,29 @@ alembic upgrade head
 
 ## Usuários da demonstração
 
-Com o banco em dia (`alembic upgrade head`), crie as contas fictícias da demonstração — a médica **Dra. Helena Martins** (`medica@medvoice.local`, clínica geral, CRM `123456-SP`) e a recepcionista **Carla Souza** (`recepcao@medvoice.local`):
+Com o banco em dia (`alembic upgrade head`), crie as contas fictícias da demonstração — as médicas **Dra. Helena Martins** (`medica@medvoice.local`, clínica geral, CRM `123456-SP`) e **Dra. Renata Vasconcelos** (`renata.vasconcelos@medvoice.local`, cardiologia, CRM `234567-SP`) e a recepcionista **Carla Souza** (`recepcao@medvoice.local`):
 
 ```bash
 python scripts/criar_usuario.py
 ```
 
 O script pede a senha de cada conta sem mostrá-la na tela (mínimo de 8 caracteres, no máximo 72 bytes, com confirmação) e grava só o hash bcrypt. A senha nunca vai por argumento nem fica em arquivo. Rodado de novo, ele não duplica nem altera quem já existe — nem pede a senha outra vez.
+
+## Dados da demonstração
+
+Com as três contas criadas, carregue a agenda da demonstração. Faça um `pg_dump` antes de rodar num banco com dados:
+
+```bash
+python scripts/seed_demo.py [--dia AAAA-MM-DD]
+```
+
+O script não cria conta nem recebe senha; sem as contas, ele para e manda rodar o `criar_usuario.py`. Tudo entra numa transação só:
+
+- **Janelas:** segunda a sexta, 08:00–12:00 e 13:00–18:00, com consulta de 30 minutos, só nas duas médicas. Janelas diferentes dessas são apagadas e recriadas.
+- **Fichas:** 8 pacientes fictícios, com e-mail em `pacientes.medvoice.local`. Ficha que já existe não é alterada.
+- **Agendamentos:** 15, no dia útil anterior, no `--dia` (padrão: hoje) e nos dois dias úteis seguintes, nos cinco estados, com 4 consultas finalizadas e laudos já liberados, sem áudio. O horário das 14:30 da Dra. Helena fica livre no `--dia`.
+
+Rodar de novo não duplica: os mesmos registros, identificados por um marcador em `observacao`, vão para o dia pedido e voltam ao status do roteiro, o que reseta o ensaio. Uma consulta criada durante o ensaio não é apagada e continua no histórico da ficha; o script informa quantas ficaram. Um agendamento manual no horário de um registro do roteiro faz o script parar sem gravar nada. Fim de semana é recusado.
 
 ## E-mail (envio real)
 

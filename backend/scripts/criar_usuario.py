@@ -22,15 +22,26 @@ class UsuarioDaDemo:
     specialty: Optional[Especialidade] = None
     crm: Optional[str] = None
 
+EMAIL_DA_CLINICA = "medica@medvoice.local"
+EMAIL_DA_CARDIOLOGISTA = "renata.vasconcelos@medvoice.local"
+EMAIL_DA_RECEPCAO = "recepcao@medvoice.local"
+
 USUARIOS_DA_DEMO = (
     UsuarioDaDemo(
         name="Dra. Helena Martins",
-        email="medica@medvoice.local",
+        email=EMAIL_DA_CLINICA,
         role=Papel.MEDICO,
         specialty=Especialidade.CLINICA_GERAL,
         crm="123456-SP",
     ),
-    UsuarioDaDemo(name="Carla Souza", email="recepcao@medvoice.local", role=Papel.RECEPCIONISTA),
+    UsuarioDaDemo(
+        name="Dra. Renata Vasconcelos",
+        email=EMAIL_DA_CARDIOLOGISTA,
+        role=Papel.MEDICO,
+        specialty=Especialidade.CARDIOLOGIA,
+        crm="234567-SP",
+    ),
+    UsuarioDaDemo(name="Carla Souza", email=EMAIL_DA_RECEPCAO, role=Papel.RECEPCIONISTA),
 )
 
 def ler_senha(email: str) -> str:
