@@ -6,8 +6,18 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ConsultationService } from '../../services/consultation.service';
 import { AudioRecordingService, RecordingState } from '../../services/audio-recording.service';
 import { LoginFormComponent } from '../../components/login-form/login-form.component';
+import { NovaConsulta } from '../../models/consultation.model';
+import { ORIGEM_AGENDA, idDoAgendamento } from '../../utils/atendimento';
 import { Observable, of } from 'rxjs';
 import { map, switchMap, tap } from 'rxjs/operators';
+
+// O 409 de "já vinculado" só se distingue dos outros pelo texto; se o back mudar a frase, a tela perde só o aviso extra.
+const MENSAGEM_JA_VINCULADO = 'Esse agendamento já tem uma consulta registrada.';
+
+function detalheDe(err: HttpErrorResponse): string | null {
+  const detalhe: unknown = err.error?.detail;
+  return typeof detalhe === 'string' ? detalhe : null;
+}
 
 @Component({
   selector: 'app-consultation-recording',
@@ -31,6 +41,11 @@ export class ConsultationRecordingComponent implements OnInit, OnDestroy {
   private audioBlob = signal<Blob | null>(null);
   hasPendingAudio = computed(() => this.audioBlob() !== null);
 
+  private appointmentId = signal<number | null>(null);
+  atendeAgendamento = computed(() => this.appointmentId() !== null);
+  recusaDoAgendamento = signal<string | null>(null);
+  agendamentoJaVinculado = computed(() => this.recusaDoAgendamento() === MENSAGEM_JA_VINCULADO);
+
   private consultationId: number | null = null;
   private analyser: AnalyserNode | null = null;
   private timerInterval: ReturnType<typeof setInterval> | null = null;
@@ -45,6 +60,7 @@ export class ConsultationRecordingComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
+    this.appointmentId.set(idDoAgendamento(this.route.snapshot.queryParamMap.get('appointment_id')));
     const idParam = this.route.snapshot.paramMap.get('id');
     if (idParam) {
       this.patientId = +idParam;
@@ -137,12 +153,22 @@ export class ConsultationRecordingComponent implements OnInit, OnDestroy {
       )
       .subscribe({
         next: (updatedConsultation) => {
-          this.router.navigate(['/patients', this.patientId, 'consultations', updatedConsultation.id, 'process']);
+          const processamento = ['/patients', this.patientId, 'consultations', updatedConsultation.id, 'process'];
+          if (this.atendeAgendamento()) {
+            this.router.navigate(processamento, { queryParams: ORIGEM_AGENDA });
+          } else {
+            this.router.navigate(processamento);
+          }
         },
         error: (err: unknown) => {
           console.error(err);
           if (err instanceof HttpErrorResponse && err.status === 401) {
             this.state.set('SESSION_EXPIRED');
+            return;
+          }
+          if (err instanceof HttpErrorResponse && this.foiRecusaDoAgendamento(err)) {
+            this.recusaDoAgendamento.set(detalheDe(err) ?? 'Não foi possível ligar a gravação a este agendamento.');
+            this.state.set('ERROR');
             return;
           }
           this.errorMessage.set('Erro no upload do áudio ou criação da consulta.');
@@ -151,19 +177,37 @@ export class ConsultationRecordingComponent implements OnInit, OnDestroy {
       });
   }
 
+  // Recusa definitiva: "Enviar novamente" repetiria o mesmo erro, e o áudio só tem saída como consulta sem vínculo.
+  private foiRecusaDoAgendamento(err: HttpErrorResponse): boolean {
+    return (err.status === 404 || err.status === 409) && this.atendeAgendamento() && this.consultationId === null;
+  }
+
+  salvarSemVinculo(): void {
+    this.appointmentId.set(null);
+    this.recusaDoAgendamento.set(null);
+    this.sendAudio();
+  }
+
   private resolveConsultationId(): Observable<number> {
     if (this.consultationId !== null) {
       return of(this.consultationId);
     }
-    return this.consultationService.createConsultation({ paciente_id: this.patientId }).pipe(
+    return this.consultationService.createConsultation(this.novaConsulta()).pipe(
       map(consultation => consultation.id!),
       tap(consultationId => (this.consultationId = consultationId))
     );
   }
 
+  private novaConsulta(): NovaConsulta {
+    const appointmentId = this.appointmentId();
+    return appointmentId === null
+      ? { paciente_id: this.patientId }
+      : { paciente_id: this.patientId, appointment_id: appointmentId };
+  }
+
   cancelRecording(): void {
     this.cleanup();
-    this.router.navigate(['/patients', this.patientId]);
+    this.router.navigate(this.atendeAgendamento() ? ['/agenda'] : ['/patients', this.patientId]);
   }
 
   private drawAudioWave = (): void => {

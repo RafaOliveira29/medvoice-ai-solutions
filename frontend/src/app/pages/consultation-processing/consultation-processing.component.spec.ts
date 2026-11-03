@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, ParamMap, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { Observable, of, throwError } from 'rxjs';
 import { ConsultationProcessingComponent } from './consultation-processing.component';
 import { ConsultationService } from '../../services/consultation.service';
@@ -21,15 +21,17 @@ function falha(status: number): Observable<Consultation> {
 describe('ConsultationProcessingComponent', () => {
   let getConsultation: ReturnType<typeof vi.fn>;
   let router: Router;
+  let rota: { snapshot: { paramMap: ParamMap; queryParamMap: ParamMap } };
 
   beforeEach(() => {
     vi.useFakeTimers();
     getConsultation = vi.fn(() => consulta('processando'));
+    rota = { snapshot: { paramMap: convertToParamMap({ id: '3', consultationId: '9' }), queryParamMap: convertToParamMap({}) } };
     TestBed.configureTestingModule({
       imports: [ConsultationProcessingComponent],
       providers: [
         provideRouter([]),
-        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: '3', consultationId: '9' }) } } },
+        { provide: ActivatedRoute, useValue: rota },
         { provide: ConsultationService, useValue: { getConsultation } }
       ]
     });
@@ -114,5 +116,32 @@ describe('ConsultationProcessingComponent', () => {
     vi.advanceTimersByTime(INTERVALO_MS + 800);
 
     expect(router.navigate).toHaveBeenCalledWith(['/patients', 3, 'consultations', 9, 'report']);
+  });
+
+  it('vindo da agenda, leva ao laudo mantendo a origem', () => {
+    rota.snapshot.queryParamMap = convertToParamMap({ origem: 'agenda' });
+    getConsultation.mockReturnValue(consulta('finalizada'));
+    iniciar();
+
+    vi.advanceTimersByTime(INTERVALO_MS + 800);
+
+    expect(router.navigate).toHaveBeenCalledWith(['/patients', 3, 'consultations', 9, 'report'], { queryParams: { origem: 'agenda' } });
+  });
+
+  it.each([
+    [{ origem: 'agenda' }, 'Voltar à agenda', ['/agenda']],
+    [{}, 'Voltar ao perfil', ['/patients', 3]],
+    [{ origem: '/qualquer-lugar' }, 'Voltar ao perfil', ['/patients', 3]]
+  ])('no tempo esgotado com %j, o botão é "%s"', (query, rotulo, destino) => {
+    rota.snapshot.queryParamMap = convertToParamMap(query);
+    const fixture = iniciar();
+    vi.advanceTimersByTime(INTERVALO_MS * (TENTATIVAS + 1));
+    fixture.detectChanges();
+
+    const botao = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.btn-secondary')!;
+    expect(botao.textContent?.trim()).toBe(rotulo);
+    botao.click();
+
+    expect(router.navigate).toHaveBeenCalledWith(destino);
   });
 });

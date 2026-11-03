@@ -30,7 +30,7 @@ describe('ConsultationReportComponent — sessão expirada ao salvar', () => {
         provideRouter([]),
         provideHttpClient(withInterceptors([authInterceptor])),
         provideHttpClientTesting(),
-        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: '3', consultationId: '9' }) } } }
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: '3', consultationId: '9' }), queryParamMap: convertToParamMap({}) } } }
       ]
     });
     controle = TestBed.inject(HttpTestingController);
@@ -146,5 +146,43 @@ describe('ConsultationReportComponent — sessão expirada ao salvar', () => {
     expect(tela().querySelector('app-session-expired')).toBeNull();
     expect(tela().querySelector('.save-notice')?.textContent).toContain('Não foi possível salvar o laudo.');
     expect(tela().querySelectorAll('textarea')[1].value).toBe('Texto qualquer');
+  });
+});
+
+describe('ConsultationReportComponent — voltar', () => {
+  async function botaoDeVoltar(query: Record<string, string>): Promise<{ botao: HTMLButtonElement; router: Router }> {
+    sessionStorage.setItem('medvoice-sessao', JSON.stringify({ access_token: crypto.randomUUID(), usuario: MEDICA }));
+    TestBed.configureTestingModule({
+      imports: [ConsultationReportComponent],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(withInterceptors([authInterceptor])),
+        provideHttpClientTesting(),
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: '3', consultationId: '9' }), queryParamMap: convertToParamMap(query) } } }
+      ]
+    });
+    const router = TestBed.inject(Router);
+    vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(ConsultationReportComponent);
+    await fixture.whenStable();
+    return { botao: (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.back-btn')!, router };
+  }
+
+  afterEach(() => {
+    sessionStorage.clear();
+  });
+
+  it.each([
+    [{ origem: 'agenda' }, 'Voltar à Agenda', ['/agenda']],
+    [{}, 'Voltar para Prontuário', ['/patients', 3]],
+    [{ origem: 'https://exemplo.invalid' }, 'Voltar para Prontuário', ['/patients', 3]],
+    [{ origem: '/login' }, 'Voltar para Prontuário', ['/patients', 3]]
+  ])('com %j, o botão é "%s" e leva ao destino fixo', async (query, rotulo, destino) => {
+    const { botao, router } = await botaoDeVoltar(query);
+
+    expect(botao.textContent?.trim()).toBe(rotulo);
+    botao.click();
+
+    expect(router.navigate).toHaveBeenCalledWith(destino);
   });
 });

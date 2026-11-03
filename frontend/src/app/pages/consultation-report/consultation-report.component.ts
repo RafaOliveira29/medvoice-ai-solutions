@@ -11,6 +11,7 @@ import { Prescription } from '../../models/prescription.model';
 import { UsuarioSessao } from '../../models/auth.model';
 import { SessionExpiredComponent } from '../../components/session-expired/session-expired.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { veioDaAgenda } from '../../utils/atendimento';
 
 @Component({
   selector: 'app-consultation-report',
@@ -30,6 +31,7 @@ export class ConsultationReportComponent implements OnInit {
   showSuccess = signal<boolean>(false);
   sessionExpired = signal<boolean>(false);
   saveNotice = signal<string | null>(null);
+  voltaParaAgenda = signal<boolean>(false);
 
   report = signal({
     identificacao: '',
@@ -63,6 +65,7 @@ export class ConsultationReportComponent implements OnInit {
   ) {}
 
   ngOnInit(): void {
+    this.voltaParaAgenda.set(veioDaAgenda(this.route.snapshot.queryParamMap.get('origem')));
     const idParam = this.route.snapshot.paramMap.get('id');
     const consParam = this.route.snapshot.paramMap.get('consultationId');
     if (idParam) this.patientId = +idParam;
@@ -214,7 +217,7 @@ export class ConsultationReportComponent implements OnInit {
   }
 
   goBack() {
-    this.router.navigate(['/patients', this.patientId]);
+    this.router.navigate(this.voltaParaAgenda() ? ['/agenda'] : ['/patients', this.patientId]);
   }
 
   printReport() {
