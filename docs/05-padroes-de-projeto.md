@@ -81,7 +81,7 @@ Cada conjunto de valores permitidos — papel e especialidade do usuário, tipo 
 - **Dois cuidados do SQLAlchemy:** `create_constraint=True` (desde a versão 1.4 a CHECK não é criada sozinha) e `values_callable` (sem ele o banco gravaria o **nome** do membro, `FINALIZADA`, em vez do **valor**, `finalizada`).
 - **No frontend:** o `models/enums.ts` espelha os mesmos valores como union types (`Papel`, `Especialidade`, `StatusConsulta`); `PAPEIS` e `STATUS_CONSULTA` são listas `as const` das quais o tipo é derivado, para o código que precisa percorrer os valores. Como o `Consultation.status` é `StatusConsulta`, comparar com um valor fora do cardápio (o antigo `'concluída'`) é erro de compilação. O texto que a tela mostra fica num `Record<StatusConsulta, string>` (`ROTULO_STATUS_CONSULTA`): um status novo no union type não compila sem o seu rótulo, e o badge nunca mostra o valor cru.
 
-### Motor de disponibilidade: a regra da agenda numa função pura
+### Função Pura de domínio: o motor de disponibilidade da agenda
 Mostrar ao paciente **só** horários realmente livres é a única regra algorítmica do sistema, e ela vive isolada em `services/scheduling.py`: a função `gerar_slots_livres` não importa FastAPI, SQLAlchemy nem a configuração — recebe tudo por parâmetro e devolve uma lista. Por isso é testada sem banco, sem servidor e sem `.env` (`pytest --noconftest tests/test_scheduling.py`), e um teste em subprocesso confere que importar o módulo não carrega nenhum dos três.
 - **Analogia:** a **régua de horários da recepcionista**: ela parte do expediente do médico, risca o que já passou e o que já tem nome, e lê o que sobrou. Não precisa saber onde a agenda fica guardada.
 - **Entradas:** as **janelas** do médico (`doctor_schedules`: dia da semana, hora de início e de fim), a **duração** da consulta dele (`users.duracao_consulta_min`), o dia, os agendamentos já existentes **com o status**, o instante `agora`, a antecedência mínima e o fuso da clínica. Nada vem de configuração: a grade de cada médico está no banco.
@@ -92,7 +92,7 @@ Mostrar ao paciente **só** horários realmente livres é a única regra algorí
 - **Provado por mutação:** trocar o `<=` da grade por `<`, ou o "a partir de" do passado por "depois de", ou acrescentar `cancelado` à constante derruba os testes do critério correspondente.
 - **Quem chama:** o `AppointmentService`, nos dois lados da mesma regra: `horarios_livres` monta a lista que a tela mostra (`GET /doctors/{id}/free-slots`) e `_agendar` confere o horário recebido antes de gravar. A antecedência sai do perfil de quem pede, e um teste confere que todo horário oferecido é aceito no agendamento, pelo paciente e pela recepção.
 
-### Máquina de estados do agendamento: uma tabela-verdade
+### State Machine declarativa: o ciclo do agendamento numa tabela-verdade
 As mudanças de status do agendamento não são `if`s espalhados pelas rotas: são uma tabela, `QUEM_PODE` (`models/enums.py`), que diz para cada par (status atual, status novo) quais perfis podem fazê-lo. A `TRANSICOES_VALIDAS` é derivada dela, para as duas nunca divergirem. A função pura `validar_transicao` (`services/appointment.py`) aplica a tabela e duas guardas de tempo.
 
 | De → para | Quem | Guarda |
@@ -109,6 +109,14 @@ As mudanças de status do agendamento não são `if`s espalhados pelas rotas: s�
 - **Linha travada:** a mudança de status lê o agendamento com `SELECT ... FOR UPDATE`, então duas mudanças simultâneas do mesmo agendamento se enfileiram, e a segunda já vê o status novo.
 - **Escopo da agenda numa política:** `medico_da_agenda` (`services/policies.py`) decide qual agenda cada perfil lê: a recepção, qualquer médico; o médico, só a própria — o pedido da agenda de outro é **403**, e não silenciosamente trocado pelo id dele, o que esconderia o erro de quem chamou.
 - **Duas linhas de defesa contra a marcação dupla:** o service confere se o horário já está ocupado e responde 409 com uma mensagem legível; quando dois pedidos passam juntos por essa checagem, o índice único parcial do banco recusa o segundo, e o `IntegrityError` daquele índice — identificado pelo nome da restrição, não pelo texto do erro — vira o mesmo 409, com a sessão já desfeita. Um teste força os dois pedidos a passarem juntos pela checagem (com `threading.Barrier`) e confere que só um entra.
+
+### Desvio consciente do CRUD: agendamento não se apaga
+O agendamento foge de propósito do criar-ler-atualizar-excluir dos outros recursos: as rotas são só `POST` (agendar), `GET` (ler) e `PATCH .../status` (mudar de estado), sem `PUT` nem `DELETE`, e o `AppointmentRepository` não tem método de exclusão.
+- **Analogia:** a **agenda de papel da recepção**: um horário cancelado é riscado, não arrancado. A linha riscada continua dizendo o que aconteceu.
+- **Por quê:** cancelamento e falta são informação administrativa. O registro guarda quem cancelou e quando (`cancelado_por_user_id`, `cancelado_em`) e quantas faltas houve; apagar perderia isso. Mudar de horário é cancelar e agendar outro, com os dois registros.
+- **O horário se libera sem apagar nada:** o índice único é parcial e só enxerga `agendado` e `confirmado`, então o horário cancelado volta a ficar livre e o registro antigo permanece.
+- **Travado por teste:** `tests/test_matriz_de_acesso.py` compara as rotas de `/appointments` e `/me/appointments` com uma tabela escrita à mão, e uma rota de exclusão criada sem atualizar a tabela derruba a suíte.
+- **Os dois limites, ambos no banco:** excluir o cadastro de um paciente sem histórico clínico leva junto os agendamentos dele (`ON DELETE CASCADE`), porque agendamento não é prontuário; e apagar uma consulta solta o vínculo (`ON DELETE SET NULL`), deixando o agendamento `realizado` sem consulta, que não aceita outra.
 
 ### Segurança: senha com hash lento, token com hash rápido
 Toda a criptografia do sistema passa por um único módulo, `backend/app/utils/security.py`, antes de existir qualquer rota de login — o que protege a senha e o token é decidido uma vez, num lugar só, e testado.

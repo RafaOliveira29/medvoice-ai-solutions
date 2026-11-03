@@ -1,6 +1,6 @@
 # 02 — Arquitetura
 
-**Última atualização:** 2026-10-21
+**Última atualização:** 2026-11-03
 
 ---
 
@@ -122,12 +122,30 @@ limpa a sessão e leva a /login?returnUrl
 | Receitas: criar, editar, excluir | ✅ só as suas² | — | — |
 | Áudio da consulta | ✅ de qualquer médico | — | — |
 | Excluir paciente (só o cadastro sem histórico clínico: com consulta ou receita, **409**) | ✅ | — | — |
+| Agenda: ler os agendamentos | ✅ só a própria | ✅ de qualquer médico | ✅ só a própria, pelo portal¹ |
+| Agenda: agendar | — | ✅ | ✅ para si, pelo portal¹ |
+| Agenda: listar os médicos e os horários livres | ✅ | ✅ | ✅ |
 
-- ¹ A conta do paciente é ligada a uma ficha (`patients.user_id`). Ele lê o que é dele **só pelo portal** (`/me`), que acha a ficha pela sessão — nenhuma rota do portal recebe id, então não há id para trocar e ler o de outra pessoa; conta de paciente sem ficha recebe **403**, nunca uma lista vazia. O portal mostra o cadastro (o paciente altera telefone, idade, gênero e observações, nunca o nome nem o e-mail, que é o login) e só os laudos que o médico **liberou** — sem a transcrição e sem o áudio, que são a conversa literal da sala. A conta do paciente nasce quando a equipe gera o link de primeiro acesso, e nunca é ligada a um e-mail que já pertence a outra conta.
+- ¹ A conta do paciente é ligada a uma ficha (`patients.user_id`). Ele lê o que é dele **só pelo portal** (`/me`), que acha a ficha pela sessão — nenhuma rota de leitura do portal recebe id, então não há id para trocar e ler o de outra pessoa (a única com id é a de cancelar o próprio agendamento, conferida contra a ficha da sessão: de outro paciente, **404**); conta de paciente sem ficha recebe **403**, nunca uma lista vazia. O portal mostra o cadastro (o paciente altera telefone, idade, gênero e observações, nunca o nome nem o e-mail, que é o login) e só os laudos que o médico **liberou** — sem a transcrição e sem o áudio, que são a conversa literal da sala. A conta do paciente nasce quando a equipe gera o link de primeiro acesso, e nunca é ligada a um e-mail que já pertence a outra conta.
 - ² Toda consulta e toda receita registram o médico que as criou (`medico_id`), tirado da **sessão**, nunca do corpo da requisição — e só ele as altera.
 - ³ O link abre uma **sessão de primeiro acesso** de 30 minutos, que só completa o cadastro do próprio paciente e cria a senha: qualquer outra rota recusa essa sessão com 403, e um link substituído pela recepção derruba a sessão aberta por ele. Criada a senha, o link queima e o paciente passa a entrar pelo login.
 - A tabela rota a rota (com os códigos de resposta) e a de telas e menu do frontend estão no [04-fluxo-ponta-a-ponta.md](04-fluxo-ponta-a-ponta.md); os padrões por trás, no [05-padroes-de-projeto.md](05-padroes-de-projeto.md).
 - **A exceção nomeada:** o processamento da IA roda em segundo plano, fora de qualquer requisição — portanto **sem usuário**. A autorização é conferida uma vez, na rota que o dispara (`POST /consultations/{id}/audio`, só o médico dono da consulta); a tarefa recebe só o id da consulta e grava só o que a IA produz (status, transcrição e laudo), por um caminho próprio, fora das checagens de dono. Detalhe no [05-padroes-de-projeto.md](05-padroes-de-projeto.md).
+
+### Quem muda o status do agendamento
+
+| De → para | Médico | Recepcionista | Paciente | Condição |
+|-----------|:------:|:-------------:|:--------:|----------|
+| `agendado` → `confirmado` | — | ✅ | — | é o check-in na recepção |
+| `agendado` → `cancelado` | — | ✅ | ✅ o próprio | o paciente, só antes do início |
+| `confirmado` → `cancelado` | — | ✅ | — | — |
+| `agendado` → `faltou` | — | ✅ | — | só depois do fim do horário |
+| `agendado` → `realizado` | ✅ só pela consulta | — | — | médico dono do agendamento |
+| `confirmado` → `realizado` | ✅ só pela consulta | — | — | médico dono do agendamento |
+
+- **A matriz é o código:** cada linha é uma entrada de `QUEM_PODE` (`backend/app/models/enums.py`), e a `TRANSICOES_VALIDAS` é derivada dela. Par fora da tabela, como `confirmado` → `faltou` (quem fez o check-in está na clínica), responde **409**; par da tabela pedido por outro perfil, **403**. `realizado`, `cancelado` e `faltou` são terminais.
+- **`realizado` só pela consulta:** nenhum clique marca o atendimento. Ele nasce no `POST /consultations/` com o `appointment_id`, junto com a consulta e o vínculo, numa transação só. Pela rota de status, que é da recepção e do paciente, `realizado` responde **409** "O atendimento é registrado pela gravação da consulta."
+- O ciclo em diagrama está no [08-modelo-fisico-bd.md](08-modelo-fisico-bd.md), e a tabela-verdade e as guardas, no [05-padroes-de-projeto.md](05-padroes-de-projeto.md).
 
 ### Quem vê e quem altera o prontuário
 
