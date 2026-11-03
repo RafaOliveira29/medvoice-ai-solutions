@@ -11,6 +11,14 @@ import { idDoAgendamento } from '../../utils/atendimento';
 import { Observable, of } from 'rxjs';
 import { map, switchMap, tap } from 'rxjs/operators';
 
+// O 409 de "já vinculado" só se distingue dos outros pelo texto; se o back mudar a frase, a tela perde só o aviso extra.
+const MENSAGEM_JA_VINCULADO = 'Esse agendamento já tem uma consulta registrada.';
+
+function detalheDe(err: HttpErrorResponse): string | null {
+  const detalhe: unknown = err.error?.detail;
+  return typeof detalhe === 'string' ? detalhe : null;
+}
+
 @Component({
   selector: 'app-consultation-recording',
   standalone: true,
@@ -35,6 +43,8 @@ export class ConsultationRecordingComponent implements OnInit, OnDestroy {
 
   private appointmentId = signal<number | null>(null);
   atendeAgendamento = computed(() => this.appointmentId() !== null);
+  recusaDoAgendamento = signal<string | null>(null);
+  agendamentoJaVinculado = computed(() => this.recusaDoAgendamento() === MENSAGEM_JA_VINCULADO);
 
   private consultationId: number | null = null;
   private analyser: AnalyserNode | null = null;
@@ -151,10 +161,26 @@ export class ConsultationRecordingComponent implements OnInit, OnDestroy {
             this.state.set('SESSION_EXPIRED');
             return;
           }
+          if (err instanceof HttpErrorResponse && this.foiRecusaDoAgendamento(err)) {
+            this.recusaDoAgendamento.set(detalheDe(err) ?? 'Não foi possível ligar a gravação a este agendamento.');
+            this.state.set('ERROR');
+            return;
+          }
           this.errorMessage.set('Erro no upload do áudio ou criação da consulta.');
           this.state.set('ERROR');
         }
       });
+  }
+
+  // Recusa definitiva: "Enviar novamente" repetiria o mesmo erro, e o áudio só tem saída como consulta sem vínculo.
+  private foiRecusaDoAgendamento(err: HttpErrorResponse): boolean {
+    return (err.status === 404 || err.status === 409) && this.atendeAgendamento() && this.consultationId === null;
+  }
+
+  salvarSemVinculo(): void {
+    this.appointmentId.set(null);
+    this.recusaDoAgendamento.set(null);
+    this.sendAudio();
   }
 
   private resolveConsultationId(): Observable<number> {

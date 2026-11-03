@@ -11,9 +11,11 @@ import { environment } from '../../../environments/environment';
 
 const CONSULTA: Consultation = { id: 42, paciente_id: 3, medico_id: 7, data: '2026-10-07T10:00:00Z', status: 'processando' };
 
-function falha(status: number) {
-  return throwError(() => new HttpErrorResponse({ status, statusText: 'erro' }));
+function falha(status: number, detail?: string) {
+  return throwError(() => new HttpErrorResponse({ status, statusText: 'erro', error: detail ? { detail } : null }));
 }
+
+const JA_VINCULADO = 'Esse agendamento já tem uma consulta registrada.';
 
 describe('ConsultationRecordingComponent', () => {
   let blob: Blob;
@@ -197,9 +199,133 @@ describe('ConsultationRecordingComponent', () => {
       expect(tela.textContent).toContain('Voltar à Agenda');
       expect(tela.textContent).not.toContain('Voltar ao Perfil');
     });
+
+    describe('recusa do agendamento', () => {
+      function recusa(fixture: ComponentFixture<ConsultationRecordingComponent>): HTMLElement | null {
+        return (fixture.nativeElement as HTMLElement).querySelector('.recusa-do-agendamento');
+      }
+
+      function botao(fixture: ComponentFixture<ConsultationRecordingComponent>, rotulo: string): HTMLButtonElement {
+        const botoes = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button'));
+        return botoes.find(item => item.textContent?.includes(rotulo))!;
+      }
+
+      it.each([
+        [404, 'Agendamento não encontrado'],
+        [409, 'Esse agendamento é de outro paciente.'],
+        [409, 'Essa mudança de status não é permitida.']
+      ])('%i "%s" mostra o motivo e a consequência, com o áudio guardado', async (status, detalhe) => {
+        consultas.createConsultation.mockReturnValueOnce(falha(status, detalhe));
+
+        const fixture = await gravarEFinalizar();
+        const tela = recusa(fixture)!;
+
+        expect(tela.textContent).toContain('A gravação não foi ligada ao agendamento');
+        expect(tela.textContent).toContain(detalhe);
+        expect(tela.textContent).toContain('A gravação de 00:00 continua guardada nesta tela.');
+        expect(tela.textContent).toContain('a consulta fica só no prontuário do paciente e o agendamento não muda.');
+        expect(tela.textContent).not.toContain('Ela será separada');
+        expect(tela.textContent).not.toContain('Enviar novamente');
+        expect(fixture.componentInstance.hasPendingAudio()).toBe(true);
+        expect(consultas.uploadConsultationAudio).not.toHaveBeenCalled();
+        expect(router.navigate).not.toHaveBeenCalled();
+      });
+
+      it('"já vinculado" avisa antes do clique que a consulta será separada', async () => {
+        consultas.createConsultation.mockReturnValueOnce(falha(409, JA_VINCULADO));
+
+        const fixture = await gravarEFinalizar();
+
+        expect(recusa(fixture)!.textContent).toContain(JA_VINCULADO);
+        expect(recusa(fixture)!.textContent).toContain('Ela será separada da consulta já registrada neste agendamento.');
+      });
+
+      it('sem o motivo no corpo, mostra um texto próprio', async () => {
+        consultas.createConsultation.mockReturnValueOnce(falha(409));
+
+        const fixture = await gravarEFinalizar();
+
+        expect(recusa(fixture)!.textContent).toContain('Não foi possível ligar a gravação a este agendamento.');
+      });
+
+      it('"Salvar sem ligar" reenvia o mesmo áudio com o POST sem o campo e segue ao processamento', async () => {
+        consultas.createConsultation.mockReturnValueOnce(falha(409, JA_VINCULADO));
+        consultas.uploadConsultationAudio.mockReturnValue(of(CONSULTA));
+        const fixture = await gravarEFinalizar();
+
+        botao(fixture, 'Salvar sem ligar à agenda').click();
+
+        expect(consultas.createConsultation.mock.calls[1][0]).toStrictEqual({ paciente_id: 3 });
+        expect(consultas.uploadConsultationAudio).toHaveBeenCalledExactlyOnceWith(42, blob);
+        expect(router.navigate).toHaveBeenCalledWith(['/patients', 3, 'consultations', 42, 'process']);
+      });
+
+      it('falha depois de "Salvar sem ligar" cai no erro genérico, sem repetir a recusa', async () => {
+        consultas.createConsultation.mockReturnValueOnce(falha(409, JA_VINCULADO)).mockReturnValueOnce(falha(409, 'Outro conflito'));
+        const fixture = await gravarEFinalizar();
+
+        botao(fixture, 'Salvar sem ligar à agenda').click();
+        fixture.detectChanges();
+
+        const tela = fixture.nativeElement as HTMLElement;
+        expect(recusa(fixture)).toBeNull();
+        expect(tela.textContent).toContain('Enviar novamente');
+        expect(tela.textContent).toContain('Voltar ao Perfil');
+      });
+
+      it('"Descartar" volta à agenda sem criar consulta', async () => {
+        consultas.createConsultation.mockReturnValueOnce(falha(404, 'Agendamento não encontrado'));
+        const fixture = await gravarEFinalizar();
+
+        botao(fixture, 'Descartar e voltar à agenda').click();
+
+        expect(consultas.createConsultation).toHaveBeenCalledTimes(1);
+        expect(router.navigate).toHaveBeenCalledWith(['/agenda']);
+      });
+
+      it.each([404, 409])('%i no upload, com a consulta já criada, é erro genérico com reenvio', async status => {
+        consultas.uploadConsultationAudio.mockReturnValueOnce(falha(status, 'Recusado'));
+
+        const fixture = await gravarEFinalizar();
+
+        expect(recusa(fixture)).toBeNull();
+        expect((fixture.nativeElement as HTMLElement).textContent).toContain('Enviar novamente');
+      });
+
+      it.each([0, 500])('%i no POST é transitório: erro genérico, e o reenvio repete o mesmo vínculo', async status => {
+        consultas.createConsultation.mockReturnValueOnce(falha(status));
+        consultas.uploadConsultationAudio.mockReturnValue(of(CONSULTA));
+        const fixture = await gravarEFinalizar();
+
+        expect(recusa(fixture)).toBeNull();
+        botao(fixture, 'Enviar novamente').click();
+
+        expect(consultas.createConsultation).toHaveBeenNthCalledWith(2, { paciente_id: 3, appointment_id: 12 });
+      });
+
+      it('401 no POST segue na sessão expirada, não na recusa', async () => {
+        consultas.createConsultation.mockReturnValueOnce(falha(401));
+
+        const fixture = await gravarEFinalizar();
+
+        expect(fixture.componentInstance.state()).toBe('SESSION_EXPIRED');
+        expect(recusa(fixture)).toBeNull();
+      });
+    });
   });
 
   describe('fora da agenda', () => {
+    it.each([404, 409])('POST com %i segue no erro genérico, sem a tela de recusa', async status => {
+      consultas.createConsultation.mockReturnValueOnce(falha(status, 'Recusado'));
+
+      const fixture = await gravarEFinalizar();
+      const tela = fixture.nativeElement as HTMLElement;
+
+      expect(tela.querySelector('.recusa-do-agendamento')).toBeNull();
+      expect(tela.textContent).toContain('Erro no upload do áudio ou criação da consulta.');
+      expect(tela.textContent).toContain('Enviar novamente');
+    });
+
     it('cancelar segue indo ao perfil', async () => {
       const fixture = await gravar();
 

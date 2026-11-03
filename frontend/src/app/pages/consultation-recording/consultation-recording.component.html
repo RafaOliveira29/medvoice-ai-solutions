@@ -7,7 +7,24 @@
     </button>
   </header>
 
-  <div class="error-container" *ngIf="state() === 'ERROR'">
+  <div class="error-container recusa-do-agendamento" *ngIf="state() === 'ERROR' && recusaDoAgendamento() as recusa">
+    <div class="icon-circle warning">
+      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+    </div>
+    <h2>A gravação não foi ligada ao agendamento</h2>
+    <p>{{ recusa }}</p>
+    <p>A gravação de {{ formattedTime() }} continua guardada nesta tela.</p>
+    <p>
+      Se salvar sem ligar, a consulta fica só no prontuário do paciente e o agendamento não muda.
+      <ng-container *ngIf="agendamentoJaVinculado()">Ela será separada da consulta já registrada neste agendamento.</ng-container>
+    </p>
+    <div class="error-actions mt-4">
+      <button class="btn-primary" (click)="salvarSemVinculo()">Salvar sem ligar à agenda</button>
+      <button class="btn-primary btn-ghost" (click)="cancelRecording()">Descartar e voltar à agenda</button>
+    </div>
+  </div>
+
+  <div class="error-container" *ngIf="state() === 'ERROR' && !recusaDoAgendamento()">
     <div class="icon-circle error">
       <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
     </div>

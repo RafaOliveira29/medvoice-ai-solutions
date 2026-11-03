@@ -86,7 +86,7 @@ Fora de `app/`, na própria pasta `backend/`:
 | `patient-form` | `/patients/new` e `/patients/edit/:id` | Cadastro e edição (Reactive Forms) |
 | `patient-profile` | `/patients/:id` | Perfil do paciente + histórico de consultas + receituário |
 | `consultation-start` | `.../consultations/new` | Tela de início da consulta; vinda do **Atender** da agenda, repassa o `appointment_id` à gravação |
-| `consultation-recording` | `.../consultations/record` | Gravação de áudio + ondas em tempo real; cria a consulta com o `appointment_id` da URL, quando houver; se a sessão expirar no envio, pede o login ali mesmo e reenvia o áudio guardado |
+| `consultation-recording` | `.../consultations/record` | Gravação de áudio + ondas em tempo real; cria a consulta com o `appointment_id` da URL, quando houver, e, se o agendamento for recusado, guarda o áudio e oferece salvar sem vínculo; se a sessão expirar no envio, pede o login ali mesmo e reenvia o áudio guardado |
 | `consultation-processing` | `.../:consultationId/process` | Tela de "processando" com polling |
 | `consultation-report` | `.../:consultationId/report` | Visualização e edição do laudo + vínculo de receitas (multiselect) |
 | `prescription-form` | `.../prescriptions/new` e `.../prescriptions/:prescriptionId/edit` | Cadastro/edição de receita + vínculo de laudos (multiselect) |
