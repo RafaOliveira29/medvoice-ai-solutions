@@ -1,4 +1,4 @@
-import { CausaDoErro, StatusConsulta } from './enums';
+import { CausaDoErro, OrigemConsulta, StatusConsulta } from './enums';
 
 export interface Consultation {
   id?: number;
@@ -10,11 +10,24 @@ export interface Consultation {
   laudo?: string;
   status: StatusConsulta;
   erro_detalhe?: CausaDoErro | null;
+  origem?: OrigemConsulta;
+  titulo?: string | null;
+  clinica_origem?: string | null;
+  medico_externo?: string | null;
+  data_documento?: string | null;
 }
 
 export interface NovaConsulta {
   paciente_id: number;
   appointment_id?: number;
+}
+
+export interface NovoLaudoImportado {
+  titulo: string;
+  clinica_origem: string;
+  medico_externo?: string;
+  data_documento: string;
+  laudo: string;
 }
 
 export const ROTULO_STATUS_CONSULTA: Record<StatusConsulta, string> = {

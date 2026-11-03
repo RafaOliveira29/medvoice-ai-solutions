@@ -94,7 +94,7 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 | Agendar (`/agendar`) | sem acesso | ✅ para um paciente | ✅ para si |
 | Lista, cadastro e edição de paciente (`/patients`, `/patients/new`, `/patients/edit/:id`) | ✅ | ✅ | sem acesso |
 | Perfil do paciente (`/patients/:id`, com histórico clínico) | ✅ | vai para a **edição do cadastro** (`/patients/edit/:id`) | sem acesso |
-| Consulta (iniciar, gravar, processar, laudo) e receita | ✅ | sem acesso | sem acesso |
+| Consulta (iniciar, gravar, processar, importar laudo, laudo) e receita | ✅ | sem acesso | sem acesso |
 | Portal do paciente (`/portal`)¹ | sem acesso | sem acesso | ✅ |
 | Primeiro acesso do paciente (`/acesso/:token`), aberto **sem sessão** | vai para `/agenda` | vai para `/agenda` | vai para `/portal` |
 
@@ -342,3 +342,10 @@ Se algo falhar em qualquer ponto, o `except` primeiro **desfaz a transação** (
 - O `PUT /consultations/{id}` aceita **só** o `laudo` e as receitas vinculadas (`prescription_ids`); qualquer outro campo enviado é ignorado. Status, transcrição e caminho do áudio só mudam pelo upload e pelo processamento (Passos 4 a 7). Do mesmo jeito, `POST /consultations/` aceita só o `paciente_id` e o `appointment_id` opcional: toda consulta nasce `pendente`, sem laudo e com o médico da sessão como dono, que nenhuma edição troca.
 - **Salvar é liberar ao paciente:** a primeira vez que o médico salva um laudo não vazio, com o processamento já terminado (`finalizada` ou `erro_processamento`), grava `liberado_em` — a resposta passa a trazer a data, e o laudo aparece no portal do paciente. Edições seguintes não mudam a data (o paciente vê sempre a versão atual). Salvar com a consulta ainda `pendente` ou `processando` não libera, e enviar um áudio novo tira a liberação até o médico salvar de novo — a IA vai reescrever o laudo.
 - O histórico de consultas do perfil vem de `GET /patients/{id}/consultations` (só o médico); `GET /patients/{id}` traz apenas os dados cadastrais, sem laudos nem transcrições, porque também é lido pela recepcionista. O paciente usa o portal (`/me`), nunca essas rotas.
+
+## Importar um laudo de outra clínica
+
+- O botão **Importar Laudo**, no card **Histórico Clínico** do perfil, abre `/patients/:id/consultations/import`, só para o médico.
+- O médico cola o texto e informa título (2 a 120 caracteres), clínica de origem (2 a 120), médico que assinou (opcional, até 120), data do documento (nunca futura, pelo dia do relógio local) e o laudo (mínimo de 20 caracteres, sem contar os espaços das bordas). A tela avisa antes de salvar que o laudo fica somente leitura e não vai para o portal.
+- O envio é um `POST /patients/{id}/consultations/import` em JSON; depois do 201, a tela volta ao perfil. O campo do médico vazio não vai no corpo.
+- **Sessão vencida ao importar (401):** como na edição do laudo e na receita, o texto colado fica na tela e o login aparece ali mesmo. A mesma conta reenvia sozinha, num único `POST`; com outra conta, nada sai sem o clique. Outros erros (422, 403, 404, servidor ou rede fora) mostram o motivo, com o texto preservado.
