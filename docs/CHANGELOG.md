@@ -7,6 +7,7 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ## 2026-11-03
 
+- 🔗 **Agenda: a consulta gravada fecha o agendamento.** O `POST /consultations/` aceita o `appointment_id` opcional: a consulta, o vínculo e o status `realizado` entram numa transação só. Agendamento de outro médico responde 404, igual ao inexistente; de outro paciente, já vinculado, cancelado ou com falta, 409, sem gravar nada; dois pedidos ao mesmo tempo gravam uma consulta só. Sem o campo, nada muda, e a resposta da consulta não ganhou campo.
 - 🕒 **Agenda: horários livres.** Nova rota `GET /doctors/{id}/free-slots?data=`, para os três perfis, que devolve só início e fim de cada horário livre do médico no dia, nunca quem ocupa os outros. Agendado e confirmado somem da lista; cancelado volta. O paciente vê com a antecedência mínima e a equipe vê o que ainda não começou, a mesma regra do agendamento. Dia passado, além do prazo ou sem janela devolve lista vazia; médico inexistente ou inativo, 404.
 - 🩺 **Agenda: escolher o médico.** Nova rota `GET /doctors[?specialty=]`, para os três perfis, que lista os médicos ativos por nome com id, nome e especialidade, e nada mais: nem e-mail, nem CRM, nem a situação da conta (`DoctorPublicResponse`, lista fechada de campos).
 
