@@ -1,6 +1,6 @@
 # 05 — Padrões de Projeto e Arquitetura
 
-**Última atualização:** 2026-10-21
+**Última atualização:** 2026-11-03
 
 Os padrões abaixo foram **verificados no código-fonte** (não apenas na documentação).
 
@@ -90,6 +90,7 @@ Mostrar ao paciente **só** horários realmente livres é a única regra algorí
 - **Os horários são locais, a comparação é em UTC:** cada horário é montado com o `combinar()` (data + hora no fuso da clínica, recebido por parâmetro) e comparado com instantes em UTC — o agendamento das 11:00 UTC ocupa o horário das 08:00 de Brasília. O `combinar()` lê a configuração só quando o fuso não é informado, e por isso o motor nunca a carrega.
 - **Os almoços e os dois turnos:** o intervalo entre duas janelas do mesmo dia simplesmente não gera horário — não existe parâmetro de bloqueios.
 - **Provado por mutação:** trocar o `<=` da grade por `<`, ou o "a partir de" do passado por "depois de", ou acrescentar `cancelado` à constante derruba os testes do critério correspondente.
+- **Quem chama:** o `AppointmentService`, nos dois lados da mesma regra: `horarios_livres` monta a lista que a tela mostra (`GET /doctors/{id}/free-slots`) e `_agendar` confere o horário recebido antes de gravar. A antecedência sai do perfil de quem pede, e um teste confere que todo horário oferecido é aceito no agendamento, pelo paciente e pela recepção.
 
 ### Máquina de estados do agendamento: uma tabela-verdade
 As mudanças de status do agendamento não são `if`s espalhados pelas rotas: são uma tabela, `QUEM_PODE` (`models/enums.py`), que diz para cada par (status atual, status novo) quais perfis podem fazê-lo. A `TRANSICOES_VALIDAS` é derivada dela, para as duas nunca divergirem. A função pura `validar_transicao` (`services/appointment.py`) aplica a tabela e duas guardas de tempo.

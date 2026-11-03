@@ -5,6 +5,11 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ---
 
+## 2026-11-03
+
+- 🕒 **Agenda: horários livres.** Nova rota `GET /doctors/{id}/free-slots?data=`, para os três perfis, que devolve só início e fim de cada horário livre do médico no dia, nunca quem ocupa os outros. Agendado e confirmado somem da lista; cancelado volta. O paciente vê com a antecedência mínima e a equipe vê o que ainda não começou, a mesma regra do agendamento. Dia passado, além do prazo ou sem janela devolve lista vazia; médico inexistente ou inativo, 404.
+- 🩺 **Agenda: escolher o médico.** Nova rota `GET /doctors[?specialty=]`, para os três perfis, que lista os médicos ativos por nome com id, nome e especialidade, e nada mais: nem e-mail, nem CRM, nem a situação da conta (`DoctorPublicResponse`, lista fechada de campos).
+
 ## 2026-10-21
 
 - 👋 **O primeiro acesso termina convidando a agendar.** Depois de criar a senha, o assistente do link (`/acesso`) ganhou o passo "Sua consulta": "Sua conta está pronta. Quer agendar a sua primeira consulta?", com **Agendar agora** (`/agendar`) e **Agora não** (`/portal`). Antes, a tela ia direto ao portal. Os três passos anteriores não mudaram. Fluxo no [04-fluxo-ponta-a-ponta.md](04-fluxo-ponta-a-ponta.md).

@@ -1,11 +1,12 @@
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Optional
+from zoneinfo import ZoneInfo
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.config import settings
 from app.exceptions import BusinessRuleError, ForbiddenError, InvalidDataError, NotFoundError
 from app.models.appointment import Appointment
-from app.models.enums import QUEM_PODE, TRANSICOES_VALIDAS, OrigemAgendamento, Papel, StatusAgendamento
+from app.models.enums import QUEM_PODE, TRANSICOES_VALIDAS, Especialidade, OrigemAgendamento, Papel, StatusAgendamento
 from app.models.user import User
 from app.repositories.appointment import AppointmentRepository
 from app.repositories.doctor_schedule import DoctorScheduleRepository
@@ -13,8 +14,9 @@ from app.repositories.patient import PatientRepository
 from app.repositories.user import UserRepository
 from app.schemas.appointment import AppointmentCreate, AppointmentResponse, MeAppointmentCreate
 from app.schemas.auth import CurrentUser
+from app.schemas.doctor import DoctorPublicResponse, FreeSlotResponse
 from app.services.policies import MENSAGEM_PACIENTE_NAO_ENCONTRADO, medico_da_agenda, prontuario_da_sessao
-from app.services.scheduling import STATUS_QUE_OCUPAM_O_HORARIO, Janela, gerar_slots_livres
+from app.services.scheduling import STATUS_QUE_OCUPAM_O_HORARIO, Janela, Ocupacao, gerar_slots_livres
 from app.utils.datetime import agora, combinar, fuso_local
 
 MENSAGEM_TRANSICAO_INVALIDA = "Essa mudança de status não é permitida."
@@ -57,6 +59,36 @@ class AppointmentService:
         self.users = UserRepository(db)
         self.patients = PatientRepository(db)
         self.schedules = DoctorScheduleRepository(db)
+
+    def medicos_ativos(self, specialty: Optional[Especialidade]) -> list[DoctorPublicResponse]:
+        return [
+            DoctorPublicResponse(id=medico.id, name=medico.name, specialty=medico.specialty)
+            for medico in self.users.listar_medicos_ativos(specialty)
+        ]
+
+    def horarios_livres(self, medico_id: int, dia: date, usuario: CurrentUser) -> list[FreeSlotResponse]:
+        medico = self.users.get_medico_ativo(medico_id)
+        if medico is None:
+            raise NotFoundError(MENSAGEM_MEDICO_NAO_ENCONTRADO)
+        fuso = fuso_local()
+        momento = agora()
+        # além do prazo é um dia sem horário, não um erro; o dia que já passou a própria grade deixa vazio
+        if self._alem_do_prazo(dia, momento, fuso):
+            return []
+        inicio, fim = self._periodo(dia, dia)
+        ocupados = [
+            Ocupacao(inicio=ocupado_em, status=status)
+            for ocupado_em, status in self.repository.ocupacoes_do_medico(medico.id, inicio, fim)
+        ]
+        # a mesma regra dos agendamentos: a antecedência é do paciente, e a equipe vê o que ainda não começou
+        antecedencia_min = settings.AGENDA_ANTECEDENCIA_MIN if usuario.role is Papel.PACIENTE else 0
+        slots = gerar_slots_livres(
+            self._janelas(medico.id), medico.duracao_consulta_min, dia, ocupados, momento, antecedencia_min, fuso
+        )
+        return [
+            FreeSlotResponse(inicio=slot.inicio.astimezone(timezone.utc), fim=slot.fim.astimezone(timezone.utc))
+            for slot in slots
+        ]
 
     def listar_agenda(
         self, usuario: CurrentUser, data_inicio: date, data_fim: date, medico_id: Optional[int]
@@ -123,8 +155,8 @@ class AppointmentService:
         antecedencia_min: int,
         usuario: CurrentUser,
     ) -> AppointmentResponse:
-        medico = self.users.get_by_id(medico_id)
-        if medico is None or medico.role is not Papel.MEDICO or not medico.is_active:
+        medico = self.users.get_medico_ativo(medico_id)
+        if medico is None:
             raise NotFoundError(MENSAGEM_MEDICO_NAO_ENCONTRADO)
         if self.patients.get_by_id(paciente_id) is None:
             raise NotFoundError(MENSAGEM_PACIENTE_NAO_ENCONTRADO)
@@ -156,15 +188,23 @@ class AppointmentService:
         fuso = fuso_local()
         momento = agora()
         dia = inicio.astimezone(fuso).date()
-        if dia > momento.astimezone(fuso).date() + timedelta(days=settings.AGENDA_DIAS_FUTUROS_MAX):
+        if self._alem_do_prazo(dia, momento, fuso):
             return False
-        janelas = [
-            Janela(dia_semana=janela.dia_semana, hora_inicio=janela.hora_inicio, hora_fim=janela.hora_fim)
-            for janela in self.schedules.janelas_do_medico(medico.id)
-        ]
         # os ocupados ficam de fora aqui: a ocupação tem a própria mensagem, conferida logo depois
-        grade = gerar_slots_livres(janelas, medico.duracao_consulta_min, dia, [], momento, antecedencia_min, fuso)
+        grade = gerar_slots_livres(
+            self._janelas(medico.id), medico.duracao_consulta_min, dia, [], momento, antecedencia_min, fuso
+        )
         return any(slot.inicio == inicio for slot in grade)
+
+    def _janelas(self, medico_id: int) -> list[Janela]:
+        return [
+            Janela(dia_semana=janela.dia_semana, hora_inicio=janela.hora_inicio, hora_fim=janela.hora_fim)
+            for janela in self.schedules.janelas_do_medico(medico_id)
+        ]
+
+    @staticmethod
+    def _alem_do_prazo(dia: date, momento: datetime, fuso: ZoneInfo) -> bool:
+        return dia > momento.astimezone(fuso).date() + timedelta(days=settings.AGENDA_DIAS_FUTUROS_MAX)
 
     @staticmethod
     def _periodo(data_inicio: date, data_fim: date) -> tuple[datetime, datetime]:

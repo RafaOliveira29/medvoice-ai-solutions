@@ -1,6 +1,6 @@
 # 06 — Stack Tecnológica
 
-**Última atualização:** 2026-10-21
+**Última atualização:** 2026-11-03
 
 ---
 
@@ -57,7 +57,7 @@ O `config.py` (pydantic-settings) lê o `backend/.env` pelo **caminho absoluto**
 | `MAX_UPLOAD_BYTES` | — | `26214400` (25 MB) | Tamanho máximo de upload |
 | `TIMEZONE` | — | `America/Sao_Paulo` | Fuso horário de referência |
 | `AGENDA_ANTECEDENCIA_MIN` | — | `60` | Antecedência mínima, em minutos, para o **paciente** agendar: um horário que começa antes de agora + antecedência não é oferecido a ele (a recepção encaixa qualquer horário da grade que ainda não começou) |
-| `AGENDA_DIAS_FUTUROS_MAX` | — | `30` | Até quantos dias à frente a agenda aceita um agendamento |
+| `AGENDA_DIAS_FUTUROS_MAX` | — | `30` | Até quantos dias à frente a agenda aceita um agendamento e mostra horários livres |
 | `EMAIL_PROVIDER` | — | `console` | Como o e-mail sai: `console` (impresso no terminal do backend, sem rede) ou `smtp` (envio real) |
 | `EMAIL_FROM` | com `smtp` | vazio | Remetente, já verificado no provedor (ex.: `MedVoice <endereco@provedor.com>`) |
 | `SMTP_HOST` | com `smtp` | vazio | Servidor SMTP do provedor |

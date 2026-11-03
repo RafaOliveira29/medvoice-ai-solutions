@@ -1,6 +1,6 @@
 # 04 — Fluxo Ponta a Ponta
 
-**Última atualização:** 2026-10-21
+**Última atualização:** 2026-11-03
 
 Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada etapa.
 
@@ -27,6 +27,7 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 | `GET /appointments` (agenda por período) | ✅ só a própria | ✅ de qualquer médico | — |
 | `POST /appointments` · `PATCH /appointments/{id}/status` (agendar, confirmar, cancelar, marcar falta) | — | ✅ | — |
 | `GET /me/appointments` · `POST /me/appointments` · `PATCH /me/appointments/{id}/status` (a própria agenda, só cancelar) | — | — | ✅ só o próprio |
+| `GET /doctors` · `GET /doctors/{id}/free-slots` (escolher o médico e o horário) | ✅ | ✅ | ✅ |
 
 - **Duas checagens, nesta ordem:** o **papel** é conferido na rota (quem está fora da coluna recebe 403); o **dono** do registro, depois, no service. O que um médico não pode alterar — a consulta ou a receita de outro médico — devolve **404**, com a **mesma** resposta de um id que não existe (`{"detail": "Consulta não encontrada"}`, `"Receita não encontrada"`, `"Paciente não encontrado"`): a resposta não revela que o registro existe. A regra de produto por trás está no [02-arquitetura.md](02-arquitetura.md#quem-vê-e-quem-altera-o-prontuário).
 - **A recepcionista** cadastra, lista e edita pacientes, mas não lê conteúdo clínico: o histórico de um paciente devolve 403 para ela — a função dela não exige laudo nem receita. Excluir um paciente também não é dela.
@@ -56,7 +57,7 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 - **Meus dados** (`/portal#meus-dados`, o item do menu): nome e e-mail só para leitura — o e-mail é o login —, e idade, sexo, telefone e observações editáveis em **Editar**, com a régua do servidor (idade inteira de 0 a 150, observações até 1000 caracteres). Como o paciente vê os valores atuais antes de editar, o campo que ele apaga é enviado vazio e limpa o dado.
 - **Conta sem prontuário:** "Sua conta ainda não está ligada a um prontuário. Fale com a recepção." no lugar das duas seções, sem derrubar a sessão. Falha de conexão mostra **Tentar novamente**.
 
-### A agenda (`/appointments` e `/me/appointments`)
+### A agenda (`/appointments`, `/me/appointments` e `/doctors`)
 
 > Backend pronto; as telas da agenda chegam na entrega do frontend.
 
@@ -68,7 +69,11 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 | `GET /me/appointments?data_inicio=&data_fim=` | paciente | igual ao da equipe | **200** só os do próprio prontuário |
 | `POST /me/appointments` | paciente | `{"medico_id", "inicio"}` | **201** com origem `paciente` |
 | `PATCH /me/appointments/{id}/status` | paciente | `{"status": "cancelado"}` | **200** · **404** se não for dele |
+| `GET /doctors[?specialty=]` | os três perfis | especialidade opcional | **200** `[{"id", "name", "specialty"}]`, por nome · **422** especialidade fora da lista |
+| `GET /doctors/{id}/free-slots?data=` | os três perfis | dia `AAAA-MM-DD` no fuso da clínica | **200** `[{"inicio", "fim"}]`, em ordem, em UTC e em ISO-8601 com fuso · **404** médico inexistente ou inativo · **422** dia ausente ou inválido |
 
+- **Os médicos que aparecem:** só as contas de médico ativas, com id, nome e especialidade e mais nada: um paciente entra por um link de e-mail, e nada dos dados de funcionário (e-mail, CRM, situação da conta) chega a ele. Não há rota de especialidades: a tela tira as opções da própria lista, e só aparece especialidade que tem médico.
+- **Os horários livres:** só início e fim, nunca quem ocupa os outros horários (a consulta ao banco lê só o início e o status dos agendamentos do dia, sem o paciente). Um horário agendado ou confirmado some da lista; cancelado, volta. Para o **paciente** o corte é agora + `AGENDA_ANTECEDENCIA_MIN`; para a equipe, o horário que ainda não começou — a mesma regra do agendamento, e todo horário oferecido é aceito por ele. Dia que já passou, além de `AGENDA_DIAS_FUTUROS_MAX` ou sem janela de atendimento devolve **200** com a lista vazia: para a tela é um dia sem horário, não um erro.
 - **O agendamento devolvido:** `{"id", "inicio", "fim", "status", "origem", "medico_id", "medico_nome", "medico_especialidade", "paciente_id", "paciente_nome", "consultation_id"}`, com as datas em ISO-8601 com fuso.
 - **Escopo:** a recepção vê a agenda da clínica inteira e filtra por médico; o médico vê só a própria — sem `medico_id`, a dele; com o id de outro, **403** `{"detail": "Você só pode ver a própria agenda."}` (nunca trocado em silêncio pelo dele); o paciente, só pelo `/me`, só os do próprio prontuário.
 - **Agendar:** o `fim` sai da duração da consulta do médico, a origem sai da rota e quem criou sai da sessão. O início tem de ser um horário da grade do médico (as janelas de atendimento), ainda não começado e até `AGENDA_DIAS_FUTUROS_MAX` dias à frente; para o **paciente**, também com a antecedência de `AGENDA_ANTECEDENCIA_MIN` minutos (a recepção encaixa quem está no balcão em qualquer horário que ainda não começou). Médico inexistente ou inativo e paciente inexistente → **404**. As três recusas de horário são **409**, cada uma com a sua mensagem — a tela mostra o `detail` e recarrega os horários:
