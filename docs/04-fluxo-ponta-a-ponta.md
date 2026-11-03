@@ -1,6 +1,6 @@
 # 04 — Fluxo Ponta a Ponta
 
-**Última atualização:** 2026-10-21
+**Última atualização:** 2026-11-03
 
 Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada etapa.
 
@@ -24,6 +24,10 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 | `GET /consultations/{id}/audio` (ouvir a gravação) | ✅ de qualquer médico | — | — |
 | `/prescriptions/…` — ler / alterar (`PUT`, `DELETE`) | ✅ lê de qualquer médico; altera só as suas | — | — |
 | `GET /me/patient` · `PUT /me/patient` · `GET /me/consultations` (portal do paciente) | — | — | ✅ só o próprio |
+| `GET /appointments` (agenda por período) | ✅ só a própria | ✅ de qualquer médico | — |
+| `POST /appointments` · `PATCH /appointments/{id}/status` (agendar, confirmar, cancelar, marcar falta) | — | ✅ | — |
+| `GET /me/appointments` · `POST /me/appointments` · `PATCH /me/appointments/{id}/status` (a própria agenda, só cancelar) | — | — | ✅ só o próprio |
+| `GET /doctors` · `GET /doctors/{id}/free-slots` (escolher o médico e o horário) | ✅ | ✅ | ✅ |
 
 - **Duas checagens, nesta ordem:** o **papel** é conferido na rota (quem está fora da coluna recebe 403); o **dono** do registro, depois, no service. O que um médico não pode alterar — a consulta ou a receita de outro médico — devolve **404**, com a **mesma** resposta de um id que não existe (`{"detail": "Consulta não encontrada"}`, `"Receita não encontrada"`, `"Paciente não encontrado"`): a resposta não revela que o registro existe. A regra de produto por trás está no [02-arquitetura.md](02-arquitetura.md#quem-vê-e-quem-altera-o-prontuário).
 - **A recepcionista** cadastra, lista e edita pacientes, mas não lê conteúdo clínico: o histórico de um paciente devolve 403 para ela — a função dela não exige laudo nem receita. Excluir um paciente também não é dela.
@@ -53,35 +57,96 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 - **Meus dados** (`/portal#meus-dados`, o item do menu): nome e e-mail só para leitura — o e-mail é o login —, e idade, sexo, telefone e observações editáveis em **Editar**, com a régua do servidor (idade inteira de 0 a 150, observações até 1000 caracteres). Como o paciente vê os valores atuais antes de editar, o campo que ele apaga é enviado vazio e limpa o dado.
 - **Conta sem prontuário:** "Sua conta ainda não está ligada a um prontuário. Fale com a recepção." no lugar das duas seções, sem derrubar a sessão. Falha de conexão mostra **Tentar novamente**.
 
+### A agenda (`/appointments`, `/me/appointments` e `/doctors`)
+
+| Rota | Quem | Entrada | Resposta |
+|------|------|---------|----------|
+| `GET /appointments?data_inicio=&data_fim=[&medico_id=]` | médico, recepção | dias `AAAA-MM-DD` no fuso da clínica, de 1 a 7 dias inclusivos | **200** lista de agendamentos (abaixo), por início · **400** período inválido · **403** médico pedindo a agenda de outro |
+| `POST /appointments` | recepção | `{"medico_id", "paciente_id", "inicio"}` (`inicio` com fuso) | **201** o agendamento, com origem `recepcao` · **404** · **409** · **422** |
+| `PATCH /appointments/{id}/status` | recepção | `{"status"}` | **200** o agendamento · **400** · **403** · **404** · **409** |
+| `GET /me/appointments?data_inicio=&data_fim=` | paciente | igual ao da equipe | **200** só os do próprio prontuário |
+| `POST /me/appointments` | paciente | `{"medico_id", "inicio"}` | **201** com origem `paciente` |
+| `PATCH /me/appointments/{id}/status` | paciente | `{"status": "cancelado"}` | **200** · **404** se não for dele |
+| `GET /doctors[?specialty=]` | os três perfis | especialidade opcional | **200** `[{"id", "name", "specialty"}]`, por nome · **422** especialidade fora da lista |
+| `GET /doctors/{id}/free-slots?data=` | os três perfis | dia `AAAA-MM-DD` no fuso da clínica | **200** `[{"inicio", "fim"}]`, em ordem, em UTC e em ISO-8601 com fuso · **404** médico inexistente ou inativo · **422** dia ausente ou inválido |
+
+- **Os médicos que aparecem:** só as contas de médico ativas, com id, nome e especialidade e mais nada: um paciente entra por um link de e-mail, e nada dos dados de funcionário (e-mail, CRM, situação da conta) chega a ele. Não há rota de especialidades: a tela tira as opções da própria lista, e só aparece especialidade que tem médico.
+- **Os horários livres:** só início e fim, nunca quem ocupa os outros horários (a consulta ao banco lê só o início e o status dos agendamentos do dia, sem o paciente). Um horário agendado ou confirmado some da lista; cancelado, volta. Para o **paciente** o corte é agora + `AGENDA_ANTECEDENCIA_MIN`; para a equipe, o horário que ainda não começou — a mesma regra do agendamento, e todo horário oferecido é aceito por ele. Dia que já passou, além de `AGENDA_DIAS_FUTUROS_MAX` ou sem janela de atendimento devolve **200** com a lista vazia: para a tela é um dia sem horário, não um erro.
+- **O agendamento devolvido:** `{"id", "inicio", "fim", "status", "origem", "medico_id", "medico_nome", "medico_especialidade", "paciente_id", "paciente_nome", "consultation_id"}`, com as datas em ISO-8601 com fuso.
+- **Escopo:** a recepção vê a agenda da clínica inteira e filtra por médico; o médico vê só a própria — sem `medico_id`, a dele; com o id de outro, **403** `{"detail": "Você só pode ver a própria agenda."}` (nunca trocado em silêncio pelo dele); o paciente, só pelo `/me`, só os do próprio prontuário.
+- **Agendar:** o `fim` sai da duração da consulta do médico, a origem sai da rota e quem criou sai da sessão. O início tem de ser um horário da grade do médico (as janelas de atendimento), ainda não começado e até `AGENDA_DIAS_FUTUROS_MAX` dias à frente; para o **paciente**, também com a antecedência de `AGENDA_ANTECEDENCIA_MIN` minutos (a recepção encaixa quem está no balcão em qualquer horário que ainda não começou). Médico inexistente ou inativo e paciente inexistente → **404**. As três recusas de horário são **409**, cada uma com a sua mensagem — a tela mostra o `detail` e recarrega os horários:
+  - `"Esse horário acabou de ser ocupado."` — outro agendamento ativo do mesmo médico no mesmo início, inclusive quando dois pedidos chegam ao mesmo tempo (o banco decide pelo índice único parcial);
+  - `"Esse horário não está mais disponível."` — fora da grade, já começado, sem a antecedência ou além do prazo;
+  - `"O paciente já tem um agendamento nesse horário."` — o mesmo paciente já tem um agendamento ativo nesse início, com outro médico.
+- **Mudar o status:** pela tabela de transições (ver `docs/05`). Transição que não existe → **409** `"Essa mudança de status não é permitida."`; existe, mas não é do perfil → **403**; falta antes do fim do horário → **400**; o paciente cancelando o que já começou → **409**. `realizado` pela rota → **409** `"O atendimento é registrado pela gravação da consulta."`: ele só nasce quando o médico grava a consulta do agendamento. Cancelar grava quando e quem cancelou.
+- **Atender:** o `POST /consultations/` aceita o `appointment_id` opcional (ver Passo 4). A consulta, o vínculo e o `realizado` entram juntos, numa transação só. O status `realizado` não precisa de nenhum clique a mais.
+- **O id na URL do portal:** é a única rota de ação do `/me` com id. O id é conferido contra o prontuário da sessão antes de qualquer outra coisa: o agendamento de outro paciente responde **404**, igual ao inexistente. As rotas de leitura do portal continuam sem id.
+- **Nada é apagado:** não existe `DELETE` de agendamento; cancelar e marcar falta são mudanças de status.
+
 ### Quais telas cada perfil abre (frontend)
 
 As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`). Quem não está logado vai para `/login`, guardando a tela pedida.
 
 | Tela | Médico | Recepcionista | Paciente |
 |------|:------:|:-------------:|:--------:|
-| `/` (início) | vai para `/patients` | vai para `/patients` | vai para `/portal` |
+| `/` (início) | vai para `/agenda` | vai para `/agenda` | vai para `/portal` |
+| Agenda (`/agenda`) — a mesma tela, três leituras | ✅ a própria | ✅ de todos os médicos | ✅ a própria |
+| Agendar (`/agendar`) | sem acesso | ✅ para um paciente | ✅ para si |
 | Lista, cadastro e edição de paciente (`/patients`, `/patients/new`, `/patients/edit/:id`) | ✅ | ✅ | sem acesso |
 | Perfil do paciente (`/patients/:id`, com histórico clínico) | ✅ | vai para a **edição do cadastro** (`/patients/edit/:id`) | sem acesso |
 | Consulta (iniciar, gravar, processar, laudo) e receita | ✅ | sem acesso | sem acesso |
 | Portal do paciente (`/portal`)¹ | sem acesso | sem acesso | ✅ |
-| Primeiro acesso do paciente (`/acesso/:token`), aberto **sem sessão** | vai para `/patients` | vai para `/patients` | vai para `/portal` |
+| Primeiro acesso do paciente (`/acesso/:token`), aberto **sem sessão** | vai para `/agenda` | vai para `/agenda` | vai para `/portal` |
 
 - **"Sem acesso"** é a tela `/sem-acesso`: "Seu perfil não tem acesso a esta área", com "Voltar ao início" — em vez de uma tela em branco ou de dados de outro perfil.
 - **A recepcionista** clica num paciente da lista e cai direto no formulário de cadastro: ela edita os dados do paciente, mas não vê laudos nem receitas.
 - **Endereço que não existe** cai na página 404, com "Voltar ao início".
-- ¹ O portal do paciente mostra os laudos liberados e os dados dele (ver "A tela do portal", acima). Os agendamentos chegam numa próxima entrega.
+- ¹ O portal do paciente mostra os laudos liberados e os dados dele (ver "A tela do portal", acima). Os agendamentos dele ficam na agenda (`/agenda`, "Meus agendamentos" no menu).
 
 **O menu lateral também muda com o perfil** (`components/sidebar`), e só aparece com sessão — a tela de login não tem menu:
 
 | Médico | Recepcionista | Paciente |
 |--------|---------------|----------|
-| Agenda *(em breve)* · **Pacientes** · Buscar laudos *(em breve)* | Agenda geral *(em breve)* · **Pacientes** · **Novo paciente** | **Início** · Meus agendamentos *(em breve)* · **Meus dados** |
+| **Agenda** · **Pacientes** · Buscar laudos *(em breve)* | **Agenda geral** · **Pacientes** · **Novo paciente** | **Início** · **Meus agendamentos** · **Meus dados** |
 
 - Item de tela que ainda não existe aparece desabilitado, com "em breve", e sem link — nunca leva a um 404.
 - Fica aceso o item da tela aberta; dentro do perfil e das consultas de um paciente, "Pacientes" continua aceso.
 - O rodapé mostra o nome e o perfil de quem entrou e o botão **Sair**, que chama o `POST /auth/logout` e, mesmo se ele falhar (sessão já vencida ou servidor fora do ar) ou não responder em 5 segundos, limpa a sessão da aba e vai para `/login` — o botão nunca fica preso em "saindo".
 - Trocar de conta troca o menu na hora, sem recarregar a página: o menu é calculado a partir da sessão.
-- **No celular** (tela com menos de 640 px), o menu começa recolhido, só com os ícones (64 px), para a tela — o portal do paciente, por exemplo — caber em 375 px. A pessoa pode abri-lo pela seta; essa escolha não vira a preferência guardada do computador, onde o menu continua começando aberto, ou como a pessoa deixou da última vez.
+- **No celular** (tela com menos de 768 px), o menu sai da lateral e vira uma **gaveta**: o topo da tela ganha uma barra com o botão de menu (☰) e o logo, e o conteúdo usa a largura inteira. O botão abre a gaveta por cima da tela, com o menu completo e o fundo escurecido; ela fecha ao escolher um item (inclusive o da tela aberta), ao tocar no fundo escurecido, ao trocar de tela e com Esc. No computador o menu segue lateral e recolhível pela seta, e a escolha de recolher fica guardada só ali — no celular a gaveta abre sempre inteira.
+- Ao imprimir o laudo ou a receita, a barra do topo, a gaveta e o fundo escurecido não saem na folha — só o documento.
+
+### A agenda (`/agenda`, frontend)
+
+Uma tela só (`pages/agenda`) para os três perfis — é o início do médico e da recepcionista. O topo mostra o dia escolhido, os botões **‹ Hoje ›**, um campo de data e a **faixa da semana** (de segunda a domingo), com quantos agendamentos cada dia tem — agendados, confirmados e realizados; cancelados e faltas não contam. Embaixo, os agendamentos do dia em ordem de horário, cada um num cartão com o horário, o status (cor na lateral e no selo), quem agendou e quem é o outro lado.
+
+| | Médico | Recepcionista | Paciente |
+|---|---|---|---|
+| O que vê | a própria agenda; o nome do paciente | a agenda de todos, com o seletor **Médico** ("Todos os médicos" ou um); paciente e médico | a própria agenda; o médico e a especialidade |
+| Ações | **Atender** (agendado ou confirmado, **só no dia do agendamento**: leva à gravação da consulta) · **Ver laudo** (realizado, quando a consulta existe) | **Confirmar presença** (agendado) · **Marcar falta** (agendado, só depois do fim do horário) · **Cancelar** (agendado ou confirmado) | **Cancelar** (agendado, antes do horário) |
+
+- **Uma chamada por semana:** a tela pede a semana inteira (`GET /appointments` para a equipe, `GET /me/appointments` para o paciente) e filtra o dia na própria tela; trocar de dia dentro da semana não chama o servidor, sair dela chama de novo. As datas vão pelo dia do relógio local, nunca pelo UTC.
+- **Confirmar, cancelar e marcar falta mudam o selo na hora** (`PATCH .../status`); se o servidor recusar, o cartão volta ao que era e o motivo aparece num aviso acima da lista. **Cancelar** pergunta antes, no próprio cartão ("Cancelar este agendamento?").
+- Cancelados e faltas aparecem esmaecidos e sem ações. Um realizado cuja consulta foi apagada fica só com o selo, sem link.
+- A tela tem um relógio de um minuto: **Marcar falta** se libera sozinho quando o horário termina, sem recarregar.
+- Estados: "Carregando a agenda...", erro com **Tentar novamente**, "Nenhum agendamento em sex, 06/11." no dia vazio. O paciente cuja conta ainda não tem ficha vê a mesma orientação do portal.
+- O paciente e a recepcionista têm, no topo, o botão **Agendar consulta** (abaixo). A agenda aberta com `?dia=AAAA-MM-DD` começa nesse dia — é para onde o "Ver na agenda" do agendamento leva.
+- **Atender liga a gravação ao agendamento:** o botão abre o início da consulta com `?appointment_id=N`, a tela repassa esse número à gravação e a gravação o envia ao criar a consulta (Passos 2 a 4). O cartão vira **Realizado** sem nenhum clique a mais, e o laudo oferece **Voltar à Agenda** (Passo 8).
+
+### Agendar uma consulta (`/agendar`, frontend)
+
+Uma tela só (`pages/agendar`) para o paciente e para a recepcionista (o médico não agenda: `/sem-acesso`). Os passos aparecem um depois do outro, e mudar um passo desfaz os seguintes:
+
+1. **Paciente** — só a recepcionista: a lista de pacientes, em ordem alfabética (`GET /patients`).
+2. **Especialidade** — só as que têm médico, tiradas da lista de médicos (`GET /doctors`).
+3. **Médico** — os da especialidade escolhida.
+4. **Dia** — a faixa da semana, começando hoje; **‹ ›** troca de semana (não volta antes da semana atual).
+5. **Horário** — os horários livres do médico naquele dia (`GET /doctors/{id}/free-slots?data=`): os ocupados e os que já passaram não aparecem. Dia sem horário: "Nenhum horário livre neste dia."
+6. **Confirmar** — o resumo ("sex, 06/11 às 14:30 com Dra. Helena Martins") e **Confirmar agendamento**: `POST /me/appointments` para o paciente, `POST /appointments` (com o paciente) para a recepcionista. O horário vai ao servidor exatamente como veio da lista de livres.
+
+- **Deu certo:** a confirmação fica na tela ("Agendado: … — Ver na agenda"), e os horários do dia recarregam: o escolhido já não está mais lá. A recepcionista pode agendar o próximo paciente sem sair da tela.
+- **Alguém pegou o horário antes (409):** a tela mostra o motivo que o servidor deu ("Esse horário acabou de ser ocupado.", "Esse horário não está mais disponível." ou "O paciente já tem um agendamento nesse horário."), desfaz a escolha e recarrega os horários sozinha — é a corrida de duas abas no mesmo horário terminando num comportamento visível, não num erro seco.
+- O paciente cuja conta ainda não tem ficha vê a mesma orientação do portal, sem o formulário.
 
 | Rota | Quem chama | Entrada | Resposta |
 |------|-----------|---------|----------|
@@ -116,7 +181,7 @@ O caminho completo, do cadastro feito pela recepção até o paciente no portal.
 2. **O link chega ao paciente** — por e-mail, quando o SMTP está configurado; no modo console da demonstração (`EMAIL_PROVIDER=console`), o e-mail só é impresso no terminal do backend, a resposta traz `envio: "console"` e o modal diz "Modo de demonstração: o e-mail não saiu desta máquina. Use o link abaixo." — com o link para copiar quando `EXPOR_LINK_ACESSO=true`, ou, sem ele, avisando que o link está no terminal do servidor — ver "Cadastrar / selecionar o paciente".
 3. **O paciente abre o link** — a tela `/acesso/<token>` confere o link **sem gastá-lo** (recarregar a página não o perde) e mostra o nome e o e-mail com que ele vai entrar.
 4. **Começa e completa os dados** — o clique em **Começar** troca o link por uma sessão de primeiro acesso de 30 minutos, que só abre as duas rotas do cadastro inicial; idade, sexo, telefone e observações são opcionais.
-5. **Cria a senha** — é **aqui**, e só aqui, que o link é gasto; a resposta já é a sessão completa do paciente, e a tela leva ao `/portal`. Dali em diante ele entra pelo `/login` com o e-mail e a senha.
+5. **Cria a senha** — é **aqui**, e só aqui, que o link é gasto; a resposta já é a sessão completa do paciente, e a tela oferece agendar a primeira consulta (`/agendar`) ou ir ao `/portal`. Dali em diante ele entra pelo `/login` com o e-mail e a senha.
 
 O passo a passo das telas está em "Primeiro acesso do paciente (frontend)", logo abaixo; o das rotas, em "O paciente abre o link e cria a senha".
 
@@ -127,7 +192,8 @@ A conta do paciente nasce de um link de primeiro acesso enviado pela clínica. O
 1. **Conferir o link:** ao abrir, a tela chama `GET /auth/primeiro-acesso/{token}`, que confere o link **sem gastá-lo**, e mostra "Olá, {nome}", o e-mail (mascarado) com que o paciente vai entrar e a validade do link. Recarregar a página (F5) neste passo só confere de novo.
 2. **Começar:** só o clique em **Começar** troca o link por um token de onboarding (`POST /auth/patient-access`), que serve apenas para os dois passos seguintes. Feita a troca, o token do link sai da barra de endereço e do histórico (a tela passa a ser `/acesso`), e o andamento — o token de onboarding, o nome, o e-mail mascarado e o passo — fica no `sessionStorage` da aba: um F5 no meio retoma o mesmo passo.
 3. **Seus dados:** idade, sexo, telefone (com máscara) e observações, todos opcionais (`PUT /auth/completar-cadastro`), com a mesma régua do servidor: idade inteira de 0 a 150 e observações de até 1000 caracteres — fora dela a tela avisa no campo e nem envia. Só os campos preenchidos são enviados: o que ficar em branco continua como a recepção cadastrou.
-4. **Sua senha:** senha e confirmação, com a regra do backend — pelo menos 8 caracteres e no máximo 72 bytes (letras acentuadas ocupam 2). O `POST /auth/definir-senha` responde no formato do login: a sessão do paciente começa ali mesmo, o andamento é apagado e a tela leva ao portal do paciente (`/portal`, "Olá, {nome} — o seu acesso está pronto"), sem passar pelo login.
+4. **Sua senha:** senha e confirmação, com a regra do backend — pelo menos 8 caracteres e no máximo 72 bytes (letras acentuadas ocupam 2). O `POST /auth/definir-senha` responde no formato do login: a sessão do paciente começa ali mesmo, sem passar pelo login, e o andamento é apagado.
+5. **Sua consulta:** "Sua conta está pronta. Quer agendar a sua primeira consulta?" — **Agendar agora** abre o agendamento (`/agendar`) e **Agora não** leva ao portal do paciente (`/portal`). Este passo não fica guardado: com a sessão já aberta, um F5 aqui leva ao portal, o mesmo destino do "Agora não".
 
 - **Link inválido, já usado ou vencido:** "Link inválido ou expirado", com **Ir para o login** e a orientação de pedir um novo link à recepção. **Sem conexão:** "Não foi possível conectar", com **Tentar novamente**. **Tempo do onboarding esgotado** (401 num dos passos): "O tempo para concluir acabou", e o andamento é apagado — o link continua valendo até a senha ser criada.
 - **Com uma sessão aberta na aba** (a da recepcionista, por exemplo), `/acesso` leva à tela inicial dessa sessão, como o `/login`: a sessão de quem está trabalhando nunca é trocada pela do paciente.
@@ -178,6 +244,7 @@ A conta do paciente nasce de um link de primeiro acesso enviado pela clínica. O
 - **Tela:** `consultation-start`.
 - Apenas confirma o paciente e mostra o fluxo visual. Ao clicar em "Iniciar", **só navega** para a gravação.
 - **Detalhe importante:** nenhuma consulta é criada no banco ainda. A consulta só nasce quando a gravação **termina**.
+- **Vindo do Atender da agenda:** a URL traz `?appointment_id=N`. A tela lê o número e o repassa à gravação pela URL, de modo que recarregar a página não o perde, e "Cancelar" volta à agenda. Só vale inteiro positivo dentro do limite seguro do JavaScript; qualquer outro valor é ignorado e a gravação segue sem vínculo. Sem o parâmetro, tudo funciona como antes.
 
 ## Passo 3 — Gravar o áudio
 
@@ -205,6 +272,9 @@ this.resolveConsultationId()   // cria a consulta só na primeira tentativa; dep
 Em português: **"primeiro garanta a consulta (crie-a, se ainda não existir); com o ID em mãos, envie o áudio para ela."** O `switchMap` (RxJS) é o operador que faz esse "primeiro isso, depois aquilo".
 
 - **A consulta nasce com dono:** o `POST /consultations/` grava em `medico_id` o médico **da sessão** (`ConsultationService.create_consultation(consulta, usuario)`), e a resposta traz esse `medico_id`. Um `medico_id` enviado no corpo é ignorado — não dá para criar uma consulta em nome de outro médico. A receita segue a mesma regra no `POST /prescriptions/`.
+- **A consulta pode nascer de um agendamento:** com `appointment_id` no corpo, o agendamento é conferido e fica travado até o fim da gravação no banco. De outro médico ou inexistente → **404** `"Agendamento não encontrado"`; de outro paciente → **409** `"Esse agendamento é de outro paciente."`; já com consulta → **409** `"Esse agendamento já tem uma consulta registrada."`, inclusive para dois pedidos ao mesmo tempo; cancelado, com falta ou realizado cuja consulta foi apagada → **409** `"Essa mudança de status não é permitida."`. Em qualquer recusa, nada é gravado. Sem o campo, a consulta nasce como sempre, sem tocar na agenda (o encaixe), e a resposta é a mesma nos dois casos, sem campo novo.
+- **Na tela:** a gravação só manda o campo quando veio do Atender; fora da agenda, o corpo é exatamente `{ "paciente_id": N }`. Se o upload falhar, "Enviar novamente" usa a consulta já criada, sem um segundo `POST`. Se a sessão expirar na criação, o `POST` é repetido depois do login com o mesmo `appointment_id`.
+- **Agendamento recusado (404 ou 409 ao criar a consulta com o `appointment_id`):** a recusa é definitiva, então a tela troca o "Enviar novamente" por "A gravação não foi ligada ao agendamento", com o motivo do servidor e o aviso de que a gravação continua guardada. **Salvar sem ligar à agenda** envia o mesmo áudio sem o campo: a consulta fica só no prontuário e o agendamento não muda, como a tela avisa antes do clique; se o agendamento já tinha consulta, avisa também que esta será separada da outra. **Descartar e voltar à agenda** abre mão da gravação. Uma falha depois de "Salvar sem ligar", ou em qualquer criação sem vínculo, cai na tela de erro comum.
 
 - **O áudio fica guardado na tela** (`audioBlob`, um `signal`) até o envio dar certo, e o microfone é liberado assim que a gravação termina.
 - **Sessão expirada no envio (401):** a tela não sai do lugar — a gravação só existe na memória do navegador, e navegar a destruiria. As duas chamadas do envio (`POST /consultations/` e `POST /consultations/{id}/audio`) desligam o redirecionamento do interceptor (`REDIRECIONAR_EM_401`), e a tela passa ao estado `SESSION_EXPIRED`: mostra "Sua sessão expirou, entre novamente para enviar." com o formulário de login ali mesmo. Ao entrar de novo, o **mesmo áudio** é reenviado **para a mesma consulta** (o ID guardado na primeira tentativa), sem criar consulta duplicada.
@@ -263,11 +333,12 @@ Se algo falhar em qualquer ponto, o `except` primeiro **desfaz a transação** (
 
 - A tela `consultation-processing` faz **polling**: a cada 2 segundos chama `GET /consultations/{id}` e checa o `status`.
 - Quando vira `"finalizada"`, navega para `consultation-report`.
-- **Limite:** no máximo 90 consultas (cerca de 3 minutos). Passado isso, a tela mostra "O laudo está demorando mais que o esperado" — o laudo continua sendo gerado no servidor e aparece no histórico do paciente —, com "Continuar aguardando" (recomeça a contagem) e "Voltar ao perfil".
+- **Volta para onde o médico estava:** a consulta gravada pelo **Atender** segue com `?origem=agenda` no processamento e no laudo, e o botão de voltar vira **Voltar à Agenda**, onde o cartão já aparece **Realizado** com **Ver laudo**. O **Ver laudo** do cartão usa o mesmo parâmetro. Só o valor exato `agenda` tem efeito; ele escolhe entre dois destinos fixos e nunca vira endereço de navegação. Fora da agenda, ou depois de "Salvar sem ligar à agenda", a volta segue ao prontuário.
+- **Limite:** no máximo 90 consultas (cerca de 3 minutos). Passado isso, a tela mostra "O laudo está demorando mais que o esperado" — o laudo continua sendo gerado no servidor e aparece no histórico do paciente —, com "Continuar aguardando" (recomeça a contagem) e "Voltar ao perfil" ("Voltar à agenda", se a consulta veio dela).
 - **Cada falha com sua mensagem:** `"erro_processamento"` mostra a falha do laudo **com a causa** que o backend gravou em `erro_detalhe`, em português — "O áudio não pôde ser lido. Grave novamente.", "A transcrição falhou.", "O Gemini não respondeu a tempo.", "Cota do Gemini esgotada. Tente mais tarde.", "A geração do laudo falhou.", "Falha ao gravar o resultado." ou "O processamento foi interrompido." —, e "Causa não registrada" para as falhas anteriores ao registro da causa (e para uma causa nova que a tela ainda não conheça). O código cru nunca aparece; a mesma linha aparece no card da consulta, no histórico do paciente. As frases ficam num `Record<CausaDoErro, string>` em `models/consultation.model.ts`: uma causa nova no vocabulário não compila sem a sua frase; falha de conexão mostra "Sem conexão com o servidor"; e um **401** (sessão vencida) não é tratado como falha da IA — o interceptor leva a pessoa para `/login` e, depois de entrar, de volta para esta tela, que retoma o polling.
 - A tela de laudo "desmonta" o Markdown nas 4 seções (`split('### ')`), permite **editar** cada uma, e salva via `PUT /consultations/{id}` (reconstruindo o Markdown).
 - **Sessão vencida ao salvar (401):** o texto editado só existe na tela, então ela não sai do lugar. O `PUT` desliga o redirecionamento do interceptor, e a tela mostra "Sua sessão expirou, entre novamente para salvar." com o formulário de login ali mesmo (`components/session-expired`); o texto continua nos campos e o "Salvar Alterações" fica bloqueado até entrar. Entrando **com a mesma conta**, o laudo é salvo sozinho, num único `PUT` com o mesmo texto. Entrando com **outra conta**, nada é salvo sozinho — o texto fica na tela, um aviso pede para conferir e o "Salvar Alterações" volta a valer no clique: quem entrou é que decide salvar o que outra pessoa digitou. Outros erros ao salvar — inclusive o 404 de quem não é o médico dono da consulta — mostram "Não foi possível salvar o laudo. Tente novamente.", com o texto preservado.
 - **A receita segue o mesmo desenho** (`prescription-form`): criar (`POST /prescriptions/`) ou editar (`PUT /prescriptions/{id}`) com a sessão vencida mantém título e conteúdo na tela, mostra o login, e a mesma conta salva sozinha num único pedido. Com outra conta, a receita não é criada sozinha — ela seria registrada em nome do médico da nova sessão.
-- O `PUT /consultations/{id}` aceita **só** o `laudo` e as receitas vinculadas (`prescription_ids`); qualquer outro campo enviado é ignorado. Status, transcrição e caminho do áudio só mudam pelo upload e pelo processamento (Passos 4 a 7). Do mesmo jeito, `POST /consultations/` aceita só o `paciente_id`: toda consulta nasce `pendente`, sem laudo e com o médico da sessão como dono, que nenhuma edição troca.
+- O `PUT /consultations/{id}` aceita **só** o `laudo` e as receitas vinculadas (`prescription_ids`); qualquer outro campo enviado é ignorado. Status, transcrição e caminho do áudio só mudam pelo upload e pelo processamento (Passos 4 a 7). Do mesmo jeito, `POST /consultations/` aceita só o `paciente_id` e o `appointment_id` opcional: toda consulta nasce `pendente`, sem laudo e com o médico da sessão como dono, que nenhuma edição troca.
 - **Salvar é liberar ao paciente:** a primeira vez que o médico salva um laudo não vazio, com o processamento já terminado (`finalizada` ou `erro_processamento`), grava `liberado_em` — a resposta passa a trazer a data, e o laudo aparece no portal do paciente. Edições seguintes não mudam a data (o paciente vê sempre a versão atual). Salvar com a consulta ainda `pendente` ou `processando` não libera, e enviar um áudio novo tira a liberação até o médico salvar de novo — a IA vai reescrever o laudo.
 - O histórico de consultas do perfil vem de `GET /patients/{id}/consultations` (só o médico); `GET /patients/{id}` traz apenas os dados cadastrais, sem laudos nem transcrições, porque também é lido pela recepcionista. O paciente usa o portal (`/me`), nunca essas rotas.

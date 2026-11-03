@@ -100,24 +100,40 @@ alembic current         # mostra a revisão aplicada
 Para mudar o schema: altere o model em `app/models/`, gere a próxima revisão numerada, **confira o arquivo gerado** e aplique:
 
 ```bash
-alembic revision --autogenerate -m "descricao" --rev-id 0010   # o próximo número livre
+alembic revision --autogenerate -m "descricao" --rev-id 0011   # o próximo número livre
 alembic upgrade head
 ```
 
 - A revisão `0001` (baseline) reproduz o schema anterior à adoção do Alembic. Um banco que já tinha essas tabelas recebe só `alembic stamp 0001` (registra a revisão sem recriar nada) e depois `alembic upgrade head`.
 - A revisão `0002` (integridade) **apaga** consultas e receitas sem paciente antes de tornar `paciente_id` obrigatório. Os áudios que ficarem sem `audio_path` no banco não são apagados pela migração.
-- ⚠️ `alembic downgrade` desfaz migrações e pode apagar dados: o da `0001` remove todas as tabelas; o da `0002` reverte o schema, mas as linhas apagadas no upgrade não voltam; o da `0005` remove a tabela `users` (todas as contas de acesso) e o vínculo `patients.user_id`; o da `0006` remove a autoria (`medico_id`) de consultas e receitas e o "Médico Legado", se a revisão o criou — um novo `upgrade` atribui tudo ao primeiro médico ativo, e a autoria original só volta pelo backup; o da `0007` remove a tabela `auth_tokens`, e com ela os links de primeiro acesso e de redefinição de senha ainda pendentes; o da `0008` remove `consultations.liberado_em`, e um novo `upgrade` volta com todos os laudos sem liberação (o paciente deixa de vê-los até o médico salvar de novo); o da `0009` remove `consultations.erro_detalhe`, e a causa das falhas já registradas se perde. Faça um `pg_dump` antes.
+- ⚠️ `alembic downgrade` desfaz migrações e pode apagar dados: o da `0001` remove todas as tabelas; o da `0002` reverte o schema, mas as linhas apagadas no upgrade não voltam; o da `0005` remove a tabela `users` (todas as contas de acesso) e o vínculo `patients.user_id`; o da `0006` remove a autoria (`medico_id`) de consultas e receitas e o "Médico Legado", se a revisão o criou — um novo `upgrade` atribui tudo ao primeiro médico ativo, e a autoria original só volta pelo backup; o da `0007` remove a tabela `auth_tokens`, e com ela os links de primeiro acesso e de redefinição de senha ainda pendentes; o da `0008` remove `consultations.liberado_em`, e um novo `upgrade` volta com todos os laudos sem liberação (o paciente deixa de vê-los até o médico salvar de novo); o da `0009` remove `consultations.erro_detalhe`, e a causa das falhas já registradas se perde; o da `0010` apaga as tabelas `appointments` e `doctor_schedules` — todos os agendamentos e as janelas de atendimento — e a duração da consulta de cada médico. Faça um `pg_dump` antes.
 - A revisão `0006` (autoria) preenche sozinha o médico das consultas e receitas que já existem: o primeiro médico ativo (menor `id`) ou, sem nenhum, um "Médico Legado" inativo e sem senha que ela mesma cria. Não há script para rodar à mão.
 
 ## Usuários da demonstração
 
-Com o banco em dia (`alembic upgrade head`), crie as contas fictícias da demonstração — a médica **Dra. Helena Martins** (`medica@medvoice.local`, clínica geral, CRM `123456-SP`) e a recepcionista **Carla Souza** (`recepcao@medvoice.local`):
+Com o banco em dia (`alembic upgrade head`), crie as contas fictícias da demonstração — as médicas **Dra. Helena Martins** (`medica@medvoice.local`, clínica geral, CRM `123456-SP`) e **Dra. Renata Vasconcelos** (`renata.vasconcelos@medvoice.local`, cardiologia, CRM `234567-SP`) e a recepcionista **Carla Souza** (`recepcao@medvoice.local`):
 
 ```bash
 python scripts/criar_usuario.py
 ```
 
 O script pede a senha de cada conta sem mostrá-la na tela (mínimo de 8 caracteres, no máximo 72 bytes, com confirmação) e grava só o hash bcrypt. A senha nunca vai por argumento nem fica em arquivo. Rodado de novo, ele não duplica nem altera quem já existe — nem pede a senha outra vez.
+
+## Dados da demonstração
+
+Com as três contas criadas, carregue a agenda da demonstração. Faça um `pg_dump` antes de rodar num banco com dados:
+
+```bash
+python scripts/seed_demo.py [--dia AAAA-MM-DD]
+```
+
+O script não cria conta nem recebe senha; sem as contas, ele para e manda rodar o `criar_usuario.py`. Tudo entra numa transação só:
+
+- **Janelas:** segunda a sexta, 08:00–12:00 e 13:00–18:00, com consulta de 30 minutos, só nas duas médicas. Janelas diferentes dessas são apagadas e recriadas.
+- **Fichas:** 8 pacientes fictícios, com e-mail em `pacientes.medvoice.local`. Ficha que já existe não é alterada.
+- **Agendamentos:** 15, no dia útil anterior, no `--dia` (padrão: hoje) e nos dois dias úteis seguintes, nos cinco estados, com 4 consultas finalizadas e laudos já liberados, sem áudio. O horário das 14:30 da Dra. Helena fica livre no `--dia`.
+
+Rodar de novo não duplica: os mesmos registros, identificados por um marcador em `observacao`, vão para o dia pedido e voltam ao status do roteiro, o que reseta o ensaio. Uma consulta criada durante o ensaio não é apagada e continua no histórico da ficha; o script informa quantas ficaram. Um agendamento manual no horário de um registro do roteiro faz o script parar sem gravar nada. Fim de semana é recusado.
 
 ## E-mail (envio real)
 

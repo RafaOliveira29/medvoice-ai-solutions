@@ -139,7 +139,7 @@ def test_current_user_do_medico_traz_a_especialidade_e_nenhum_prontuario() -> No
         assert sessao.specialty is Especialidade.CARDIOLOGIA
         assert sessao.patient_id is None
 
-def test_script_cria_a_medica_e_a_recepcionista_e_rodado_de_novo_nao_duplica(
+def test_script_cria_as_medicas_e_a_recepcionista_e_rodado_de_novo_nao_duplica(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     senha = secrets.token_urlsafe(16)
@@ -159,13 +159,13 @@ def test_script_cria_a_medica_e_a_recepcionista_e_rodado_de_novo_nao_duplica(
         assert [(u.email, u.role, u.specialty, u.crm) for u in usuarios] == [
             (u.email, u.role, u.specialty, u.crm) for u in criar_usuario.USUARIOS_DA_DEMO
         ]
-        assert [u.role for u in usuarios] == [Papel.MEDICO, Papel.RECEPCIONISTA]
+        assert [u.role for u in usuarios] == [Papel.MEDICO, Papel.MEDICO, Papel.RECEPCIONISTA]
         assert all(verificar_senha(senha, u.password_hash) for u in usuarios)
         assert all(u.password_changed_at is not None for u in usuarios)
         hashes = [u.password_hash for u in usuarios]
-    assert len(pedidos) == 4
+    assert len(pedidos) == 6
     saida = capsys.readouterr().out
-    assert saida.count("já existe: nada alterado") == 2
+    assert saida.count("já existe: nada alterado") == 3
     assert senha not in saida
     assert all(senha_hash not in saida for senha_hash in hashes)
 

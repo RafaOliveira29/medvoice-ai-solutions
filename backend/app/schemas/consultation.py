@@ -12,6 +12,7 @@ class ConsultationBase(BaseModel):
 
 class ConsultationCreate(BaseModel):
     paciente_id: int
+    appointment_id: Optional[int] = None
 
 class ConsultationUpdate(BaseModel):
     laudo: Optional[str] = None

@@ -12,6 +12,11 @@ export interface Consultation {
   erro_detalhe?: CausaDoErro | null;
 }
 
+export interface NovaConsulta {
+  paciente_id: number;
+  appointment_id?: number;
+}
+
 export const ROTULO_STATUS_CONSULTA: Record<StatusConsulta, string> = {
   pendente: 'Pendente',
   processando: 'Em processamento',

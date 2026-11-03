@@ -1,0 +1,30 @@
+from datetime import datetime
+from typing import Optional
+from pydantic import AwareDatetime, BaseModel
+from app.models.enums import Especialidade, OrigemAgendamento, StatusAgendamento
+
+class AppointmentResponse(BaseModel):
+    id: int
+    inicio: datetime
+    fim: datetime
+    status: StatusAgendamento
+    origem: OrigemAgendamento
+    medico_id: int
+    medico_nome: str
+    medico_especialidade: Optional[Especialidade]
+    paciente_id: int
+    paciente_nome: Optional[str]
+    consultation_id: Optional[int]
+
+# o fim, a origem e quem criou não vêm do corpo: saem da duração do médico, da rota e da sessão
+class AppointmentCreate(BaseModel):
+    medico_id: int
+    paciente_id: int
+    inicio: AwareDatetime
+
+class MeAppointmentCreate(BaseModel):
+    medico_id: int
+    inicio: AwareDatetime
+
+class AppointmentStatusUpdate(BaseModel):
+    status: StatusAgendamento

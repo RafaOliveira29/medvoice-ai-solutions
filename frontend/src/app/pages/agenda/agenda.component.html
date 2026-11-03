@@ -1,0 +1,78 @@
+<section class="agenda">
+  <header class="agenda__cabecalho">
+    <div>
+      <h1>{{ titulo() }}</h1>
+      <p class="agenda__dia">{{ rotuloDoDia() }}</p>
+    </div>
+    @if (papel() !== 'medico') {
+      <a routerLink="/agendar" class="agenda__agendar">Agendar consulta</a>
+    }
+    @if (papel() === 'recepcionista') {
+      <label class="agenda__medico">
+        <span>Médico</span>
+        <select (change)="aoEscolherMedico($event)">
+          <option value="" [selected]="medicoId() === null">Todos os médicos</option>
+          <option *ngFor="let medico of medicos()" [value]="medico.id" [selected]="medico.id === medicoId()">
+            {{ medico.name }} · {{ rotuloEspecialidade[medico.specialty] }}
+          </option>
+        </select>
+      </label>
+    }
+  </header>
+
+  <div class="agenda__navegacao">
+    <button type="button" class="agenda__seta" aria-label="Dia anterior" (click)="diaAnterior()">‹</button>
+    <button type="button" class="agenda__hoje" [disabled]="diaSelecionado() === hoje()" (click)="irParaHoje()">Hoje</button>
+    <button type="button" class="agenda__seta" aria-label="Próximo dia" (click)="proximoDia()">›</button>
+    <input type="date" class="agenda__data" aria-label="Escolher a data" [value]="diaSelecionado()" (change)="aoEscolherData($event)" />
+  </div>
+
+  <app-faixa-de-dias
+    [dias]="semana()"
+    [selecionado]="diaSelecionado()"
+    [hoje]="hoje()"
+    [contagem]="contagem()"
+    (escolher)="escolherDia($event)"></app-faixa-de-dias>
+
+  @if (aviso()) {
+    <div class="agenda__aviso" role="alert">{{ aviso() }}</div>
+  }
+
+  @switch (estado()) {
+    @case ('carregando') {
+      <p class="agenda__estado" role="status">Carregando a agenda...</p>
+    }
+
+    @case ('sem-prontuario') {
+      <p class="agenda__estado" role="alert">{{ mensagemSemProntuario }}</p>
+    }
+
+    @case ('erro') {
+      <div class="agenda__estado" role="alert">
+        <p>Não foi possível carregar a agenda.</p>
+        <button type="button" class="agenda__tentar" (click)="carregar()">Tentar novamente</button>
+      </div>
+    }
+
+    @case ('pronto') {
+      @if (papel(); as papel) {
+        @if (doDia().length === 0) {
+          <p class="agenda__estado agenda__vazio">Nenhum agendamento em {{ rotuloDoDia() }}.</p>
+        } @else {
+          <ul class="agenda__lista">
+            <li *ngFor="let agendamento of doDia(); trackBy: porId">
+              <app-appointment-card
+                [agendamento]="agendamento"
+                [papel]="papel"
+                [agora]="agora()"
+                [ocupado]="emAndamento().has(agendamento.id)"
+                (confirmar)="confirmar(agendamento)"
+                (cancelar)="cancelar(agendamento)"
+                (marcarFalta)="marcarFalta(agendamento)"></app-appointment-card>
+            </li>
+          </ul>
+        }
+      }
+    }
+  }
+</section>

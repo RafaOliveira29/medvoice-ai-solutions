@@ -105,12 +105,11 @@ describe('SidebarComponent', () => {
     await entrar('medico', 'Dra. Helena Martins');
     const [agenda, pacientes, buscar] = elementos('.sidebar__nav .sidebar__item');
 
-    for (const item of [agenda, buscar]) {
-      expect(item.tagName).toBe('SPAN');
-      expect(item.getAttribute('aria-disabled')).toBe('true');
-      expect(item.hasAttribute('href')).toBe(false);
-      expect(item.textContent).toContain('em breve');
-    }
+    expect(buscar.tagName).toBe('SPAN');
+    expect(buscar.getAttribute('aria-disabled')).toBe('true');
+    expect(buscar.hasAttribute('href')).toBe(false);
+    expect(buscar.textContent).toContain('em breve');
+    expect(agenda.getAttribute('href')).toBe('/agenda');
     expect(pacientes.getAttribute('href')).toBe('/patients');
   });
 
@@ -120,14 +119,20 @@ describe('SidebarComponent', () => {
     expect(elementos('.sidebar__brand')[0].getAttribute('href')).toBe('/portal');
   });
 
-  it('o paciente tem Início e Meus dados no portal; agendamentos seguem em breve', async () => {
+  it('o paciente tem Início e Meus dados no portal, e Meus agendamentos na agenda', async () => {
     await entrar('paciente', 'Conta de teste');
     const [inicio, agendamentos, dados] = elementos('.sidebar__nav .sidebar__item');
 
     expect(inicio.getAttribute('href')).toBe('/portal');
     expect(dados.getAttribute('href')).toBe('/portal#meus-dados');
-    expect(agendamentos.tagName).toBe('SPAN');
-    expect(agendamentos.textContent).toContain('em breve');
+    expect(agendamentos.getAttribute('href')).toBe('/agenda');
+  });
+
+  it('a recepcionista chega à agenda geral pelo menu', async () => {
+    await entrar('recepcionista', 'Carla Souza');
+
+    expect(elementos('.sidebar__nav .sidebar__item')[0].getAttribute('href')).toBe('/agenda');
+    expect(elementos('.sidebar__brand')[0].getAttribute('href')).toBe('/agenda');
   });
 
   it.each([
@@ -136,6 +141,8 @@ describe('SidebarComponent', () => {
     ['recepcionista', '/patients?busca=ana', ['Pacientes']],
     ['medico', '/patients/3/consultations/new', ['Pacientes']],
     ['medico', '/sem-acesso', []],
+    ['medico', '/agenda', ['Agenda']],
+    ['paciente', '/agenda', ['Meus agendamentos']],
     ['paciente', '/portal', ['Início']],
     ['paciente', '/portal#meus-dados', ['Meus dados']]
   ] as const)('perfil %s em %s acende só %j', async (role, url, esperado) => {
@@ -180,8 +187,18 @@ describe('SidebarComponent', () => {
   describe('recolher', () => {
     const CHAVE = 'medvoice-sidebar-collapsed';
 
-    function telaDe(estreita: boolean): void {
-      vi.stubGlobal('matchMedia', (consulta: string) => ({ matches: estreita && consulta.includes('max-width'), media: consulta }));
+    type Ouvinte = (evento: MediaQueryListEvent) => void;
+    let ouvintes: Ouvinte[] = [];
+
+    function telaDe(estreita: boolean): (agoraEstreita: boolean) => void {
+      ouvintes = [];
+      vi.stubGlobal('matchMedia', (consulta: string) => ({
+        matches: estreita && consulta.includes('max-width'),
+        media: consulta,
+        addEventListener: (_tipo: 'change', ouvinte: Ouvinte) => ouvintes.push(ouvinte),
+        removeEventListener: (_tipo: 'change', ouvinte: Ouvinte) => (ouvintes = ouvintes.filter(atual => atual !== ouvinte))
+      }));
+      return agoraEstreita => ouvintes.forEach(ouvinte => ouvinte({ matches: agoraEstreita } as MediaQueryListEvent));
     }
 
     function criar(): ComponentFixture<SidebarComponent> {
@@ -209,17 +226,61 @@ describe('SidebarComponent', () => {
       expect(recolhida(criar())).toBe(true);
     });
 
-    it('no celular começa recolhida mesmo com a preferência de aberta, e abrir ali não muda a preferência', () => {
-      localStorage.setItem(CHAVE, '0');
+    it('na gaveta do celular o menu vem inteiro mesmo com a preferência de recolhido, sem mudar a preferência', () => {
+      localStorage.setItem(CHAVE, '1');
       telaDe(true);
+      const sidebar = criar();
+
+      expect(recolhida(sidebar)).toBe(false);
+      expect((sidebar.nativeElement as HTMLElement).querySelector('.sidebar__brand')).toBeTruthy();
+      expect(localStorage.getItem(CHAVE)).toBe('1');
+    });
+
+    it('girar a tela troca entre gaveta e menu recolhido sem recriar o componente', () => {
+      localStorage.setItem(CHAVE, '1');
+      const mudarLargura = telaDe(false);
       const sidebar = criar();
       expect(recolhida(sidebar)).toBe(true);
 
-      (sidebar.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.sidebar__toggle')?.click();
+      mudarLargura(true);
       sidebar.detectChanges();
-
       expect(recolhida(sidebar)).toBe(false);
-      expect(localStorage.getItem(CHAVE)).toBe('0');
+
+      mudarLargura(false);
+      sidebar.detectChanges();
+      expect(recolhida(sidebar)).toBe(true);
     });
+
+    it('para de ouvir a largura da tela quando o componente é destruído', () => {
+      telaDe(false);
+      const sidebar = criar();
+      expect(ouvintes).toHaveLength(1);
+
+      sidebar.destroy();
+
+      expect(ouvintes).toHaveLength(0);
+    });
+  });
+
+  it('avisa o shell quando um item ou o logo é escolhido, mesmo o da página atual', async () => {
+    await entrar('medico', 'Dra. Helena Martins');
+    await router.navigateByUrl('/patients');
+    let avisos = 0;
+    fixture.componentInstance.itemEscolhido.subscribe(() => avisos++);
+
+    elementos('.sidebar__nav a.sidebar__item')[0].click();
+    elementos('.sidebar__brand')[0].click();
+    elementos('.sidebar__nav .is-disabled')[0].click();
+
+    expect(avisos).toBe(2);
+  });
+
+  it('aberta pelo shell, ganha a classe que mostra a gaveta', () => {
+    expect((fixture.nativeElement as HTMLElement).classList.contains('is-open')).toBe(false);
+
+    fixture.componentRef.setInput('aberta', true);
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).classList.contains('is-open')).toBe(true);
   });
 });

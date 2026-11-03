@@ -4,6 +4,7 @@ import { ActivatedRoute, RouterModule, Router } from '@angular/router';
 import { PatientService } from '../../services/patient.service';
 import { Patient } from '../../models/patient.model';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { idDoAgendamento } from '../../utils/atendimento';
 
 @Component({
   selector: 'app-consultation-start',
@@ -20,6 +21,7 @@ export class ConsultationStartComponent implements OnInit {
   isLoading = signal<boolean>(true);
   hasError = signal<boolean>(false);
   isStarting = signal<boolean>(false);
+  appointmentId = signal<number | null>(null);
 
   private destroyRef = inject(DestroyRef);
 
@@ -30,6 +32,7 @@ export class ConsultationStartComponent implements OnInit {
   ) {}
 
   ngOnInit(): void {
+    this.appointmentId.set(idDoAgendamento(this.route.snapshot.queryParamMap.get('appointment_id')));
     const idParam = this.route.snapshot.paramMap.get('id');
     if (idParam) {
       this.patientId = +idParam;
@@ -61,6 +64,9 @@ export class ConsultationStartComponent implements OnInit {
 
   startConsultation() {
     this.isStarting.set(true);
-    this.router.navigate(['/patients', this.patientId, 'consultations', 'record']);
+    const appointmentId = this.appointmentId();
+    this.router.navigate(['/patients', this.patientId, 'consultations', 'record'], {
+      queryParams: appointmentId === null ? {} : { appointment_id: appointmentId }
+    });
   }
 }

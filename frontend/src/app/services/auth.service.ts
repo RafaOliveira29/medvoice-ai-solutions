@@ -13,8 +13,8 @@ interface Sessao {
 }
 
 const ROTA_INICIAL_POR_PAPEL: Record<Papel, string> = {
-  medico: '/patients',
-  recepcionista: '/patients',
+  medico: '/agenda',
+  recepcionista: '/agenda',
   paciente: '/portal'
 };
 

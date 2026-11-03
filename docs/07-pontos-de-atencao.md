@@ -1,6 +1,6 @@
 # 07 — Pontos de Atenção (Backlog Técnico)
 
-**Última atualização:** 2026-10-21
+**Última atualização:** 2026-11-03
 
 Itens identificados na análise do código. Marque como ✅ conforme forem resolvidos.
 
@@ -34,8 +34,33 @@ Itens identificados na análise do código. Marque como ✅ conforme forem resol
 - [ ] **Service acoplado ao FastAPI.** As regras de negócio lançam `HTTPException` (do framework web), o que dificulta testes unitários puros.
 - [x] **2026-10-21 — Tratamento de erro pobre no pipeline de IA.** Um `except Exception` genérico com `print`/`traceback` não distingue falha de transcrição, LLM ou banco; sem logging estruturado, retry nem timeout. ✅ **Resolvido:** `rollback` antes de gravar a falha, causa fechada em `consultations.erro_detalhe` (revisão `0009`), `logging` com o id da consulta e sem dado clínico, tempo limite e retry limitado no Gemini, e varredura das consultas interrompidas no início do servidor (ver `docs/04` e `docs/05`).
 - [x] **2026-10-21 — Whisper recarregado a cada áudio.** A fábrica cria uma nova instância (e recarrega o modelo) a cada chamada — sem singleton/cache. ✅ **Resolvido:** `get_transcription_service()` com `@lru_cache(maxsize=1)` entrega a mesma instância durante a vida do processo, com a inferência sob `threading.Lock` (ver `docs/05`).
+- [ ] **Agenda: o conflito do paciente é conferido só no mesmo início.** O mesmo paciente não pode ter dois agendamentos ativos começando no mesmo instante, mas dois agendamentos com médicos de durações diferentes que se **sobrepõem** sem começar juntos passam (ex.: 10:00–10:45 com um e 10:30–11:00 com outro). E essa conferência é feita só pela aplicação: dois pedidos simultâneos do mesmo paciente, um para cada médico, podem passar juntos, porque o índice único do banco é por médico. Caminho futuro: o item seguinte.
+- [ ] **Trabalho futuro: sobreposição barrada no banco com `EXCLUDE USING gist`.** Hoje o banco só recusa dois agendamentos ativos do mesmo médico no **mesmo início** (`uq_appointments_medico_id_inicio_ativo`). A restrição de exclusão recusaria qualquer **sobreposição** de intervalos, por médico e por paciente, inclusive entre dois pedidos simultâneos.
+  - **Por que não entrou:** a grade é fixa. Todo agendamento começa numa fronteira da grade do médico, então, por médico, igualdade de início já é o conflito real, e o índice parcial cobre isso em uma linha e sem extensão. O `EXCLUDE` traria mais uma extensão para instalar em todo ambiente e um novo caminho de erro no service, para casos que a grade evita ou que são raros numa clínica. Passa a valer a pena se a duração de um médico puder mudar com agendamentos já marcados, se houver encaixe fora da grade, ou se o conflito do paciente precisar de garantia no banco.
+  - **Medido em 2026-11-03 no `medvoice-postgres` (PostgreSQL 16.11, revisão `0010`):** `btree_gist` 1.7 está disponível em `pg_available_extensions` e **não está instalada**. Nenhum par de agendamentos ativos se sobrepõe, por médico ou por paciente. A DDL abaixo **nunca foi executada**.
+  - **DDL pronta** (o `btree_gist` é o que permite o `=` sobre inteiro num índice GiST; `tstzrange` é fechado no início e aberto no fim, então 10:00–10:30 não conflita com 10:30–11:00):
+
+    ```sql
+    CREATE EXTENSION IF NOT EXISTS btree_gist;
+
+    ALTER TABLE public.appointments
+        ADD CONSTRAINT ex_appointments_medico_sem_sobreposicao
+        EXCLUDE USING gist (medico_id WITH =, tstzrange(inicio, fim) WITH &&)
+        WHERE (status IN ('agendado', 'confirmado'));
+
+    ALTER TABLE public.appointments
+        ADD CONSTRAINT ex_appointments_paciente_sem_sobreposicao
+        EXCLUDE USING gist (paciente_id WITH =, tstzrange(inicio, fim) WITH &&)
+        WHERE (status IN ('agendado', 'confirmado'));
+    ```
+
+  - **Antes de aplicar:** entra por migração Alembic e também no model; o `ADD CONSTRAINT` falha se já houver sobreposição ativa, então é preciso conferir os dados no dia; o `_agendar` só traduz em 409 a violação do índice atual, e os dois nomes novos precisam ganhar a mesma tradução. A restrição por médico torna o índice parcial redundante: removê-lo exige ajustar o teste de paridade do motor de disponibilidade, que compara o índice com a constante.
+- [ ] **Agenda: o `realizado` nasce antes do upload do áudio.** O agendamento vira `realizado` na criação da consulta, e o áudio só sobe depois. Se o médico desistir nesse intervalo (ou o envio falhar e ele abandonar a tela), o agendamento fica `realizado` com uma consulta sem áudio e sem laudo. O cartão já não oferece **Atender**: o **Ver laudo** abre "Laudo não disponível", onde o médico pode preencher à mão, e o caminho mais simples hoje é a recepção remarcar: o vínculo não volta atrás.
+- [ ] **Agenda: recarregar a página entre a criação da consulta e o upload.** A URL mantém o `appointment_id`, mas o número da consulta criada só existia na memória da tela. A nova gravação recebe 409 "Esse agendamento já tem uma consulta registrada.", e o **Salvar sem ligar à agenda** cria uma consulta separada, só no prontuário, enquanto o cartão segue apontando para a consulta vazia. Não há retomada automática de propósito: um áudio novo troca o laudo e desfaz a liberação ao paciente, então não deve subir para uma consulta existente sem o médico decidir. Caminho futuro: uma ação explícita de enviar à consulta registrada.
+- [ ] **Gravação perdida ao recarregar a página.** O áudio só existe na memória do navegador até o envio terminar. Recarregar ou fechar a aba perde a gravação, em qualquer consulta, com ou sem agenda, e a tela recomeça a gravar do zero. Não há aviso de saída (`beforeunload`). Caminho futuro: o aviso, ou guardar os pedaços do áudio no navegador durante a gravação.
+- [ ] **Agenda: cartão `realizado` antes de o laudo ficar pronto.** O cartão muda na criação da consulta, antes da transcrição e do laudo. **Ver laudo** nesse intervalo mostra "Laudo não disponível", e essa tela não se atualiza sozinha: é preciso abri-la de novo depois do processamento.
 - [ ] **Varredura do início supõe um único processo de servidor.** O `lifespan` encerra como `interrompido` toda consulta em `processando` quando o backend sobe — correto com um processo só, como hoje. Com vários workers (`uvicorn --workers N` ou réplicas), o reinício de um deles marcaria como interrompidas as consultas que outro ainda está processando. Caminho futuro: registrar quem processa (worker e horário de início) e encerrar só o que passou de um prazo, ou levar o processamento a uma fila com confirmação.
-- [x] **2026-09-25 — Migrações com Alembic.** O schema passou a ser versionado em `backend/alembic/versions/`: a revisão `0001_baseline` reproduz as 4 tabelas da parte 1 (comparação por `pg_dump`: idênticas) e o banco existente foi marcado com `alembic stamp 0001`. O `Base.metadata.create_all` saiu do startup — o backend não cria nem altera tabelas ao iniciar. Hoje são seis revisões, de `0001_baseline` a `0006_autoria`, e a suíte testa a subida de um banco vazio até a última, a descida dela e a nova subida (`tests/test_migracoes.py`).
+- [x] **2026-09-25 — Migrações com Alembic.** O schema passou a ser versionado em `backend/alembic/versions/`: a revisão `0001_baseline` reproduz as 4 tabelas da parte 1 (comparação por `pg_dump`: idênticas) e o banco existente foi marcado com `alembic stamp 0001`. O `Base.metadata.create_all` saiu do startup — o backend não cria nem altera tabelas ao iniciar. Hoje são dez revisões, de `0001_baseline` a `0010_agenda`, e a suíte testa a subida de um banco vazio até a última, a descida dela e a nova subida (`tests/test_migracoes.py`).
 
 ## ⚪ Prioridade baixa — Dívidas menores
 

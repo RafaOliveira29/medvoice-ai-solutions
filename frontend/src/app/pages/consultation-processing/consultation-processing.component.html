@@ -17,7 +17,7 @@
     <p>Ele continua sendo gerado e aparecerá no histórico do paciente assim que ficar pronto.</p>
     <div class="actions">
       <button class="btn-primary" (click)="retry()">Continuar aguardando</button>
-      <button class="btn-secondary" (click)="goToProfile()">Voltar ao perfil</button>
+      <button class="btn-secondary" (click)="voltar()">{{ voltaParaAgenda() ? 'Voltar à agenda' : 'Voltar ao perfil' }}</button>
     </div>
   </div>
 

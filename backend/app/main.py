@@ -17,7 +17,7 @@ from app.exceptions import (
     InvalidDataError,
     NotFoundError,
 )
-from app.routers import auth, me, patient, consultation, prescription
+from app.routers import appointment, auth, doctor, me, patient, consultation, prescription
 from app.services.consultation import encerrar_processamentos_interrompidos
 from app.utils.logs import configurar_log_da_aplicacao, instalar_mascara_no_access_log
 
@@ -94,6 +94,8 @@ app.include_router(patient.router, dependencies=SESSAO_OBRIGATORIA)
 app.include_router(consultation.router, dependencies=SESSAO_OBRIGATORIA)
 app.include_router(prescription.router, dependencies=SESSAO_OBRIGATORIA)
 app.include_router(me.router, dependencies=SESSAO_OBRIGATORIA)
+app.include_router(appointment.router, dependencies=SESSAO_OBRIGATORIA)
+app.include_router(doctor.router, dependencies=SESSAO_OBRIGATORIA)
 
 @app.get("/")
 def root():
