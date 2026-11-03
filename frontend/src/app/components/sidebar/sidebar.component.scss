@@ -127,19 +127,7 @@ $width-collapsed: 64px;
     flex: 1;
   }
 
-  .sidebar__soon {
-    font-size: 0.65rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: #94a3b8;
-    background: $bg-hover;
-    border: 1px solid $border;
-    border-radius: 9999px;
-    padding: 0.1rem 0.4rem;
-  }
-
-  &:not(.is-disabled):hover {
+  &:hover {
     background: $bg-hover;
     color: $text-main;
   }
@@ -147,11 +135,6 @@ $width-collapsed: 64px;
   &.is-active {
     background: rgba($primary, 0.1);
     color: $primary;
-  }
-
-  &.is-disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
   }
 }
 

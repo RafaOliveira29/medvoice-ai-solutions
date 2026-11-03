@@ -17,35 +17,20 @@
   </div>
 
   <nav class="sidebar__nav">
-    <ng-container *ngFor="let item of itens()">
-      <a
-        *ngIf="item.rota; else emBreve"
-        [routerLink]="item.rota"
-        [fragment]="item.fragmento"
-        class="sidebar__item"
-        [class.is-active]="ativo(item)"
-        [attr.aria-current]="ativo(item) ? 'page' : null"
-        [attr.title]="recolhida() ? item.rotulo : null"
-        (click)="itemEscolhido.emit()">
-        <svg class="sidebar__icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" [attr.d]="item.icone"></path>
-        </svg>
-        <span class="sidebar__label" *ngIf="!recolhida()">{{ item.rotulo }}</span>
-      </a>
-
-      <ng-template #emBreve>
-        <span
-          class="sidebar__item is-disabled"
-          aria-disabled="true"
-          [attr.title]="recolhida() ? item.rotulo + ' (em breve)' : null">
-          <svg class="sidebar__icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" [attr.d]="item.icone"></path>
-          </svg>
-          <span class="sidebar__label" *ngIf="!recolhida()">{{ item.rotulo }}</span>
-          <span class="sidebar__soon" *ngIf="!recolhida()">em breve</span>
-        </span>
-      </ng-template>
-    </ng-container>
+    <a
+      *ngFor="let item of itens()"
+      [routerLink]="item.rota"
+      [fragment]="item.fragmento"
+      class="sidebar__item"
+      [class.is-active]="ativo(item)"
+      [attr.aria-current]="ativo(item) ? 'page' : null"
+      [attr.title]="recolhida() ? item.rotulo : null"
+      (click)="itemEscolhido.emit()">
+      <svg class="sidebar__icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" [attr.d]="item.icone"></path>
+      </svg>
+      <span class="sidebar__label" *ngIf="!recolhida()">{{ item.rotulo }}</span>
+    </a>
   </nav>
 
   <div class="sidebar__footer">

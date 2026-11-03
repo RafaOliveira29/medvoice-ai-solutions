@@ -3,7 +3,7 @@ import { Papel } from '../../models/enums';
 export interface ItemMenu {
   rotulo: string;
   icone: string;
-  rota: string | null;
+  rota: string;
   fragmento?: string;
 }
 
@@ -20,7 +20,7 @@ export const MENU_POR_PAPEL: Record<Papel, readonly ItemMenu[]> = {
   medico: [
     { rotulo: 'Agenda', icone: ICONE.agenda, rota: '/agenda' },
     { rotulo: 'Pacientes', icone: ICONE.pacientes, rota: '/patients' },
-    { rotulo: 'Buscar laudos', icone: ICONE.buscar, rota: null }
+    { rotulo: 'Buscar laudos', icone: ICONE.buscar, rota: '/buscar-laudos' }
   ],
   recepcionista: [
     { rotulo: 'Agenda geral', icone: ICONE.agenda, rota: '/agenda' },
