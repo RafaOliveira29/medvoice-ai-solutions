@@ -30,7 +30,7 @@ const MEDICA: UsuarioSessao = { id: 7, name: 'Dra. Helena Martins', email: 'medi
 const OUTRO_MEDICO: UsuarioSessao = { ...MEDICA, id: 8, name: 'Dr. Paulo Lima', email: 'paulo@medvoice.local' };
 
 describe('PrescriptionFormComponent', () => {
-  async function renderizar(): Promise<HTMLElement> {
+  async function renderizar(consultas: Consultation[] = CONSULTAS): Promise<HTMLElement> {
     TestBed.configureTestingModule({
       imports: [PrescriptionFormComponent],
       providers: [
@@ -38,7 +38,7 @@ describe('PrescriptionFormComponent', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: '3' }) } } },
-        { provide: ConsultationService, useValue: { getPatientConsultations: () => of(CONSULTAS) } },
+        { provide: ConsultationService, useValue: { getPatientConsultations: () => of(consultas) } },
         { provide: PrescriptionService, useValue: {} }
       ]
     });
@@ -64,6 +64,27 @@ describe('PrescriptionFormComponent', () => {
 
     expect(fundos).not.toContain(CINZA_NEUTRO);
     expect(new Set(fundos).size).toBe(fundos.length);
+  });
+
+  it('o laudo importado aparece com o título, a clínica e a data do documento, sem a hora que o sistema preencheu', async () => {
+    const tela = await renderizar([{
+      id: 11, paciente_id: 3, medico_id: 7, data: '2019-05-20T15:00:00Z', status: 'finalizada', origem: 'importado',
+      titulo: 'Avaliação cardiológica', clinica_origem: 'Clínica São Lucas', data_documento: '2019-05-20',
+      laudo: 'Paciente com dor torácica atípica. Queixa de cansaço.'
+    }]);
+
+    expect(tela.querySelector('.link-title')?.textContent?.trim()).toBe('Avaliação cardiológica');
+    expect(tela.querySelector('.link-date')?.textContent?.trim()).toBe('Importado de Clínica São Lucas · 20/05/2019');
+  });
+
+  it('o laudo de IA segue com a queixa, o número da consulta, a data e a hora', async () => {
+    const tela = await renderizar([{
+      id: 12, paciente_id: 3, medico_id: 7, data: '2026-10-15T13:30:00Z', status: 'finalizada', origem: 'ia_local',
+      laudo: '### Queixa principal\nDor de cabeça forte há dias\n'
+    }]);
+
+    expect(tela.querySelector('.link-title')?.textContent?.trim()).toBe('Dor de cabeça…');
+    expect(tela.querySelector('.link-date')?.textContent?.trim()).toMatch(/^Consulta #12 · 15\/10\/2026 \d{2}:\d{2}$/);
   });
 });
 

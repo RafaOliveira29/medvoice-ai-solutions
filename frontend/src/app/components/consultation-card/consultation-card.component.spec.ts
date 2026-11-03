@@ -65,4 +65,69 @@ describe('ConsultationCardComponent', () => {
   it.each(['pendente', 'processando', 'finalizada'] as const)('o status %s não mostra linha de causa', async (status) => {
     expect((await renderizar(status, 'laudo')).querySelector('.erro-causa')).toBeNull();
   });
+
+  describe('por origem do laudo', () => {
+    const LAUDO_DE_IA: Consultation = {
+      id: 1, paciente_id: 3, medico_id: 7, data: '2026-10-15T13:30:00Z', status: 'finalizada',
+      origem: 'ia_local', transcricao: 'Paciente relata dor de cabeça.', laudo: '### Queixa principal\nDor de cabeça\n'
+    };
+    const LAUDO_IMPORTADO: Consultation = {
+      id: 2, paciente_id: 3, medico_id: 7, data: '2019-05-20T15:00:00Z', status: 'finalizada', origem: 'importado',
+      titulo: 'Avaliação cardiológica', clinica_origem: 'Clínica São Lucas', medico_externo: null, data_documento: '2019-05-20',
+      laudo: 'Paciente com dor torácica atípica. Conduta: repouso.'
+    };
+
+    async function card(consulta: Consultation): Promise<HTMLElement> {
+      const fixture = TestBed.createComponent(ConsultationCardComponent);
+      fixture.componentRef.setInput('consultation', consulta);
+      fixture.componentRef.setInput('patientId', 3);
+      await fixture.whenStable();
+      return fixture.nativeElement as HTMLElement;
+    }
+
+    it('o importado tem o badge âmbar, a clínica e o título, sem nada que diga que veio da IA', async () => {
+      const tela = await card(LAUDO_IMPORTADO);
+      const badge = tela.querySelector('.badge-importado')!;
+
+      expect(badge.textContent?.trim()).toBe('IMPORTADO');
+      expect(getComputedStyle(badge).backgroundColor).toBe('rgb(254, 243, 199)');
+      expect(tela.querySelector('.clinica-origem')?.textContent?.trim()).toBe('Clínica São Lucas');
+      expect(tela.querySelector('.titulo-externo')?.textContent?.trim()).toBe('Avaliação cardiológica');
+      expect(tela.querySelector('.laudo-preview')).toBeNull();
+      expect(tela.textContent).not.toContain('Nenhum dado capturado');
+    });
+
+    it('o importado mostra a data do documento, sem a hora que o sistema preencheu e sem recuar um dia', async () => {
+      expect((await card(LAUDO_IMPORTADO)).querySelector('.date')?.textContent?.trim()).toBe('20/05/2019');
+    });
+
+    it('o importado abre o laudo pelo mesmo botão', async () => {
+      expect((await card(LAUDO_IMPORTADO)).querySelector('.content-actions button')?.textContent).toContain('Abrir Detalhes do Laudo');
+    });
+
+    it('o laudo de IA segue roxo, com o resumo, a data e a hora, e sem o badge', async () => {
+      const tela = await card(LAUDO_DE_IA);
+      const selo = tela.querySelector('.laudo-preview')!;
+
+      expect(selo.textContent).toContain('Laudo Estruturado por IA Disponível');
+      expect(getComputedStyle(selo).color).toBe('rgb(109, 40, 217)');
+      expect(tela.querySelector('.summary')?.textContent).toContain('Paciente relata dor de cabeça.');
+      expect(tela.querySelector('.date')?.textContent?.trim()).toMatch(/^15\/10\/2026 \d{2}:\d{2}$/);
+      expect(tela.querySelector('.badge-importado')).toBeNull();
+    });
+
+    it('a consulta sem origem na resposta é tratada como a de IA', async () => {
+      const { origem: _origem, ...semOrigem } = LAUDO_DE_IA;
+      const tela = await card(semOrigem);
+
+      expect(tela.querySelector('.laudo-preview')).not.toBeNull();
+      expect(tela.querySelector('.badge-importado')).toBeNull();
+    });
+
+    it('a consulta de IA sem transcrição segue dizendo que nada foi capturado', async () => {
+      const tela = await card({ ...LAUDO_DE_IA, transcricao: undefined, laudo: undefined });
+
+      expect(tela.textContent).toContain('Nenhum dado capturado nesta sessão.');
+    });
+  });
 });

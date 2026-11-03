@@ -30,6 +30,10 @@ export interface NovoLaudoImportado {
   laudo: string;
 }
 
+export function ehImportado(consulta: Pick<Consultation, 'origem'>): boolean {
+  return consulta.origem === 'importado';
+}
+
 export const ROTULO_STATUS_CONSULTA: Record<StatusConsulta, string> = {
   pendente: 'Pendente',
   processando: 'Em processamento',
