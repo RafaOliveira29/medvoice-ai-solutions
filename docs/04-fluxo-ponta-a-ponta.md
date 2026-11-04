@@ -1,6 +1,6 @@
 # 04 — Fluxo Ponta a Ponta
 
-**Última atualização:** 2026-11-03
+**Última atualização:** 2026-11-04
 
 Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada etapa.
 
@@ -341,4 +341,4 @@ Se algo falhar em qualquer ponto, o `except` primeiro **desfaz a transação** (
 - **A receita segue o mesmo desenho** (`prescription-form`): criar (`POST /prescriptions/`) ou editar (`PUT /prescriptions/{id}`) com a sessão vencida mantém título e conteúdo na tela, mostra o login, e a mesma conta salva sozinha num único pedido. Com outra conta, a receita não é criada sozinha — ela seria registrada em nome do médico da nova sessão.
 - O `PUT /consultations/{id}` aceita **só** o `laudo` e as receitas vinculadas (`prescription_ids`); qualquer outro campo enviado é ignorado. Status, transcrição e caminho do áudio só mudam pelo upload e pelo processamento (Passos 4 a 7). Do mesmo jeito, `POST /consultations/` aceita só o `paciente_id` e o `appointment_id` opcional: toda consulta nasce `pendente`, sem laudo e com o médico da sessão como dono, que nenhuma edição troca.
 - **Salvar é liberar ao paciente:** a primeira vez que o médico salva um laudo não vazio, com o processamento já terminado (`finalizada` ou `erro_processamento`), grava `liberado_em` — a resposta passa a trazer a data, e o laudo aparece no portal do paciente. Edições seguintes não mudam a data (o paciente vê sempre a versão atual). Salvar com a consulta ainda `pendente` ou `processando` não libera, e enviar um áudio novo tira a liberação até o médico salvar de novo — a IA vai reescrever o laudo.
-- O histórico de consultas do perfil vem de `GET /patients/{id}/consultations` (só o médico); `GET /patients/{id}` traz apenas os dados cadastrais, sem laudos nem transcrições, porque também é lido pela recepcionista. O paciente usa o portal (`/me`), nunca essas rotas.
+- O histórico de consultas do perfil vem de `GET /patients/{id}/consultations` (só o médico), do mais recente ao mais antigo; `GET /patients/{id}` traz apenas os dados cadastrais, sem laudos nem transcrições, porque também é lido pela recepcionista. O paciente usa o portal (`/me`), nunca essas rotas.

@@ -1,6 +1,6 @@
 # 07 — Pontos de Atenção (Backlog Técnico)
 
-**Última atualização:** 2026-11-03
+**Última atualização:** 2026-11-04
 
 Itens identificados na análise do código. Marque como ✅ conforme forem resolvidos.
 
@@ -82,6 +82,7 @@ Limites conhecidos do controle de acesso atual, aceitos para o escopo do TCC e r
 - [ ] **Abrir o sistema em outro aparelho (deploy).** Hoje a demonstração inteira roda na mesma máquina — o link de primeiro acesso do paciente é aberto numa aba anônima dela. O build de produção já sai com o endereço da API definido na hora do build, sem editar código, mas abrir o sistema num celular ou noutro computador ainda exigiria: o backend escutando fora do `127.0.0.1`, o `CORS_ORIGINS` com o endereço público do frontend e HTTPS (item acima) — sem contexto seguro, o navegador nem libera o microfone (`getUserMedia`) para a gravação.
 - [ ] **Telas de "esqueci a senha" e "redefinir a senha".** O backend da recuperação de senha está pronto (`POST /auth/esqueci-senha` e `POST /auth/redefinir-senha/{token}`, ver [04-fluxo-ponta-a-ponta.md](04-fluxo-ponta-a-ponta.md)), mas as telas ficaram fora do escopo: nenhuma tela do sistema leva à recuperação, e a demonstração passa pelo Swagger. O e-mail de redefinição já aponta para `FRONTEND_URL/redefinir-senha/<token>` — falta a tela nesse endereço e o link "Esqueci minha senha" no login. Até lá, a recuperação se faz pelo Swagger, e o paciente que ainda não criou a senha pede um link novo à recepção.
 - [ ] **Token legível por script (`sessionStorage`).** O token da aba fica no `sessionStorage`, que um script injetado na página conseguiria ler (XSS). Mitigação atual: nenhum texto de laudo ou transcrição é inserido como HTML (`innerHTML`) — o Angular escapa todo texto exibido. Próximo passo: uma Content-Security-Policy que proíba script de outra origem. A alternativa, um cookie `HttpOnly`, tiraria o token do alcance do script, mas exigiria proteção contra CSRF.
+- [ ] **Conferência do anexo de laudo importado, no banco e na API.** Hoje o laudo importado é só texto: não há arquivo a conferir. Se o anexo entrar, a API não pode confiar na extensão nem no `Content-Type` enviados pelo cliente: precisa conferir a assinatura dos bytes e aplicar um limite de tamanho próprio antes de gravar, e o banco precisa de colunas para o caminho, o nome original e o tipo do arquivo. A extração de texto de um PDF também ficou de fora: o que entra na busca é o texto colado.
 
 ---
 
