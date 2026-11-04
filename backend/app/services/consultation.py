@@ -1,5 +1,6 @@
 import logging
 import traceback
+from datetime import time
 from pathlib import Path
 from typing import Any, Optional, Union
 from fastapi import HTTPException, status
@@ -11,7 +12,12 @@ from app.models.enums import CausaErroProcessamento, StatusAgendamento, StatusCo
 from app.repositories.appointment import AppointmentRepository
 from app.repositories.consultation import ConsultationRepository
 from app.schemas.auth import CurrentUser
-from app.schemas.consultation import ConsultationCreate, ConsultationInternalUpdate, ConsultationUpdate
+from app.schemas.consultation import (
+    ConsultationCreate,
+    ConsultationImport,
+    ConsultationInternalUpdate,
+    ConsultationUpdate,
+)
 from app.database import SessionLocal
 from app.services.appointment import (
     MENSAGEM_AGENDAMENTO_DE_OUTRO_PACIENTE,
@@ -24,10 +30,11 @@ from app.services.policies import (
     assert_pode_editar_consulta,
     assert_pode_ver_consulta,
 )
-from app.utils.datetime import agora
+from app.utils.datetime import agora, combinar
 from app.utils.file_handler import MENSAGEM_AUDIO_NAO_ENCONTRADO, apagar_audio, caminho_do_audio
 
 STATUS_QUE_LIBERAM_O_LAUDO = (StatusConsulta.FINALIZADA, StatusConsulta.ERRO_PROCESSAMENTO)
+HORA_DO_LAUDO_IMPORTADO = time(12)
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +68,14 @@ class ConsultationService:
         if consultation.appointment_id is not None:
             return self._atender_agendamento(consultation, usuario)
         return self.repository.create(consultation, medico_id=usuario.id)
+
+    def importar_laudo(self, paciente_id: int, dados: ConsultationImport, usuario: CurrentUser) -> Consultation:
+        from app.services.patient import PatientService
+
+        PatientService(self.repository.db).get_patient_by_id(paciente_id, usuario)
+        # a data é a do documento: o histórico ordena pelo evento clínico, não pelo momento da importação
+        data = combinar(dados.data_documento, HORA_DO_LAUDO_IMPORTADO)
+        return self.repository.importar(paciente_id, usuario.id, dados, data)
 
     def _atender_agendamento(self, consultation: ConsultationCreate, usuario: CurrentUser) -> Consultation:
         # a linha travada faz o segundo pedido pelo mesmo agendamento esperar e já ler o vínculo gravado pelo primeiro

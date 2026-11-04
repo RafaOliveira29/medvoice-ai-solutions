@@ -1,8 +1,9 @@
+from datetime import datetime
 from sqlalchemy import update
 from sqlalchemy.orm import Session, joinedload
 from app.models.consultation import Consultation
-from app.models.enums import CausaErroProcessamento, StatusConsulta
-from app.schemas.consultation import ConsultationCreate
+from app.models.enums import CausaErroProcessamento, OrigemConsulta, StatusConsulta
+from app.schemas.consultation import ConsultationCreate, ConsultationImport
 
 class ConsultationRepository:
     def __init__(self, db: Session):
@@ -41,6 +42,24 @@ class ConsultationRepository:
         db_consultation = Consultation(paciente_id=consultation.paciente_id, medico_id=medico_id)
         self.db.add(db_consultation)
         self.db.flush()
+        return db_consultation
+
+    def importar(self, paciente_id: int, medico_id: int, dados: ConsultationImport, data: datetime) -> Consultation:
+        db_consultation = Consultation(
+            paciente_id=paciente_id,
+            medico_id=medico_id,
+            data=data,
+            status=StatusConsulta.FINALIZADA,
+            origem=OrigemConsulta.IMPORTADO,
+            laudo=dados.laudo,
+            titulo=dados.titulo,
+            clinica_origem=dados.clinica_origem,
+            medico_externo=dados.medico_externo,
+            data_documento=dados.data_documento,
+        )
+        self.db.add(db_consultation)
+        self.db.commit()
+        self.db.refresh(db_consultation)
         return db_consultation
 
     def get_by_id(self, consultation_id: int):
