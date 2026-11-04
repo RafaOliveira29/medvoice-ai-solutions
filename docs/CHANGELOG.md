@@ -5,6 +5,13 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ---
 
+## 2026-11-04
+
+- 📥 **Importação de laudo de outra clínica.** `POST /patients/{id}/consultations/import` recebe, só do médico, o texto colado, a clínica e a data do documento. O laudo entra no histórico no lugar cronológico do documento, nasce `finalizada`, é somente leitura (`PUT` com `laudo` e envio de áudio devolvem **409**) e não vai ao portal do paciente. O `ConsultationResponse` passa a trazer `origem`, `titulo`, `clinica_origem`, `medico_externo` e `data_documento`. A lista de pacientes não o conta como consulta, mas a ficha que só tem laudo importado continua sem poder ser excluída.
+- 🎚️ **Limite de tamanho do áudio.** O envio acima de `MAX_UPLOAD_BYTES` devolve **413** antes de gravar na pasta de áudios. O padrão sobe de 25 MB, que nada aplicava, para 100 MB, uma estimativa que ainda não foi medida numa gravação real.
+- 🗂️ **Laudo importado: estrutura no banco (revisão `0011`).** `consultations` ganhou `origem` (`ia_local` ou `importado`, com default que classifica as consultas existentes sem `UPDATE`), `titulo`, `clinica_origem`, `medico_externo` e `data_documento`. A CHECK `ck_consultations_importado` exige os dados do documento e barra áudio em laudo importado, o que o mantém fora do processamento da IA. A revisão é só aditiva. `docs/08` traz a DDL da `0011`; `docs/07` registra a conferência de um futuro anexo como trabalho futuro.
+- 🕒 **Histórico do paciente em ordem cronológica.** `GET /patients/{id}/consultations` agora sai do mais recente ao mais antigo (`data`, depois `id`). Antes saía na ordem de inserção, e um documento antigo importado hoje ficaria fora de lugar. O perfil do paciente e o seletor de laudos da receita passam a mostrar primeiro o mais recente.
+
 ## 2026-11-03
 
 - 📄 **Laudo externo: leitura e impressão.** O laudo importado abre em texto corrido, com o cabeçalho "Laudo Externo — {clínica}", título, médico que assinou e data do documento, em vez das 4 seções em branco. Fica somente leitura: sem **Editar Documento** e sem nenhum `PUT` com o texto. As receitas vinculadas aparecem só para leitura. Na impressão, ocupa as páginas que precisar e sai sem a linha de assinatura do médico do sistema. O botão de editar também não aparece mais antes de o laudo carregar. Registrados no `docs/07` o corte do arquivo original e o risco de duplicidade se a resposta da importação se perder.

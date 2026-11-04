@@ -1,6 +1,6 @@
 # 07 — Pontos de Atenção (Backlog Técnico)
 
-**Última atualização:** 2026-11-03
+**Última atualização:** 2026-11-04
 
 Itens identificados na análise do código. Marque como ✅ conforme forem resolvidos.
 
@@ -14,7 +14,9 @@ Itens identificados na análise do código. Marque como ✅ conforme forem resol
 - [x] **2026-10-07 — Áudio de consulta servido publicamente.** As gravações eram baixáveis por link direto em `/audios/<arquivo>`, sem login e com nome adivinhável (id + data e hora). O mount público foi removido; cada gravação só sai pela rota protegida, com nome `uuid4`, caminho validado dentro da pasta configurada e `Cache-Control: no-store`.
 - [ ] **Bloqueio por conta, não por origem (limitação aceita).** O bloqueio de 5 minutos depois de 10 senhas erradas vale por **conta**: (1) o 429 só aparece para e-mail que existe, então quem insistir 11 vezes descobre que aquele e-mail é uma conta; (2) um terceiro pode travar de propósito a conta de alguém por 5 minutos. As outras duas formas de descobrir contas — a mensagem e o tempo de resposta — estão fechadas. Mitigar direito exige um contador por IP fora do banco (rate limit na borda, com Redis ou no proxy reverso): fica como **trabalho futuro**.
 - [x] **2026-09-25 — CORS restrito.** O `main.py` aceita só as origens de `CORS_ORIGINS` (localmente, `http://localhost:4200`), com métodos e cabeçalhos em lista explícita e sem `allow_credentials` (a sessão da parte 2 é por token Bearer, não por cookie). Uma origem fora da lista recebe `400 Disallowed CORS origin` no preflight, sem `Access-Control-Allow-Origin`.
-- [ ] **Validação de upload só por extensão de nome.** Não verifica o tipo real do arquivo (magic bytes) nem limite de tamanho.
+- [ ] **Validação do áudio só por extensão de nome.** O envio não verifica o tipo real do arquivo (magic bytes).
+- [x] **2026-11-04 — Limite de tamanho do áudio.** `POST /consultations/{id}/audio` recusa com **413**, antes de gravar na pasta de áudios, o arquivo acima de `MAX_UPLOAD_BYTES` (padrão de 100 MB, uma estimativa; ver [06-stack-tecnologica.md](06-stack-tecnologica.md)).
+- [ ] **A recusa por tamanho vem depois de receber o corpo.** O tamanho só é conhecido depois do parse: um envio acima do limite chega inteiro ao servidor e passa pelo arquivo temporário do Starlette antes do 413. Fora da máquina local, o limite precisa existir também na borda (proxy reverso) ou por `Content-Length`, para não gastar banda e disco com o que será recusado.
 
 ## 🔴 Prioridade alta — Reprodutibilidade
 
@@ -84,6 +86,7 @@ Limites conhecidos do controle de acesso atual, aceitos para o escopo do TCC e r
 - [ ] **Abrir o sistema em outro aparelho (deploy).** Hoje a demonstração inteira roda na mesma máquina — o link de primeiro acesso do paciente é aberto numa aba anônima dela. O build de produção já sai com o endereço da API definido na hora do build, sem editar código, mas abrir o sistema num celular ou noutro computador ainda exigiria: o backend escutando fora do `127.0.0.1`, o `CORS_ORIGINS` com o endereço público do frontend e HTTPS (item acima) — sem contexto seguro, o navegador nem libera o microfone (`getUserMedia`) para a gravação.
 - [ ] **Telas de "esqueci a senha" e "redefinir a senha".** O backend da recuperação de senha está pronto (`POST /auth/esqueci-senha` e `POST /auth/redefinir-senha/{token}`, ver [04-fluxo-ponta-a-ponta.md](04-fluxo-ponta-a-ponta.md)), mas as telas ficaram fora do escopo: nenhuma tela do sistema leva à recuperação, e a demonstração passa pelo Swagger. O e-mail de redefinição já aponta para `FRONTEND_URL/redefinir-senha/<token>` — falta a tela nesse endereço e o link "Esqueci minha senha" no login. Até lá, a recuperação se faz pelo Swagger, e o paciente que ainda não criou a senha pede um link novo à recepção.
 - [ ] **Token legível por script (`sessionStorage`).** O token da aba fica no `sessionStorage`, que um script injetado na página conseguiria ler (XSS). Mitigação atual: nenhum texto de laudo ou transcrição é inserido como HTML (`innerHTML`) — o Angular escapa todo texto exibido. Próximo passo: uma Content-Security-Policy que proíba script de outra origem. A alternativa, um cookie `HttpOnly`, tiraria o token do alcance do script, mas exigiria proteção contra CSRF.
+- [ ] **Conferência do anexo de laudo importado, no banco e na API.** Hoje o laudo importado é só texto: não há arquivo a conferir. Se o anexo entrar, a API não pode confiar na extensão nem no `Content-Type` enviados pelo cliente: precisa conferir a assinatura dos bytes e aplicar um limite de tamanho próprio antes de gravar, e o banco precisa de colunas para o caminho, o nome original e o tipo do arquivo. A extração de texto de um PDF também ficou de fora: o que entra na busca é o texto colado.
 
 ---
 

@@ -1,6 +1,7 @@
 from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Index, func
 from sqlalchemy.orm import relationship
 from app.database import Base
+from app.models.enums import OrigemConsulta
 from app.utils.datetime import agora
 
 class Patient(Base):
@@ -23,15 +24,27 @@ class Patient(Base):
     )
 
     user = relationship("User", back_populates="patient")
-    consultas = relationship("Consultation", back_populates="paciente", cascade="all, delete-orphan", passive_deletes=True)
+    consultas = relationship(
+        "Consultation",
+        back_populates="paciente",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="(Consultation.data.desc(), Consultation.id.desc())",
+    )
     receitas = relationship("Prescription", back_populates="paciente", cascade="all, delete-orphan", passive_deletes=True)
+
+    # a lista de pacientes fala de consultas na clínica: um laudo de outra clínica não é atendimento daqui
+    @property
+    def consultas_na_clinica(self) -> list:
+        return [c for c in self.consultas if c.origem is not OrigemConsulta.IMPORTADO]
 
     @property
     def consultation_count(self) -> int:
-        return len(self.consultas)
+        return len(self.consultas_na_clinica)
 
     @property
     def last_consultation_date(self):
-        if not self.consultas:
+        consultas = self.consultas_na_clinica
+        if not consultas:
             return None
-        return max(c.data for c in self.consultas)
+        return max(c.data for c in consultas)

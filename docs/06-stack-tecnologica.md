@@ -1,6 +1,6 @@
 # 06 — Stack Tecnológica
 
-**Última atualização:** 2026-11-03
+**Última atualização:** 2026-11-04
 
 ---
 
@@ -54,7 +54,7 @@ O `config.py` (pydantic-settings) lê o `backend/.env` pelo **caminho absoluto**
 | `EXPOR_LINK_ACESSO` | — | `false` | Com `true`, a resposta da geração do link de primeiro acesso traz o próprio link, para a demonstração funcionar sem e-mail. Fora do desenvolvimento fica `false`: o link sai só no e-mail do paciente |
 | `UPLOAD_DIR` | — | `backend/uploads/audios` | Pasta dos áudios das consultas |
 | `UPLOAD_DIR_DOCUMENTOS` | — | `backend/uploads/documentos` | Pasta dos documentos importados |
-| `MAX_UPLOAD_BYTES` | — | `26214400` (25 MB) | Tamanho máximo de upload |
+| `MAX_UPLOAD_BYTES` | — | `104857600` (100 MB) | Tamanho máximo do áudio enviado; acima dele, 413 sem gravar. **100 MB é uma estimativa, não uma medida:** a tela de gravação não fixa a taxa de bits, e o valor folga sobre uma consulta longa; uma gravação real ainda não foi medida |
 | `TIMEZONE` | — | `America/Sao_Paulo` | Fuso horário de referência |
 | `AGENDA_ANTECEDENCIA_MIN` | — | `60` | Antecedência mínima, em minutos, para o **paciente** agendar: um horário que começa antes de agora + antecedência não é oferecido a ele (a recepção encaixa qualquer horário da grade que ainda não começou) |
 | `AGENDA_DIAS_FUTUROS_MAX` | — | `30` | Até quantos dias à frente a agenda aceita um agendamento e mostra horários livres |
@@ -65,7 +65,7 @@ O `config.py` (pydantic-settings) lê o `backend/.env` pelo **caminho absoluto**
 | `SMTP_USER` | com `smtp` | vazio | Login SMTP do provedor |
 | `SMTP_PASSWORD` | com `smtp` | vazio | Senha (chave) SMTP do provedor — segredo |
 
-Chave vazia no `.env` conta como ausente: a obrigatória falha, a opcional usa o padrão. O `JWT_SECRET` assina os tokens de sessão (`utils/security.py`, usado pelo `/auth`), o `TIMEZONE` é usado pelo relógio `utils/datetime.py` e o `UPLOAD_DIR` é a **fonte única** da pasta de áudios — gravação, leitura pela rota protegida, transcrição e exclusão (`utils/file_handler.py`); `FRONTEND_URL`, `UPLOAD_DIR_DOCUMENTOS` e `MAX_UPLOAD_BYTES` já são lidas e validadas, mas só passam a ser consumidas pelo código nas próximas entregas da parte 2 (primeiro acesso, importação de laudos e endurecimento do upload).
+Chave vazia no `.env` conta como ausente: a obrigatória falha, a opcional usa o padrão. O `JWT_SECRET` assina os tokens de sessão (`utils/security.py`, usado pelo `/auth`), o `TIMEZONE` é usado pelo relógio `utils/datetime.py` e o `UPLOAD_DIR` é a **fonte única** da pasta de áudios — gravação, leitura pela rota protegida, transcrição e exclusão (`utils/file_handler.py`); o `FRONTEND_URL` monta os links enviados por e-mail, e o `MAX_UPLOAD_BYTES` é conferido no envio do áudio, antes de gravar. O `UPLOAD_DIR_DOCUMENTOS` é lido e validado, mas nenhum código o consome: o laudo importado é texto colado, e o anexo de arquivo ficou como trabalho futuro.
 
 As chaves de e-mail escolhem a estratégia de envio (`services/email/`, ver [05-padroes-de-projeto.md](05-padroes-de-projeto.md)). Com `EMAIL_PROVIDER=smtp`, as quatro marcadas "com `smtp`" passam a ser obrigatórias: sem elas o backend não sobe, e o erro diz só **quais** faltam — nenhum erro de configuração repete os valores lidos do `.env` (`hide_input_in_errors`). A `SMTP_PASSWORD` é um `SecretStr`, que não aparece em `repr`, log nem traceback. O envio usa só a biblioteca padrão do Python (`smtplib`, `email` e `ssl`): nenhuma dependência nova. Para conferir a configuração, `python scripts/enviar_email_teste.py <destinatario>` manda um e-mail de teste (passo a passo do provedor no [`backend/README.md`](../backend/README.md#e-mail-envio-real)).
 

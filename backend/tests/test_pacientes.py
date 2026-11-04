@@ -1,8 +1,12 @@
 from collections.abc import Callable
+from datetime import date, time
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
-from app.database import engine
+from app.database import SessionLocal, engine
+from app.models.consultation import Consultation
+from app.models.enums import OrigemConsulta, StatusConsulta
+from app.utils.datetime import combinar
 from tests.conftest import vincular_conta_do_paciente
 
 def count_rows(table: str) -> int:
@@ -13,6 +17,39 @@ def create_patient(cliente_medico: TestClient, name: str, email: str) -> int:
     response = cliente_medico.post("/patients/", json={"name": name, "email": email})
     assert response.status_code == 201
     return response.json()["id"]
+
+def test_historico_sai_do_mais_recente_ao_mais_antigo_com_o_documento_antigo_na_posicao_certa(
+    cliente_medico: TestClient,
+) -> None:
+    patient_id = create_patient(cliente_medico, "Paciente Historico", "historico@teste.com")
+    medico_id = cliente_medico.get("/auth/me").json()["id"]
+    with SessionLocal() as db:
+        consultas = [
+            Consultation(paciente_id=patient_id, medico_id=medico_id, data=combinar(date(2024, 5, 10), time(9))),
+            Consultation(paciente_id=patient_id, medico_id=medico_id, data=combinar(date(2024, 5, 10), time(9))),
+            Consultation(
+                paciente_id=patient_id,
+                medico_id=medico_id,
+                data=combinar(date(2019, 3, 15), time(12)),
+                status=StatusConsulta.FINALIZADA,
+                origem=OrigemConsulta.IMPORTADO,
+                laudo="Laudo emitido por outra clínica.",
+                titulo="Laudo cardiológico",
+                clinica_origem="Clínica Externa",
+                data_documento=date(2019, 3, 15),
+            ),
+            Consultation(paciente_id=patient_id, medico_id=medico_id, data=combinar(date(2026, 2, 20), time(9))),
+        ]
+        for consulta in consultas:
+            db.add(consulta)
+            db.flush()
+        empate_antigo, empate_novo, importado, recente = [consulta.id for consulta in consultas]
+        db.commit()
+
+    historico = cliente_medico.get(f"/patients/{patient_id}/consultations")
+
+    assert historico.status_code == 200
+    assert [consulta["id"] for consulta in historico.json()] == [recente, empate_novo, empate_antigo, importado]
 
 def test_perfil_nao_embute_o_historico_clinico_em_nenhum_papel(
     cliente_medico: TestClient, cliente_recepcionista: TestClient, cliente_paciente: TestClient
@@ -100,3 +137,43 @@ def test_paciente_sem_historico_e_excluido_e_a_conta_ligada_continua(cliente_med
     assert response.status_code == 204
     assert count_rows("patients") == 0
     assert conta_continua == 1
+
+def importar_laudo(cliente: TestClient, patient_id: int, data_documento: str) -> None:
+    corpo = {
+        "titulo": "Laudo externo",
+        "clinica_origem": "Clínica Externa",
+        "data_documento": data_documento,
+        "laudo": "Laudo emitido por outra clínica.",
+    }
+    resposta = cliente.post(f"/patients/{patient_id}/consultations/import", json=corpo)
+    assert resposta.status_code == 201
+
+def linha_da_lista(cliente: TestClient, patient_id: int) -> dict:
+    return next(linha for linha in cliente.get("/patients/").json() if linha["id"] == patient_id)
+
+def test_lista_de_pacientes_nao_conta_o_laudo_importado(cliente_medico: TestClient) -> None:
+    patient_id = create_patient(cliente_medico, "Paciente Contagem", "contagem@teste.com")
+    medico_id = cliente_medico.get("/auth/me").json()["id"]
+    with SessionLocal() as db:
+        db.add(Consultation(paciente_id=patient_id, medico_id=medico_id, data=combinar(date(2024, 5, 10), time(9))))
+        db.commit()
+    importar_laudo(cliente_medico, patient_id, "2026-01-15")
+
+    linha = linha_da_lista(cliente_medico, patient_id)
+
+    assert linha["consultation_count"] == 1
+    assert linha["last_consultation_date"].startswith("2024-05-10")
+    assert len(cliente_medico.get(f"/patients/{patient_id}/consultations").json()) == 2
+
+def test_ficha_so_com_laudo_importado_nao_conta_consulta_e_nao_pode_ser_excluida(cliente_medico: TestClient) -> None:
+    patient_id = create_patient(cliente_medico, "Paciente Importado", "importado@teste.com")
+    importar_laudo(cliente_medico, patient_id, "2019-03-15")
+
+    linha = linha_da_lista(cliente_medico, patient_id)
+    exclusao = cliente_medico.delete(f"/patients/{patient_id}")
+
+    assert linha["consultation_count"] == 0
+    assert linha["last_consultation_date"] is None
+    assert exclusao.status_code == 409
+    assert exclusao.json() == CORPO_PACIENTE_COM_HISTORICO
+    assert count_rows("patients") == 1

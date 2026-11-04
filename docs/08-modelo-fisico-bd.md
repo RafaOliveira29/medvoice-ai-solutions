@@ -1,9 +1,9 @@
 # 08 — Modelo Físico do Banco de Dados
 
-**Última atualização:** 2026-11-03
+**Última atualização:** 2026-11-04
 **SGBD:** PostgreSQL 16 (container Docker `medvoice-postgres`)
 
-Modelo relacional com **6 tabelas de domínio**, **1 tabela de junção** e **1 tabela de credenciais** (`auth_tokens`), e **14 relacionamentos** (onze 1:N, dois 1:1 opcionais e um N:N). Descrito pelos `models/` (SQLAlchemy) e versionado por migrações Alembic em `backend/alembic/versions/`: `0001_baseline` (o schema da parte 1), `0002_integridade` (paciente obrigatório, exclusão em cascata, datas com fuso, `created_at`/`updated_at`), `0003_email_unico` (e-mail de paciente único, sem diferenciar maiúsculas), `0004_status_consulta` (status da consulta restrito ao vocabulário do `enums.py` por CHECK), `0005_users` (as contas de acesso dos três perfis — médico, recepcionista e paciente — e o vínculo opcional entre paciente e conta), `0006_autoria` (o médico dono de cada consulta e de cada receita), `0007_auth_tokens` (os links descartáveis de primeiro acesso e de redefinição de senha, guardados só como hash), `0008_liberado_em` (quando o laudo revisado pelo médico foi liberado ao paciente), `0009_erro_detalhe` (a causa de uma falha do processamento da IA, num vocabulário fechado) e `0010_agenda` (os agendamentos, as janelas de atendimento de cada médico e a duração da consulta, com o índice que impede dois agendamentos ativos no mesmo horário). Além delas, o banco guarda a tabela técnica `alembic_version`, com uma linha: a revisão aplicada. A DDL abaixo é a do `pg_dump --schema-only` do banco real, e o dicionário de dados separa **o que o banco garante** do **que só a aplicação valida**.
+Modelo relacional com **6 tabelas de domínio**, **1 tabela de junção** e **1 tabela de credenciais** (`auth_tokens`), e **14 relacionamentos** (onze 1:N, dois 1:1 opcionais e um N:N). Descrito pelos `models/` (SQLAlchemy) e versionado por migrações Alembic em `backend/alembic/versions/`: `0001_baseline` (o schema da parte 1), `0002_integridade` (paciente obrigatório, exclusão em cascata, datas com fuso, `created_at`/`updated_at`), `0003_email_unico` (e-mail de paciente único, sem diferenciar maiúsculas), `0004_status_consulta` (status da consulta restrito ao vocabulário do `enums.py` por CHECK), `0005_users` (as contas de acesso dos três perfis — médico, recepcionista e paciente — e o vínculo opcional entre paciente e conta), `0006_autoria` (o médico dono de cada consulta e de cada receita), `0007_auth_tokens` (os links descartáveis de primeiro acesso e de redefinição de senha, guardados só como hash), `0008_liberado_em` (quando o laudo revisado pelo médico foi liberado ao paciente), `0009_erro_detalhe` (a causa de uma falha do processamento da IA, num vocabulário fechado), `0010_agenda` (os agendamentos, as janelas de atendimento de cada médico e a duração da consulta, com o índice que impede dois agendamentos ativos no mesmo horário) e `0011_laudo_importado` (a origem da consulta e os dados do laudo trazido de outra clínica, com a restrição que o mantém fora do processamento da IA). Além delas, o banco guarda a tabela técnica `alembic_version`, com uma linha: a revisão aplicada. A DDL abaixo é a do `pg_dump --schema-only` do banco real, e o dicionário de dados separa **o que o banco garante** do **que só a aplicação valida**.
 
 ---
 
@@ -66,6 +66,11 @@ erDiagram
         varchar status
         timestamptz liberado_em
         varchar erro_detalhe
+        varchar origem
+        varchar titulo
+        varchar clinica_origem
+        varchar medico_externo
+        date data_documento
         timestamptz updated_at
     }
     prescriptions {
@@ -141,6 +146,8 @@ erDiagram
 - **Conta sem senha é um estado, não um erro:** `password_hash` nulo significa conta criada que ainda aguarda o primeiro acesso. A senha nunca é gravada em texto: só o hash bcrypt (`backend/app/utils/security.py`). `is_active`, `token_version`, `failed_attempts` e `locked_until` sustentam a desativação, a revogação de sessões e o bloqueio por tentativas das próximas entregas.
 - **Status com vocabulário fechado:** a CHECK `ck_consultations_status` só aceita `pendente`, `processando`, `finalizada` e `erro_processamento` (o `StatusConsulta` de `backend/app/models/enums.py`) — um `UPDATE ... SET status='concluída'` é recusado pelo banco.
 - **Causa da falha com vocabulário fechado:** a CHECK `ck_consultations_erro_detalhe` só aceita `audio_ilegivel`, `transcricao`, `laudo_tempo_esgotado`, `laudo_cota`, `laudo`, `banco` e `interrompido` (o `CausaErroProcessamento` de `backend/app/models/enums.py`). A coluna guarda um **código**, nunca a mensagem da exceção: o texto de um erro do Gemini ou do driver do banco pode trazer trecho da consulta, URL ou chave, e chegaria à tela do médico.
+- **Origem com vocabulário fechado:** a CHECK `ck_consultations_origem` só aceita `ia_local` e `importado` (o `OrigemConsulta` de `backend/app/models/enums.py`), e a coluna é `NOT NULL DEFAULT 'ia_local'`: uma gravação que não informa a origem é uma consulta gravada na clínica.
+- **Laudo importado fora do processamento da IA:** a CHECK `ck_consultations_importado` exige que uma linha com `origem = 'importado'` tenha `audio_path` nulo e `laudo`, `titulo`, `clinica_origem` e `data_documento` preenchidos. Sem áudio, não há o que transcrever: um `INSERT` de importado com `audio_path` é recusado pelo banco. A CHECK não alcança as consultas `ia_local`.
 - **Link descartável guardado só como hash:** `auth_tokens.token_hash` é `CHAR(64)` com a CHECK `ck_auth_tokens_token_hash_sha256` (`token_hash ~ '^[0-9a-f]{64}$'`): o banco só aceita o **sha256 em hexadecimal** do token, e recusa o token em claro (43 caracteres em base64url) — quem lê a tabela não encontra nenhum valor que funcione como link. O índice único `uq_auth_tokens_token_hash` localiza o link pelo hash, e a CHECK `ck_auth_tokens_tipo` restringe o tipo a `primeiro_acesso` e `reset_senha` (o `TipoToken` do `enums.py`).
 - **Links pendentes e histórico por conta:** o índice parcial `ix_auth_tokens_pendentes_expira_em` cobre só os links ainda não usados nem invalidados, e o `ix_auth_tokens_user_id_tipo_created_at` (`user_id, tipo, created_at DESC`) acha os links de uma conta, do mais novo ao mais antigo — o que serve para invalidar os anteriores e para limitar pedidos repetidos de redefinição.
 - **Consulta por médico em ordem de data:** os índices `ix_consultations_medico_id_data` e `ix_prescriptions_medico_id_data` (`medico_id, data DESC`) servem às listagens "os registros deste médico, do mais recente ao mais antigo" da agenda e da busca.
@@ -151,6 +158,13 @@ erDiagram
 
 ### Como a autoria entrou num banco que já tinha dados (revisão `0006`)
 Criar uma coluna `NOT NULL` direto numa tabela com linhas falha: as linhas existentes ficariam sem valor. A revisão faz em **três tempos, na mesma transação**: (1) cria `medico_id` aceitando nulo; (2) preenche as linhas existentes com o **primeiro médico ativo** (o de menor `id`); (3) só então torna a coluna `NOT NULL` e cria a FK e o índice. Se houver consulta ou receita e **nenhum médico ativo**, a própria revisão cria antes um **"Médico Legado"** (`medico.legado@medvoice.local`, CRM `LEGADO`, clínica geral, **inativo e sem senha** — não entra no sistema) para receber os registros, com `INSERT ... WHERE NOT EXISTS`: a migração nunca depende de um script rodado à mão, e `alembic upgrade head` funciona tanto num banco novo (vazio: o Legado não nasce) quanto no da demonstração (a consulta e a receita existentes foram para a médica da demo). O `downgrade` remove as colunas e o Legado — a autoria se perde, e um novo `upgrade` atribui tudo ao primeiro médico ativo.
+
+### Como o laudo importado entrou sem tocar nas consultas existentes (revisão `0011`)
+A revisão é **só aditiva**: quatro colunas que aceitam nulo, `origem` com `DEFAULT 'ia_local'` e duas CHECKs. O default classifica as consultas existentes sem nenhum `UPDATE`, e a CHECK de importado não alcança nenhuma delas. Por isso o código da versão anterior continua lendo e gravando consultas num banco já na `0011`: ele não conhece as colunas novas, e o banco preenche a origem. O laudo importado é uma linha de `consultations`, e não uma tabela à parte, para que o histórico do paciente continue sendo uma lista só e o laudo entre na busca sem código a mais.
+
+- **A coluna `data` é a do evento clínico:** o laudo importado grava nela a data do documento, ao meio-dia no fuso local, e não o momento da importação. É ela que ordena o histórico.
+- **Histórico em ordem cronológica:** o relacionamento `Patient.consultas` ordena por `data DESC, id DESC`, e é ele que a rota `GET /patients/{id}/consultations` devolve. Sem isso, a lista sairia na ordem de inserção, e um documento de 2019 importado hoje apareceria depois das consultas recentes.
+- **`downgrade`:** remove as colunas e as CHECKs. Um laudo importado que já exista continuaria como consulta comum, sem a marca de origem e sem a clínica. Por isso o `downgrade` serve só a banco descartável.
 
 ### Ciclo de vida do agendamento (revisão `0010`)
 O banco guarda o status e garante o vocabulário e a coerência com o cancelamento; as transições — quem pode mudar o quê, e quando — são aplicadas pelo service da agenda.
@@ -178,7 +192,7 @@ stateDiagram-v2
 
 ---
 
-## DDL real (extraída do PostgreSQL via `pg_dump --schema-only`, revisão `0010`)
+## DDL real (extraída do PostgreSQL via `pg_dump --schema-only`, revisão `0011`)
 
 ```sql
 CREATE TABLE public.users (
@@ -228,7 +242,14 @@ CREATE TABLE public.consultations (
     medico_id integer NOT NULL,
     liberado_em timestamp with time zone,
     erro_detalhe character varying(30),
+    origem character varying(20) DEFAULT 'ia_local'::character varying NOT NULL,
+    titulo character varying(120),
+    clinica_origem character varying(120),
+    medico_externo character varying(120),
+    data_documento date,
     CONSTRAINT ck_consultations_erro_detalhe CHECK (((erro_detalhe)::text = ANY ((ARRAY['audio_ilegivel'::character varying, 'transcricao'::character varying, 'laudo_tempo_esgotado'::character varying, 'laudo_cota'::character varying, 'laudo'::character varying, 'banco'::character varying, 'interrompido'::character varying])::text[]))),
+    CONSTRAINT ck_consultations_importado CHECK ((((origem)::text <> 'importado'::text) OR ((audio_path IS NULL) AND (laudo IS NOT NULL) AND (titulo IS NOT NULL) AND (clinica_origem IS NOT NULL) AND (data_documento IS NOT NULL)))),
+    CONSTRAINT ck_consultations_origem CHECK (((origem)::text = ANY ((ARRAY['ia_local'::character varying, 'importado'::character varying])::text[]))),
     CONSTRAINT ck_consultations_status CHECK (((status)::text = ANY ((ARRAY['pendente'::character varying, 'processando'::character varying, 'finalizada'::character varying, 'erro_processamento'::character varying])::text[])))
 );
 
@@ -400,13 +421,18 @@ Cada tabela separa **duas camadas de regra**:
 | `id` | integer | PK, auto-incremento (`consultations_id_seq`) | — |
 | `paciente_id` | integer | `NOT NULL`; **FK → `patients.id`**, `ON DELETE CASCADE` | obrigatório; paciente inexistente → **404** (conferido antes de gravar) |
 | `medico_id` | integer | `NOT NULL`; **FK → `users.id`**, `ON DELETE RESTRICT`; índice `ix_consultations_medico_id_data` (`medico_id, data DESC`) | o médico da **sessão** que cria a consulta (`POST /consultations/` exige médico); um `medico_id` enviado no corpo é ignorado; só aparece na resposta e não muda depois |
-| `data` | timestamptz | `DEFAULT now()`; pode ser nulo | o ORM grava `agora()`; só aparece na resposta, não é editável |
-| `audio_path` | varchar | pode ser nulo | preenchido pelo upload do áudio |
+| `data` | timestamptz | `DEFAULT now()`; pode ser nulo | o ORM grava `agora()`; no laudo importado, a data do documento ao meio-dia local; só aparece na resposta, não é editável; ordena o histórico do paciente (`data DESC, id DESC`) |
+| `audio_path` | varchar | pode ser nulo; **nulo obrigatório no laudo importado** (`ck_consultations_importado`) | preenchido pelo upload do áudio |
 | `transcricao` | text | pode ser nulo | preenchida pelo Whisper; editável |
-| `laudo` | text | pode ser nulo | laudo em Markdown gerado pelo Gemini; editável pelo médico |
+| `laudo` | text | pode ser nulo; **obrigatório no laudo importado** (`ck_consultations_importado`) | laudo em Markdown gerado pelo Gemini; editável pelo médico; no importado, o texto colado do documento, somente leitura (`PUT` com `laudo` → **409**) |
 | `status` | varchar(20) | **CHECK `ck_consultations_status`**: `pendente`, `processando`, `finalizada`, `erro_processamento`; **sem `DEFAULT` e pode ser nulo** (a CHECK aceita nulo) | enum `StatusConsulta`; valor fora da lista → **422**; o default `pendente` existe **só na aplicação** (schema e ORM) |
-| `liberado_em` | timestamptz | pode ser nulo: **nulo = laudo ainda não liberado ao paciente** (revisão `0008`, sem preenchimento das consultas antigas) | gravado na **primeira** vez que o médico salva um laudo não vazio pelo `PUT /consultations/{id}`, com o processamento já terminado (`finalizada` ou `erro_processamento`); edições seguintes não mudam a data; um áudio novo o volta a nulo; o processamento da IA nunca o grava |
+| `liberado_em` | timestamptz | pode ser nulo: **nulo = laudo ainda não liberado ao paciente** (revisão `0008`, sem preenchimento das consultas antigas) | gravado na **primeira** vez que o médico salva um laudo não vazio pelo `PUT /consultations/{id}`, com o processamento já terminado (`finalizada` ou `erro_processamento`); edições seguintes não mudam a data; um áudio novo o volta a nulo; o processamento da IA nunca o grava; no laudo importado fica sempre nulo, e por isso ele não vai ao portal do paciente |
 | `erro_detalhe` | varchar(30) | pode ser nulo; **CHECK `ck_consultations_erro_detalhe`** com as 7 causas (revisão `0009`, sem preenchimento: a causa dos erros anteriores nunca foi registrada) | enum `CausaErroProcessamento`; gravado só pelo processamento da IA quando ele falha (`erro_processamento`) e pela varredura do início do servidor (`interrompido`); o sucesso e um áudio novo o voltam a nulo; sai no `ConsultationResponse`, nunca no `/me` do paciente |
+| `origem` | varchar(20) | `NOT NULL`, `DEFAULT 'ia_local'`; **CHECK `ck_consultations_origem`**: `ia_local`, `importado` (revisão `0011`, sem preenchimento: o default classifica as consultas existentes) | enum `OrigemConsulta`; `ia_local` é a consulta gravada na clínica, `importado` é o laudo de outra clínica |
+| `titulo` | varchar(120) | pode ser nulo; **obrigatório no laudo importado** (`ck_consultations_importado`) | só no laudo importado |
+| `clinica_origem` | varchar(120) | pode ser nulo; **obrigatório no laudo importado** (`ck_consultations_importado`) | a clínica que emitiu o documento; só no laudo importado |
+| `medico_externo` | varchar(120) | pode ser nulo | o médico que assinou o documento, se informado; só no laudo importado |
+| `data_documento` | date | pode ser nulo; **obrigatório no laudo importado** (`ck_consultations_importado`) | a data escrita no documento; é dela que sai a coluna `data` do laudo importado |
 | `updated_at` | timestamptz | `NOT NULL`, `DEFAULT now()` **só na inserção** | o ORM a atualiza a cada alteração |
 
 ### `prescriptions`
@@ -484,6 +510,7 @@ Um `INSERT` ou `UPDATE` feito direto no banco — fora da API — **não** respe
 - **Senha:** gravada só como hash bcrypt, com o limite de 72 bytes (o banco guarda qualquer texto em `password_hash`).
 - **Link descartável:** um só link pendente por conta e tipo, uso único e prazo por tipo são do `AuthTokenService` — o banco aceitaria dois pendentes da mesma conta, um `used_at` gravado duas vezes e qualquer `expira_em`.
 - **Agenda:** o banco garante que o mesmo médico não tem dois agendamentos ativos no **mesmo início**, mas não confere que o início cai na grade do médico, que está no futuro, que as janelas de um médico não se sobrepõem, que o paciente não tem outro agendamento ativo no mesmo horário com outro médico, nem quem pode fazer cada transição de status — isso é do service da agenda.
+- **Laudo importado:** o banco exige os campos preenchidos e barra o áudio, mas um texto vazio passaria pela CHECK. O mínimo de 2 caracteres em `titulo` e `clinica_origem`, o laudo de 20 a 100.000 caracteres, a data de documento que não seja futura, a coluna `data` igual à do documento, o nascimento como `finalizada` e sem liberação ao paciente e a recusa de edição do texto são regras da API (ver [04-fluxo-ponta-a-ponta.md](04-fluxo-ponta-a-ponta.md)).
 
 Qualquer uma delas pode virar constraint numa revisão futura, depois de conferir que os dados existentes já a respeitam.
 
