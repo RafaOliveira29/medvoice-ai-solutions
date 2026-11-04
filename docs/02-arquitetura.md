@@ -1,6 +1,6 @@
 # 02 — Arquitetura
 
-**Última atualização:** 2026-11-03
+**Última atualização:** 2026-11-04
 
 ---
 
@@ -118,6 +118,7 @@ limpa a sessão e leva a /login?returnUrl
 | Portal do paciente (`/me`): o próprio cadastro e os laudos que o médico liberou | — | — | ✅ só o próprio¹ |
 | Consulta: ler o laudo | ✅ de qualquer médico | — | — |
 | Consulta: gravar, enviar o áudio, editar o laudo, excluir | ✅ só as suas² | — | — |
+| Laudo de outra clínica: importar por texto colado (somente leitura e fora do portal do paciente) | ✅ | **403** | **403** |
 | Receitas: ler | ✅ de qualquer médico | — | — |
 | Receitas: criar, editar, excluir | ✅ só as suas² | — | — |
 | Áudio da consulta | ✅ de qualquer médico | — | — |
