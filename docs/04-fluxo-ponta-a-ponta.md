@@ -298,6 +298,7 @@ Em português: **"primeiro garanta a consulta (crie-a, se ainda não existir); c
 
 - **O áudio fica guardado na tela** (`audioBlob`, um `signal`) até o envio dar certo, e o microfone é liberado assim que a gravação termina.
 - **Sessão expirada no envio (401):** a tela não sai do lugar — a gravação só existe na memória do navegador, e navegar a destruiria. As duas chamadas do envio (`POST /consultations/` e `POST /consultations/{id}/audio`) desligam o redirecionamento do interceptor (`REDIRECIONAR_EM_401`), e a tela passa ao estado `SESSION_EXPIRED`: mostra "Sua sessão expirou, entre novamente para enviar." com o formulário de login ali mesmo. Ao entrar de novo, o **mesmo áudio** é reenviado **para a mesma consulta** (o ID guardado na primeira tentativa), sem criar consulta duplicada.
+- **Áudio acima do limite (413):** a recusa é definitiva, porque o mesmo áudio devolveria o mesmo 413, então a tela não oferece "Enviar novamente". Ela diz "A gravação não foi enviada", com o motivo do servidor, e conta o que ficou no sistema: a consulta está no prontuário como pendente, sem áudio; se a gravação veio do **Atender**, o agendamento ficou como realizado. Avisa também que a gravação só existe naquela tela e que sair a descarta. O único botão volta à agenda ou ao perfil.
 - **Outra falha no envio** (servidor fora do ar, erro 500): a tela de erro oferece **"Enviar novamente"**, com o mesmo áudio e a mesma consulta.
 
 No backend (`routers/consultation.py`), o endpoint `POST /consultations/{id}/audio`:
