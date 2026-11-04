@@ -70,7 +70,7 @@ GEMINI_API_KEY=
 FRONTEND_URL=http://localhost:4200
 UPLOAD_DIR=
 UPLOAD_DIR_DOCUMENTOS=
-MAX_UPLOAD_BYTES=26214400
+MAX_UPLOAD_BYTES=104857600
 TIMEZONE=America/Sao_Paulo
 EMAIL_PROVIDER=console
 EMAIL_FROM=
@@ -100,7 +100,7 @@ alembic current         # mostra a revisão aplicada
 Para mudar o schema: altere o model em `app/models/`, gere a próxima revisão numerada, **confira o arquivo gerado** e aplique:
 
 ```bash
-alembic revision --autogenerate -m "descricao" --rev-id 0011   # o próximo número livre
+alembic revision --autogenerate -m "descricao" --rev-id 0013   # o próximo número livre
 alembic upgrade head
 ```
 

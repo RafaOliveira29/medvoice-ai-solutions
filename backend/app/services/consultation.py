@@ -1,17 +1,26 @@
 import logging
 import traceback
+from datetime import time
 from pathlib import Path
 from typing import Any, Optional, Union
 from fastapi import HTTPException, status
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
-from app.exceptions import BusinessRuleError, FalhaNaIA, NotFoundError
+from app.config import settings
+from app.exceptions import BusinessRuleError, FalhaNaIA, NotFoundError, PayloadTooLargeError
 from app.models.consultation import Consultation
-from app.models.enums import CausaErroProcessamento, StatusAgendamento, StatusConsulta
+from app.models.enums import CausaErroProcessamento, OrigemConsulta, StatusAgendamento, StatusConsulta
 from app.repositories.appointment import AppointmentRepository
 from app.repositories.consultation import ConsultationRepository
 from app.schemas.auth import CurrentUser
-from app.schemas.consultation import ConsultationCreate, ConsultationInternalUpdate, ConsultationUpdate
+from app.schemas.consultation import (
+    BuscaLaudosResponse,
+    BuscaResultadoResponse,
+    ConsultationCreate,
+    ConsultationImport,
+    ConsultationInternalUpdate,
+    ConsultationUpdate,
+)
 from app.database import SessionLocal
 from app.services.appointment import (
     MENSAGEM_AGENDAMENTO_DE_OUTRO_PACIENTE,
@@ -24,10 +33,14 @@ from app.services.policies import (
     assert_pode_editar_consulta,
     assert_pode_ver_consulta,
 )
-from app.utils.datetime import agora
+from app.utils.datetime import agora, combinar
 from app.utils.file_handler import MENSAGEM_AUDIO_NAO_ENCONTRADO, apagar_audio, caminho_do_audio
+from app.utils.trecho import limpar_trecho
 
 STATUS_QUE_LIBERAM_O_LAUDO = (StatusConsulta.FINALIZADA, StatusConsulta.ERRO_PROCESSAMENTO)
+HORA_DO_LAUDO_IMPORTADO = time(12)
+MENSAGEM_LAUDO_IMPORTADO_SOMENTE_LEITURA = "O laudo importado é somente leitura: o texto é o do documento de origem."
+MENSAGEM_AUDIO_EM_LAUDO_IMPORTADO = "O laudo importado não recebe áudio."
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +51,19 @@ class ConsultationService:
 
     def get_consultations_by_medico(self, usuario: CurrentUser, limit: int, offset: int) -> list[Consultation]:
         return self.repository.get_by_medico(usuario.id, limit, offset)
+
+    # a leitura do prontuário é da clínica, mas a busca é só do próprio médico: o escopo vem da sessão, nunca da URL
+    def buscar_laudos(
+        self, termo: str, paciente_id: Optional[int], limit: int, offset: int, usuario: CurrentUser
+    ) -> BuscaLaudosResponse:
+        linhas = self.repository.search(termo, usuario.id, paciente_id, limit, offset)
+        return BuscaLaudosResponse(
+            total=self.repository.count_search(termo, usuario.id, paciente_id),
+            resultados=[
+                BuscaResultadoResponse(**{**linha._asdict(), "trecho": limpar_trecho(linha.trecho)})
+                for linha in linhas
+            ],
+        )
 
     # o ator é obrigatório nos dois guards: esquecê-lo quebra a chamada em vez de pular a checagem
     def get_consultation_by_id(self, consultation_id: int, usuario: CurrentUser) -> Consultation:
@@ -52,6 +78,15 @@ class ConsultationService:
         assert_pode_editar_consulta(usuario, consultation)
         return consultation
 
+    # vem antes de gravar: um envio recusado não deixa arquivo órfão no disco
+    def conferir_envio_de_audio(self, consultation_id: int, tamanho: Optional[int], usuario: CurrentUser) -> None:
+        consultation = self.get_consultation_to_edit(consultation_id, usuario)
+        if consultation.origem is OrigemConsulta.IMPORTADO:
+            raise BusinessRuleError(MENSAGEM_AUDIO_EM_LAUDO_IMPORTADO)
+        if tamanho is None or tamanho > settings.MAX_UPLOAD_BYTES:
+            limite_em_mb = settings.MAX_UPLOAD_BYTES // (1024 * 1024)
+            raise PayloadTooLargeError(f"O áudio passa do limite de {limite_em_mb} MB e não foi gravado.")
+
     def create_consultation(self, consultation: ConsultationCreate, usuario: CurrentUser) -> Consultation:
         from app.services.patient import PatientService
 
@@ -61,6 +96,14 @@ class ConsultationService:
         if consultation.appointment_id is not None:
             return self._atender_agendamento(consultation, usuario)
         return self.repository.create(consultation, medico_id=usuario.id)
+
+    def importar_laudo(self, paciente_id: int, dados: ConsultationImport, usuario: CurrentUser) -> Consultation:
+        from app.services.patient import PatientService
+
+        PatientService(self.repository.db).get_patient_by_id(paciente_id, usuario)
+        # a data é a do documento: o histórico ordena pelo evento clínico, não pelo momento da importação
+        data = combinar(dados.data_documento, HORA_DO_LAUDO_IMPORTADO)
+        return self.repository.importar(paciente_id, usuario.id, dados, data)
 
     def _atender_agendamento(self, consultation: ConsultationCreate, usuario: CurrentUser) -> Consultation:
         # a linha travada faz o segundo pedido pelo mesmo agendamento esperar e já ler o vínculo gravado pelo primeiro
@@ -90,6 +133,9 @@ class ConsultationService:
     ) -> Consultation:
         db_consultation = self.get_consultation_to_edit(consultation_id, usuario)
         update_data = consultation_update.model_dump(exclude_unset=True)
+        # a chave basta: até um laudo nulo adulteraria o documento, e o CHECK do banco o transformaria em 500
+        if db_consultation.origem is OrigemConsulta.IMPORTADO and "laudo" in update_data:
+            raise BusinessRuleError(MENSAGEM_LAUDO_IMPORTADO_SOMENTE_LEITURA)
         prescription_ids = update_data.pop("prescription_ids", None)
         if "audio_path" in update_data:
             # áudio novo, laudo novo da IA: o paciente deixa de ver a consulta até o médico salvar de novo

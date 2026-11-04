@@ -11,7 +11,7 @@ const INTERVALO_MS = 2000;
 const TENTATIVAS = 90;
 
 function consulta(status: StatusConsulta): Observable<Consultation> {
-  return of({ id: 9, paciente_id: 3, medico_id: 7, data: '2026-10-07T10:00:00Z', status });
+  return of({ id: 9, paciente_id: 3, medico_id: 7, data: '2026-10-07T10:00:00Z', status, origem: 'ia_local' });
 }
 
 function falha(status: number): Observable<Consultation> {

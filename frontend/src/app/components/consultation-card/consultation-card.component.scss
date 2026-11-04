@@ -97,6 +97,40 @@ $ai-color: #8b5cf6;
     .content-body {
       margin-bottom: 1.25rem;
 
+      .laudo-externo {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.375rem 0.625rem;
+        margin-bottom: 0.5rem;
+
+        .badge-importado {
+          padding: 0.2rem 0.625rem;
+          background: #fef3c7;
+          border: 1px solid #fde68a;
+          border-radius: 9999px;
+          color: #92400e;
+          font-size: 0.75rem;
+          font-weight: 700;
+          letter-spacing: 0.025em;
+        }
+
+        .clinica-origem {
+          min-width: 0;
+          color: $text-main;
+          font-size: 0.9rem;
+          font-weight: 600;
+          overflow-wrap: anywhere;
+        }
+      }
+
+      .titulo-externo {
+        color: $text-muted;
+        font-size: 0.95rem;
+        line-height: 1.5;
+        overflow-wrap: anywhere;
+      }
+
       .erro-causa {
         margin-bottom: 0.5rem;
         color: #b91c1c;

@@ -41,6 +41,11 @@ export const routes: Routes = [
     canActivate: [papelGuard('paciente', 'recepcionista')]
   },
   {
+    path: 'buscar-laudos',
+    loadComponent: () => import('./pages/consultation-search/consultation-search.component').then(m => m.ConsultationSearchComponent),
+    canActivate: [medico]
+  },
+  {
     path: 'sem-acesso',
     loadComponent: () => import('./pages/access-denied/access-denied.component').then(m => m.AccessDeniedComponent),
     canActivate: [authGuard]
@@ -51,6 +56,11 @@ export const routes: Routes = [
   { path: 'patients/:id', component: PatientProfileComponent, canActivate: [perfilPacienteGuard] },
   { path: 'patients/:id/consultations/new', component: ConsultationStartComponent, canActivate: [medico] },
   { path: 'patients/:id/consultations/record', component: ConsultationRecordingComponent, canActivate: [medico] },
+  {
+    path: 'patients/:id/consultations/import',
+    loadComponent: () => import('./pages/consultation-import/consultation-import.component').then(m => m.ConsultationImportComponent),
+    canActivate: [medico]
+  },
   { path: 'patients/:id/consultations/:consultationId/process', component: ConsultationProcessingComponent, canActivate: [medico] },
   { path: 'patients/:id/consultations/:consultationId/report', component: ConsultationReportComponent, canActivate: [medico] },
   { path: 'patients/:id/prescriptions/new', component: PrescriptionFormComponent, canActivate: [medico] },

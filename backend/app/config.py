@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     EXPOR_LINK_ACESSO: bool = False
     UPLOAD_DIR: Path = BACKEND_DIR / "uploads" / "audios"
     UPLOAD_DIR_DOCUMENTOS: Path = BACKEND_DIR / "uploads" / "documentos"
-    MAX_UPLOAD_BYTES: int = 25 * 1024 * 1024
+    MAX_UPLOAD_BYTES: int = 100 * 1024 * 1024
     TIMEZONE: str = "America/Sao_Paulo"
     AGENDA_ANTECEDENCIA_MIN: int = Field(default=60, ge=0)
     AGENDA_DIAS_FUTUROS_MAX: int = Field(default=30, ge=0)

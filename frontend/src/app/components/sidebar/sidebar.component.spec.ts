@@ -101,16 +101,22 @@ describe('SidebarComponent', () => {
     expect(texto('.sidebar__user-role')).toBe('Recepcionista');
   });
 
-  it('tela que ainda não existe aparece desabilitada, com "em breve" e sem link', async () => {
+  it('todo item do médico é um link, e "Buscar laudos" abre a busca', async () => {
     await entrar('medico', 'Dra. Helena Martins');
     const [agenda, pacientes, buscar] = elementos('.sidebar__nav .sidebar__item');
 
-    expect(buscar.tagName).toBe('SPAN');
-    expect(buscar.getAttribute('aria-disabled')).toBe('true');
-    expect(buscar.hasAttribute('href')).toBe(false);
-    expect(buscar.textContent).toContain('em breve');
+    expect(buscar.tagName).toBe('A');
+    expect(buscar.getAttribute('href')).toBe('/buscar-laudos');
+    expect(buscar.textContent).not.toContain('em breve');
     expect(agenda.getAttribute('href')).toBe('/agenda');
     expect(pacientes.getAttribute('href')).toBe('/patients');
+  });
+
+  it.each(['recepcionista', 'paciente'] as const)('%s não tem o item de buscar laudos', async (papel) => {
+    await entrar(papel, 'Conta de teste');
+
+    expect(textos('.sidebar__nav .sidebar__label')).not.toContain('Buscar laudos');
+    expect(elementos('.sidebar__nav a[href="/buscar-laudos"]')).toEqual([]);
   });
 
   it('o logo leva à tela inicial do perfil', async () => {
@@ -142,6 +148,7 @@ describe('SidebarComponent', () => {
     ['medico', '/patients/3/consultations/new', ['Pacientes']],
     ['medico', '/sem-acesso', []],
     ['medico', '/agenda', ['Agenda']],
+    ['medico', '/buscar-laudos', ['Buscar laudos']],
     ['paciente', '/agenda', ['Meus agendamentos']],
     ['paciente', '/portal', ['Início']],
     ['paciente', '/portal#meus-dados', ['Meus dados']]
@@ -270,7 +277,6 @@ describe('SidebarComponent', () => {
 
     elementos('.sidebar__nav a.sidebar__item')[0].click();
     elementos('.sidebar__brand')[0].click();
-    elementos('.sidebar__nav .is-disabled')[0].click();
 
     expect(avisos).toBe(2);
   });

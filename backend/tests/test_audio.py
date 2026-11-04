@@ -3,7 +3,9 @@ from collections.abc import Iterator
 from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
+from httpx import Response
 from sqlalchemy import text
+from app.config import Settings, settings
 from app.database import engine
 from app.exceptions import ForbiddenError
 from app.routers import consultation as consultation_router
@@ -137,3 +139,57 @@ def test_exclusao_nunca_apaga_arquivo_fora_da_pasta(cliente_medico: TestClient, 
 
     assert resposta.status_code == 204
     assert segredo.read_bytes() == BLOB_SINTETICO
+
+LIMITE_DO_TESTE = 1024 * 1024
+
+@pytest.fixture
+def limite_reduzido(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "MAX_UPLOAD_BYTES", LIMITE_DO_TESTE)
+
+def enviar(cliente: TestClient, consultation_id: int, tamanho: int) -> Response:
+    return cliente.post(
+        f"/consultations/{consultation_id}/audio",
+        files={"file": ("gravacao.webm", b"a" * tamanho, "audio/webm")},
+    )
+
+def consulta_sem_audio(cliente_medico: TestClient) -> int:
+    paciente_id = criar_paciente(cliente_medico, "limite@teste.com")
+    return cliente_medico.post("/consultations/", json={"paciente_id": paciente_id}).json()["id"]
+
+def test_o_limite_padrao_do_audio_e_de_100_mb() -> None:
+    assert Settings.model_fields["MAX_UPLOAD_BYTES"].default == 100 * 1024 * 1024
+
+def test_audio_exatamente_no_limite_e_gravado(
+    cliente_medico: TestClient, audios: Path, limite_reduzido: None
+) -> None:
+    consultation_id = consulta_sem_audio(cliente_medico)
+
+    resposta = enviar(cliente_medico, consultation_id, LIMITE_DO_TESTE)
+
+    assert resposta.status_code == 200
+    assert (audios / resposta.json()["audio_path"]).stat().st_size == LIMITE_DO_TESTE
+
+def test_audio_um_byte_acima_do_limite_devolve_413_antes_de_gravar(
+    cliente_medico: TestClient, audios: Path, limite_reduzido: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tarefas: list[int] = []
+    monkeypatch.setattr(consultation_router, "process_consultation_in_background", tarefas.append)
+    consultation_id = consulta_sem_audio(cliente_medico)
+
+    resposta = enviar(cliente_medico, consultation_id, LIMITE_DO_TESTE + 1)
+
+    assert resposta.status_code == 413
+    assert resposta.json()["detail"] == "O áudio passa do limite de 1 MB e não foi gravado."
+    assert not audios.exists() or list(audios.iterdir()) == []
+    assert tarefas == []
+    lida = cliente_medico.get(f"/consultations/{consultation_id}").json()
+    assert (lida["audio_path"], lida["status"]) == (None, "pendente")
+
+def test_outro_medico_recebe_404_antes_do_413(
+    cliente_medico: TestClient, cliente_outro_medico: TestClient, audios: Path, limite_reduzido: None
+) -> None:
+    consultation_id = consulta_sem_audio(cliente_medico)
+
+    resposta = enviar(cliente_outro_medico, consultation_id, LIMITE_DO_TESTE + 1)
+
+    assert resposta.status_code == 404

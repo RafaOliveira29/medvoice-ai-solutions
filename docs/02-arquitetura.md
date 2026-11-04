@@ -1,6 +1,6 @@
 # 02 — Arquitetura
 
-**Última atualização:** 2026-11-03
+**Última atualização:** 2026-11-04
 
 ---
 
@@ -118,6 +118,7 @@ limpa a sessão e leva a /login?returnUrl
 | Portal do paciente (`/me`): o próprio cadastro e os laudos que o médico liberou | — | — | ✅ só o próprio¹ |
 | Consulta: ler o laudo | ✅ de qualquer médico | — | — |
 | Consulta: gravar, enviar o áudio, editar o laudo, excluir | ✅ só as suas² | — | — |
+| Laudo de outra clínica: importar por texto colado (somente leitura e fora do portal do paciente) | ✅ | **403** | **403** |
 | Receitas: ler | ✅ de qualquer médico | — | — |
 | Receitas: criar, editar, excluir | ✅ só as suas² | — | — |
 | Áudio da consulta | ✅ de qualquer médico | — | — |
@@ -157,6 +158,6 @@ Decisão de produto: **o prontuário é da clínica, e a autoria é de quem aten
 | **Recepcionista** | o cadastro de qualquer paciente — **nunca** o conteúdo clínico (403) | o cadastro (cadastrar e editar) |
 | **Paciente** | pelo portal, o próprio cadastro e os laudos que o médico liberou (sem transcrição nem áudio) | telefone, idade, gênero e observações do próprio cadastro |
 
-- **Por que todo médico lê tudo:** se cada médico visse só o que é seu, o paciente atendido por outro médico da clínica — e o recém-cadastrado pela recepção, que ainda não tem consulta — ficaria invisível para quem o atende hoje, e a importação de laudos externos perderia o sentido. A **autoria** (`medico_id`, gravado da sessão de quem criou o registro) é o que restringe: a escrita, as listagens gerais (`GET /consultations/` e `/prescriptions/` trazem só os registros do médico logado) e, nas próximas entregas, o escopo da busca.
+- **Por que todo médico lê tudo:** se cada médico visse só o que é seu, o paciente atendido por outro médico da clínica — e o recém-cadastrado pela recepção, que ainda não tem consulta — ficaria invisível para quem o atende hoje, e a importação de laudos externos perderia o sentido. A **autoria** (`medico_id`, gravado da sessão de quem criou o registro) é o que restringe: a escrita, as listagens gerais (`GET /consultations/` e `/prescriptions/` trazem só os registros do médico logado) e o escopo da busca por palavra-chave: `GET /consultations/busca` só procura nos laudos do médico logado, embora outro médico continue podendo abrir o mesmo laudo pelo prontuário.
 - **"Não é seu" é igual a "não existe":** o médico que tenta alterar o registro de outro médico, e o paciente que tenta abrir o prontuário de outro, recebem **404** — a mesma resposta de um id que não existe. Um 403 confirmaria que o registro está lá.
 - **Onde a regra mora:** o **papel** é conferido na rota (`require_medico`, `require_staff`…); o **dono**, nos services, por políticas puras (`backend/app/services/policies.py`) chamadas dentro dos guards que carregam cada registro. O processamento da IA, que roda em segundo plano e sem usuário, grava por um caminho próprio, fora dessas checagens — ver [05-padroes-de-projeto.md](05-padroes-de-projeto.md).
