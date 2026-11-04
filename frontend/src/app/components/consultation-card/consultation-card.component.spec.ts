@@ -7,7 +7,7 @@ import { CAUSAS_DO_ERRO, CausaDoErro, STATUS_CONSULTA, StatusConsulta } from '..
 const CINZA_NEUTRO = 'rgb(241, 245, 249)';
 
 async function renderizar(status: StatusConsulta, erro_detalhe: CausaDoErro | null = null): Promise<HTMLElement> {
-  const consulta: Consultation = { id: 1, paciente_id: 3, medico_id: 7, data: '2026-10-15T10:00:00Z', status, erro_detalhe };
+  const consulta: Consultation = { id: 1, paciente_id: 3, medico_id: 7, data: '2026-10-15T10:00:00Z', status, erro_detalhe, origem: 'ia_local' };
   const fixture = TestBed.createComponent(ConsultationCardComponent);
   fixture.componentRef.setInput('consultation', consulta);
   fixture.componentRef.setInput('patientId', 3);
@@ -113,14 +113,6 @@ describe('ConsultationCardComponent', () => {
       expect(getComputedStyle(selo).color).toBe('rgb(109, 40, 217)');
       expect(tela.querySelector('.summary')?.textContent).toContain('Paciente relata dor de cabeça.');
       expect(tela.querySelector('.date')?.textContent?.trim()).toMatch(/^15\/10\/2026 \d{2}:\d{2}$/);
-      expect(tela.querySelector('.badge-importado')).toBeNull();
-    });
-
-    it('a consulta sem origem na resposta é tratada como a de IA', async () => {
-      const { origem: _origem, ...semOrigem } = LAUDO_DE_IA;
-      const tela = await card(semOrigem);
-
-      expect(tela.querySelector('.laudo-preview')).not.toBeNull();
       expect(tela.querySelector('.badge-importado')).toBeNull();
     });
 

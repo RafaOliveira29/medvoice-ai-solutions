@@ -56,7 +56,7 @@
           <label for="laudo">Texto do laudo <span class="required">*</span></label>
           <textarea id="laudo" formControlName="laudo" rows="14" placeholder="Cole aqui o texto do laudo" [class.is-invalid]="campoInvalido('laudo')"></textarea>
           @if (campoInvalido('laudo')) {
-            <div class="error-message">Cole o texto do laudo, com no mínimo 20 caracteres.</div>
+            <div class="error-message">Cole o texto do laudo, com no mínimo 20 e no máximo 100.000 caracteres.</div>
           }
         </div>
       </div>

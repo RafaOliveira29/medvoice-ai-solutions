@@ -10,7 +10,7 @@ export interface Consultation {
   laudo?: string;
   status: StatusConsulta;
   erro_detalhe?: CausaDoErro | null;
-  origem?: OrigemConsulta;
+  origem: OrigemConsulta;
   titulo?: string | null;
   clinica_origem?: string | null;
   medico_externo?: string | null;

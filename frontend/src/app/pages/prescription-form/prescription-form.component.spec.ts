@@ -23,7 +23,8 @@ const CONSULTAS: Consultation[] = STATUS_CONSULTA.map((status, i) => ({
   paciente_id: 3,
   medico_id: 7,
   data: '2026-10-15T10:00:00Z',
-  status
+  status,
+  origem: 'ia_local'
 }));
 
 const MEDICA: UsuarioSessao = { id: 7, name: 'Dra. Helena Martins', email: 'medica@medvoice.local', role: 'medico', specialty: 'clinica_geral', patient_id: null };

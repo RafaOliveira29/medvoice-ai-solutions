@@ -9,7 +9,7 @@ import { AudioRecordingService } from '../../services/audio-recording.service';
 import { Consultation } from '../../models/consultation.model';
 import { environment } from '../../../environments/environment';
 
-const CONSULTA: Consultation = { id: 42, paciente_id: 3, medico_id: 7, data: '2026-10-07T10:00:00Z', status: 'processando' };
+const CONSULTA: Consultation = { id: 42, paciente_id: 3, medico_id: 7, data: '2026-10-07T10:00:00Z', status: 'processando', origem: 'ia_local' };
 
 function falha(status: number, detail?: string) {
   return throwError(() => new HttpErrorResponse({ status, statusText: 'erro', error: detail ? { detail } : null }));

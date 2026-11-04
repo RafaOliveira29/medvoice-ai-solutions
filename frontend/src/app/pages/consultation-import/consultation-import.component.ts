@@ -37,7 +37,7 @@ export class ConsultationImportComponent {
     clinica_origem: ['', [tamanhoSemBordas(2, 120)]],
     medico_externo: ['', [tamanhoSemBordas(0, 120)]],
     data_documento: ['', [Validators.required, diaAteHoje]],
-    laudo: ['', [tamanhoSemBordas(20)]]
+    laudo: ['', [tamanhoSemBordas(20, 100000)]]
   });
 
   isSaving = signal<boolean>(false);

@@ -163,7 +163,7 @@ describe('ConsultationImportComponent', () => {
         'Informe o título, de 2 a 120 caracteres.',
         'Informe a clínica, de 2 a 120 caracteres.',
         'Informe a data do documento, que não pode ser futura.',
-        'Cole o texto do laudo, com no mínimo 20 caracteres.'
+        'Cole o texto do laudo, com no mínimo 20 e no máximo 100.000 caracteres.'
       ]);
       controle.expectNone(URL_DA_IMPORTACAO);
     });
@@ -176,7 +176,8 @@ describe('ConsultationImportComponent', () => {
       ['clinica_origem', 'x'.repeat(121), 'Informe a clínica'],
       ['medico_externo', 'x'.repeat(121), 'máximo 120'],
       ['laudo', 'x'.repeat(19), 'Cole o texto do laudo'],
-      ['laudo', `${' '.repeat(10)}${'x'.repeat(19)}${' '.repeat(10)}`, 'Cole o texto do laudo']
+      ['laudo', `${' '.repeat(10)}${'x'.repeat(19)}${' '.repeat(10)}`, 'Cole o texto do laudo'],
+      ['laudo', 'x'.repeat(100001), 'máximo 100.000']
     ])('%s com o valor fora da regra é recusado', async (campo, valor, mensagem) => {
       await preencher({ [campo]: valor });
       await enviar();
@@ -191,13 +192,26 @@ describe('ConsultationImportComponent', () => {
       ['clinica_origem', 'x'.repeat(120)],
       ['medico_externo', 'x'.repeat(120)],
       ['laudo', 'x'.repeat(20)],
-      ['laudo', 'a b c d e f g h i j k']
+      ['laudo', 'a b c d e f g h i j k'],
+      ['laudo', 'x'.repeat(100000)],
+      ['laudo', `${' '.repeat(10)}${'x'.repeat(100000)}${' '.repeat(10)}`]
     ])('%s no limite da regra passa', async (campo, valor) => {
       await preencher({ [campo]: valor });
       await enviar();
 
       expect(erros()).toEqual([]);
       pedido().flush({}, { status: 201, statusText: 'Created' });
+    });
+
+    it('o laudo acima do teto é recusado inteiro, sem cortar o texto colado', async () => {
+      const acimaDoTeto = 'x'.repeat(100001);
+      await preencher({ laudo: acimaDoTeto });
+      await enviar();
+
+      const campo = tela().querySelector<HTMLTextAreaElement>('#laudo')!;
+      const semCorte = campo.value === acimaDoTeto;
+      expect(semCorte).toBe(true);
+      expect(campo.hasAttribute('maxlength')).toBe(false);
     });
 
     it('a data de hoje é a do relógio local: passa às 22h30 de São Paulo, quando em UTC já é amanhã', async () => {
