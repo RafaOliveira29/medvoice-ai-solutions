@@ -15,7 +15,7 @@ from app.repositories.user import UserRepository
 from app.schemas.auth import SessaoDeOnboarding
 from app.services.auth_token import MENSAGEM_LINK_INVALIDO, AuthTokenService
 from app.services.onboarding import OnboardingService
-from app.utils.logs import MascararTokenDaUrl
+from app.utils.logs import MascararUrl
 from app.utils.security import decodificar_token, gerar_token
 
 CORPO_LINK_INVALIDO = {"detail": MENSAGEM_LINK_INVALIDO}
@@ -273,7 +273,7 @@ def test_o_access_log_mascara_o_token_da_url(rota: str) -> None:
     token = gerar_token()
     registro = registro_do_access_log(f"{rota}{token}?origem=email")
 
-    MascararTokenDaUrl().filter(registro)
+    MascararUrl().filter(registro)
 
     linha = registro.getMessage()
     vazou = token in linha
@@ -283,9 +283,35 @@ def test_o_access_log_mascara_o_token_da_url(rota: str) -> None:
 def test_o_access_log_nao_mexe_nas_outras_rotas() -> None:
     registro = registro_do_access_log("/patients/12/access-link")
 
-    MascararTokenDaUrl().filter(registro)
+    MascararUrl().filter(registro)
 
     assert registro.getMessage() == '127.0.0.1:50000 - "GET /patients/12/access-link HTTP/1.1" 200'
+
+@pytest.mark.parametrize(
+    "caminho, mascarado",
+    [
+        ("/consultations/busca?termo=lombar", "/consultations/busca?termo=***"),
+        ("/consultations/busca?termo=dor%20lombar&limit=20&offset=0", "/consultations/busca?termo=***&limit=20&offset=0"),
+        ("/consultations/busca?paciente_id=7&termo=dor+lombar", "/consultations/busca?paciente_id=7&termo=***"),
+        ("/consultations/busca?termo=lombar&termo=joelho", "/consultations/busca?termo=***&termo=***"),
+        ("/consultations/busca?limit=20", "/consultations/busca?limit=20"),
+    ],
+)
+def test_o_access_log_mascara_o_termo_da_busca(caminho: str, mascarado: str) -> None:
+    registro = registro_do_access_log(caminho)
+
+    MascararUrl().filter(registro)
+
+    assert registro.getMessage() == f'127.0.0.1:50000 - "GET {mascarado} HTTP/1.1" 200'
+
+def test_a_mascara_do_termo_vale_no_logger_do_uvicorn(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.INFO, logger="uvicorn.access"):
+        logging.getLogger("uvicorn.access").info(
+            FORMATO_DO_ACCESS_LOG, "127.0.0.1:50000", "GET", "/consultations/busca?termo=fibromialgia", "1.1", 200
+        )
+
+    assert "fibromialgia" not in caplog.text
+    assert "/consultations/busca?termo=*** HTTP/1.1" in caplog.text
 
 def test_a_mascara_esta_instalada_no_logger_do_uvicorn(caplog: pytest.LogCaptureFixture) -> None:
     token = gerar_token()
