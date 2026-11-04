@@ -313,3 +313,42 @@ def test_0010_cria_a_agenda_da_30_minutos_as_contas_existentes_e_desce_e_sobe(
     banco_de_migracao.subir("0010")
     assert tabelas_da_agenda(banco_de_migracao.engine) == ["appointments", "doctor_schedules"]
     assert duracoes(banco_de_migracao.engine) == [30, 30]
+
+COLUNAS_DO_LAUDO_IMPORTADO = ["clinica_origem", "data_documento", "medico_externo", "origem", "titulo"]
+
+def colunas_do_laudo_importado(engine: Engine) -> list[str]:
+    with engine.connect() as conexao:
+        return list(
+            conexao.execute(
+                text(
+                    "SELECT column_name FROM information_schema.columns WHERE table_name = 'consultations' "
+                    "AND column_name IN ('origem', 'titulo', 'clinica_origem', 'medico_externo', 'data_documento') "
+                    "ORDER BY column_name"
+                )
+            ).scalars()
+        )
+
+def origens(engine: Engine) -> list[str]:
+    with engine.connect() as conexao:
+        return list(conexao.execute(text("SELECT origem FROM consultations ORDER BY id")).scalars())
+
+def test_0011_classifica_as_consultas_existentes_sem_update_e_desce_e_sobe(
+    banco_de_migracao: BancoDeMigracao,
+) -> None:
+    banco_de_migracao.subir("0010")
+    with banco_de_migracao.engine.begin() as conexao:
+        medico_id = inserir_medico(conexao, "medica@teste.com", "000050-SP", ativo=True)
+        paciente_id = inserir(conexao, "patients", name="Paciente")
+        for _ in range(5):
+            inserir(conexao, "consultations", paciente_id=paciente_id, medico_id=medico_id, audio_path="audio.webm")
+
+    banco_de_migracao.subir("0011")
+    assert colunas_do_laudo_importado(banco_de_migracao.engine) == COLUNAS_DO_LAUDO_IMPORTADO
+    assert origens(banco_de_migracao.engine) == ["ia_local"] * 5
+
+    banco_de_migracao.descer("0010")
+    assert colunas_do_laudo_importado(banco_de_migracao.engine) == []
+
+    banco_de_migracao.subir("0011")
+    assert colunas_do_laudo_importado(banco_de_migracao.engine) == COLUNAS_DO_LAUDO_IMPORTADO
+    assert origens(banco_de_migracao.engine) == ["ia_local"] * 5

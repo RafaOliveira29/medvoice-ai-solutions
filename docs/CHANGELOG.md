@@ -5,6 +5,11 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ---
 
+## 2026-11-04
+
+- 🗂️ **Laudo importado: estrutura no banco (revisão `0011`).** `consultations` ganhou `origem` (`ia_local` ou `importado`, com default que classifica as consultas existentes sem `UPDATE`), `titulo`, `clinica_origem`, `medico_externo` e `data_documento`. A CHECK `ck_consultations_importado` exige os dados do documento e barra áudio em laudo importado, o que o mantém fora do processamento da IA. A revisão é só aditiva, e a rota de importação vem na próxima entrega. `docs/08` traz a DDL da `0011`; `docs/07` registra a conferência de um futuro anexo como trabalho futuro.
+- 🕒 **Histórico do paciente em ordem cronológica.** `GET /patients/{id}/consultations` agora sai do mais recente ao mais antigo (`data`, depois `id`). Antes saía na ordem de inserção, e um documento antigo importado hoje ficaria fora de lugar. O perfil do paciente e o seletor de laudos da receita passam a mostrar primeiro o mais recente.
+
 ## 2026-11-03
 
 - 📐 **Agenda: decisões de modelagem documentadas.** `docs/02` ganhou a matriz de quem pode cada transição e as linhas da agenda em "Quem acessa cada recurso"; `docs/05` nomeia a Função Pura de domínio e a State Machine declarativa e registra o desvio consciente do CRUD (agendamento não se apaga); `docs/07` traz a DDL pronta do `EXCLUDE USING gist` como trabalho futuro, com o motivo de não ter entrado e a medição do `btree_gist` (disponível, não instalada). Em `docs/08`, o `stateDiagram` e a DDL foram conferidos contra o código e o banco, sem divergência.

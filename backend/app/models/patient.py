@@ -23,7 +23,13 @@ class Patient(Base):
     )
 
     user = relationship("User", back_populates="patient")
-    consultas = relationship("Consultation", back_populates="paciente", cascade="all, delete-orphan", passive_deletes=True)
+    consultas = relationship(
+        "Consultation",
+        back_populates="paciente",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="(Consultation.data.desc(), Consultation.id.desc())",
+    )
     receitas = relationship("Prescription", back_populates="paciente", cascade="all, delete-orphan", passive_deletes=True)
 
     @property
