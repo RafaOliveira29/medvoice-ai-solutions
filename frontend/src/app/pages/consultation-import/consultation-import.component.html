@@ -1,0 +1,76 @@
+<div class="import-dashboard">
+
+  <header class="dashboard-header">
+    <a [routerLink]="['/patients', patientId]" class="back-link">
+      <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+      Voltar para Prontuário
+    </a>
+    <h1>Importar Laudo Externo</h1>
+    <p>Cole o texto de um laudo emitido por outra clínica. Depois de importado, ele aparece no histórico do paciente e fica somente leitura. Não vai para o portal do paciente.</p>
+  </header>
+
+  @if (sessionExpired()) {
+    <app-session-expired
+      titulo="Sua sessão expirou, entre novamente para importar."
+      mensagem="O laudo continua nesta tela e é importado assim que você entrar com a mesma conta."
+      (autenticado)="resumeAfterLogin($event)">
+    </app-session-expired>
+  }
+
+  <div class="form-card">
+    <form [formGroup]="form" (ngSubmit)="importar()">
+      <div class="form-grid">
+        <div class="form-group col-span-full">
+          <label for="titulo">Título <span class="required">*</span></label>
+          <input id="titulo" type="text" formControlName="titulo" placeholder="Ex: Avaliação cardiológica" [class.is-invalid]="campoInvalido('titulo')" />
+          @if (campoInvalido('titulo')) {
+            <div class="error-message">Informe o título, de 2 a 120 caracteres.</div>
+          }
+        </div>
+
+        <div class="form-group">
+          <label for="clinica_origem">Clínica de origem <span class="required">*</span></label>
+          <input id="clinica_origem" type="text" formControlName="clinica_origem" placeholder="Ex: Clínica São Lucas" [class.is-invalid]="campoInvalido('clinica_origem')" />
+          @if (campoInvalido('clinica_origem')) {
+            <div class="error-message">Informe a clínica, de 2 a 120 caracteres.</div>
+          }
+        </div>
+
+        <div class="form-group">
+          <label for="medico_externo">Médico que assinou</label>
+          <input id="medico_externo" type="text" formControlName="medico_externo" placeholder="Opcional" [class.is-invalid]="campoInvalido('medico_externo')" />
+          @if (campoInvalido('medico_externo')) {
+            <div class="error-message">Use no máximo 120 caracteres.</div>
+          }
+        </div>
+
+        <div class="form-group">
+          <label for="data_documento">Data do documento <span class="required">*</span></label>
+          <input id="data_documento" type="date" formControlName="data_documento" [max]="hoje" [class.is-invalid]="campoInvalido('data_documento')" />
+          @if (campoInvalido('data_documento')) {
+            <div class="error-message">Informe a data do documento, que não pode ser futura.</div>
+          }
+        </div>
+
+        <div class="form-group col-span-full">
+          <label for="laudo">Texto do laudo <span class="required">*</span></label>
+          <textarea id="laudo" formControlName="laudo" rows="14" placeholder="Cole aqui o texto do laudo" [class.is-invalid]="campoInvalido('laudo')"></textarea>
+          @if (campoInvalido('laudo')) {
+            <div class="error-message">Cole o texto do laudo, com no mínimo 20 e no máximo 100.000 caracteres.</div>
+          }
+        </div>
+      </div>
+
+      @if (aviso(); as mensagem) {
+        <p class="form-aviso" role="alert">{{ mensagem }}</p>
+      }
+
+      <div class="form-actions">
+        <button type="button" class="btn-secondary" [routerLink]="['/patients', patientId]" [disabled]="isSaving()">Cancelar</button>
+        <button type="submit" class="btn-primary" [disabled]="isSaving() || sessionExpired()">
+          {{ isSaving() ? 'Importando...' : 'Importar Laudo' }}
+        </button>
+      </div>
+    </form>
+  </div>
+</div>

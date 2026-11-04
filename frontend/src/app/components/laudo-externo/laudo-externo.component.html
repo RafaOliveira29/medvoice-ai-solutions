@@ -1,0 +1,26 @@
+<dl class="procedencia">
+  <div>
+    <dt>Título</dt>
+    <dd>{{ laudo().titulo }}</dd>
+  </div>
+  <div>
+    <dt>Clínica de origem</dt>
+    <dd>{{ laudo().clinica_origem }}</dd>
+  </div>
+  @if (laudo().medico_externo; as medico) {
+    <div>
+      <dt>Médico que assinou</dt>
+      <dd>{{ medico }}</dd>
+    </div>
+  }
+  <div>
+    <dt>Data do documento</dt>
+    <dd>{{ laudo().data_documento | date:'dd/MM/yyyy' }}</dd>
+  </div>
+</dl>
+<p class="aviso-externo">Documento de outra clínica, importado para o prontuário. Somente leitura.</p>
+
+<section class="texto-do-laudo">
+  <h3>Texto do Laudo</h3>
+  <p class="texto-externo">{{ laudo().laudo }}</p>
+</section>

@@ -80,7 +80,8 @@
               <span class="link-info">
                 <span class="link-title">{{ laudoTitulo(cons) }}</span>
                 <span class="link-meta">
-                  <span class="link-date">Consulta #{{ cons.id }} · {{ cons.data | date:'dd/MM/yyyy HH:mm' }}</span>
+                  <span class="link-date" *ngIf="!ehImportado(cons)">Consulta #{{ cons.id }} · {{ cons.data | date:'dd/MM/yyyy HH:mm' }}</span>
+                  <span class="link-date" *ngIf="ehImportado(cons)">Importado de {{ cons.clinica_origem }} · {{ cons.data_documento | date:'dd/MM/yyyy' }}</span>
                   <span class="link-status" [ngClass]="cons.status">{{ statusLabels[cons.status] }}</span>
                 </span>
               </span>

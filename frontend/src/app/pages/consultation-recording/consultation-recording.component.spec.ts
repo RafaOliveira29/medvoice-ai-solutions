@@ -9,7 +9,7 @@ import { AudioRecordingService } from '../../services/audio-recording.service';
 import { Consultation } from '../../models/consultation.model';
 import { environment } from '../../../environments/environment';
 
-const CONSULTA: Consultation = { id: 42, paciente_id: 3, medico_id: 7, data: '2026-10-07T10:00:00Z', status: 'processando' };
+const CONSULTA: Consultation = { id: 42, paciente_id: 3, medico_id: 7, data: '2026-10-07T10:00:00Z', status: 'processando', origem: 'ia_local' };
 
 function falha(status: number, detail?: string) {
   return throwError(() => new HttpErrorResponse({ status, statusText: 'erro', error: detail ? { detail } : null }));
@@ -137,6 +137,85 @@ describe('ConsultationRecordingComponent', () => {
     expect(fixture.componentInstance.state()).toBe('ERROR');
     expect(tela.textContent).toContain('Enviar novamente');
     expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  describe('áudio acima do limite (413)', () => {
+    const LIMITE = 'O áudio passa do limite de 100 MB e não foi gravado.';
+
+    function botoes(tela: HTMLElement): string[] {
+      return Array.from(tela.querySelectorAll('.error-actions button')).map(botao => botao.textContent?.trim() ?? '');
+    }
+
+    it('mostra o motivo do servidor e o que ficou no sistema, sem "Enviar novamente"', async () => {
+      consultas.uploadConsultationAudio.mockReturnValueOnce(falha(413, LIMITE));
+
+      const fixture = await gravarEFinalizar();
+      const tela = fixture.nativeElement as HTMLElement;
+
+      expect(fixture.componentInstance.state()).toBe('ERROR');
+      expect(tela.querySelector('.recusa-do-tamanho h2')?.textContent).toContain('A gravação não foi enviada');
+      expect(tela.textContent).toContain(LIMITE);
+      expect(tela.textContent).toContain('A consulta ficou no prontuário como pendente, sem áudio.');
+      expect(tela.textContent).toContain('ao sair, ela é descartada');
+      expect(tela.textContent).not.toContain('O agendamento ficou como realizado.');
+      expect(tela.textContent).not.toContain('Enviar novamente');
+      expect(botoes(tela)).toEqual(['Voltar ao Perfil']);
+      expect(consultas.uploadConsultationAudio).toHaveBeenCalledTimes(1);
+      expect(router.navigate).not.toHaveBeenCalled();
+    });
+
+    it('sem detail do servidor, explica o limite com o texto padrão', async () => {
+      consultas.uploadConsultationAudio.mockReturnValueOnce(falha(413));
+
+      const fixture = await gravarEFinalizar();
+      const tela = fixture.nativeElement as HTMLElement;
+
+      expect(tela.textContent).toContain('O áudio passa do limite de tamanho e não foi gravado.');
+      expect(tela.textContent).not.toContain('Enviar novamente');
+    });
+
+    it('vindo da agenda, avisa que o agendamento ficou como realizado e volta à agenda', async () => {
+      rota.snapshot.queryParamMap = convertToParamMap({ appointment_id: '12' });
+      consultas.uploadConsultationAudio.mockReturnValueOnce(falha(413, LIMITE));
+
+      const fixture = await gravarEFinalizar();
+      const tela = fixture.nativeElement as HTMLElement;
+
+      expect(tela.textContent).toContain('O agendamento ficou como realizado.');
+      expect(botoes(tela)).toEqual(['Voltar à Agenda']);
+
+      tela.querySelector<HTMLButtonElement>('.error-actions button')!.click();
+      expect(router.navigate).toHaveBeenCalledWith(['/agenda']);
+    });
+
+    it('depois de salvar sem ligar à agenda, não fala do agendamento e volta ao perfil', async () => {
+      rota.snapshot.queryParamMap = convertToParamMap({ appointment_id: '12' });
+      consultas.createConsultation.mockReturnValueOnce(falha(409, JA_VINCULADO));
+      consultas.uploadConsultationAudio.mockReturnValueOnce(falha(413, LIMITE));
+      const fixture = await gravarEFinalizar();
+
+      fixture.componentInstance.salvarSemVinculo();
+      fixture.detectChanges();
+      const tela = fixture.nativeElement as HTMLElement;
+
+      expect(tela.querySelector('.recusa-do-agendamento')).toBeNull();
+      expect(tela.textContent).toContain(LIMITE);
+      expect(tela.textContent).not.toContain('O agendamento ficou como realizado.');
+      expect(botoes(tela)).toEqual(['Voltar ao Perfil']);
+    });
+
+    it('a sessão vencida antes do 413 chega à mesma recusa depois do login', async () => {
+      consultas.uploadConsultationAudio.mockReturnValueOnce(falha(401)).mockReturnValueOnce(falha(413, LIMITE));
+      const fixture = await gravarEFinalizar();
+
+      fixture.componentInstance.sendAudio();
+      fixture.detectChanges();
+      const tela = fixture.nativeElement as HTMLElement;
+
+      expect(tela.querySelector('.recusa-do-tamanho')).not.toBeNull();
+      expect(tela.querySelector('app-login-form')).toBeNull();
+      expect(consultas.createConsultation).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('solta o microfone assim que a gravação termina', async () => {

@@ -20,6 +20,10 @@ export const CAUSAS_DO_ERRO = ['audio_ilegivel', 'transcricao', 'laudo_tempo_esg
 
 export type CausaDoErro = (typeof CAUSAS_DO_ERRO)[number];
 
+export const ORIGENS_CONSULTA = ['ia_local', 'importado'] as const;
+
+export type OrigemConsulta = (typeof ORIGENS_CONSULTA)[number];
+
 export const STATUS_AGENDAMENTO = ['agendado', 'confirmado', 'realizado', 'cancelado', 'faltou'] as const;
 
 export type StatusAgendamento = (typeof STATUS_AGENDAMENTO)[number];
