@@ -16,6 +16,7 @@ from app.exceptions import (
     InsufficientScopeError,
     InvalidDataError,
     NotFoundError,
+    PayloadTooLargeError,
 )
 from app.routers import appointment, auth, doctor, me, patient, consultation, prescription
 from app.services.consultation import encerrar_processamentos_interrompidos
@@ -56,6 +57,7 @@ def registrar_handlers_de_dominio(aplicacao: FastAPI) -> None:
         _responder(status.HTTP_403_FORBIDDEN, {"WWW-Authenticate": 'Bearer error="insufficient_scope"'}),
     )
     aplicacao.add_exception_handler(BusinessRuleError, _responder(status.HTTP_409_CONFLICT))
+    aplicacao.add_exception_handler(PayloadTooLargeError, _responder(status.HTTP_413_CONTENT_TOO_LARGE))
     aplicacao.add_exception_handler(
         AuthenticationError, _responder(status.HTTP_401_UNAUTHORIZED, {"WWW-Authenticate": "Bearer"})
     )

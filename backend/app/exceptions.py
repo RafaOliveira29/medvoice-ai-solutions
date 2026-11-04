@@ -19,6 +19,10 @@ class BusinessRuleError(Exception):
     def __init__(self, mensagem: str = "A operação não é permitida pelas regras do sistema.") -> None:
         super().__init__(mensagem)
 
+class PayloadTooLargeError(Exception):
+    def __init__(self, mensagem: str = "O arquivo passa do tamanho permitido.") -> None:
+        super().__init__(mensagem)
+
 class AuthenticationError(Exception):
     def __init__(self, mensagem: str = "Sessão inválida ou expirada. Entre novamente.") -> None:
         super().__init__(mensagem)

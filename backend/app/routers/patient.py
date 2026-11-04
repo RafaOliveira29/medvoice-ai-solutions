@@ -8,9 +8,10 @@ from app.dependencies.cache import sem_cache
 from app.schemas.access import AccessLinkResponse
 from app.schemas.auth import CurrentUser
 from app.schemas.patient import PatientResponse, PatientCreate, PatientUpdate, PatientListResponse
-from app.schemas.consultation import ConsultationResponse
+from app.schemas.consultation import ConsultationImport, ConsultationResponse
 from app.schemas.prescription import PrescriptionResponse
 from app.services.access import AccessService
+from app.services.consultation import ConsultationService
 from app.services.patient import PatientService
 from app.services.prescription import PrescriptionService
 
@@ -40,6 +41,19 @@ def read_patient_consultations(
     service = PatientService(db)
     patient = service.get_patient_by_id(patient_id, usuario)
     return patient.consultas
+
+@router.post(
+    "/{patient_id}/consultations/import",
+    response_model=ConsultationResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def import_consultation(
+    patient_id: int,
+    consultation: ConsultationImport,
+    usuario: CurrentUser = Depends(require_medico),
+    db: Session = Depends(get_db),
+):
+    return ConsultationService(db).importar_laudo(patient_id, consultation, usuario)
 
 @router.get("/{patient_id}/prescriptions", response_model=List[PrescriptionResponse])
 def read_patient_prescriptions(
