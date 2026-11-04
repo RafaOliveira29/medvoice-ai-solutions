@@ -1,9 +1,23 @@
-from sqlalchemy import Column, Integer, String, DateTime, Enum, ForeignKey, Index, Text, func
-from sqlalchemy.orm import relationship
+from sqlalchemy import CheckConstraint, Column, Computed, Date, Integer, String, DateTime, Enum, ForeignKey, Index, Text, func
+from sqlalchemy.dialects.postgresql import TSVECTOR
+from sqlalchemy.orm import deferred, relationship
 from app.database import Base
-from app.models.enums import CausaErroProcessamento, StatusConsulta
+from app.models.enums import CausaErroProcessamento, OrigemConsulta, StatusConsulta
 from app.models.prescription import consultation_prescriptions
 from app.utils.datetime import agora
+
+LAUDO_MAXIMO = 100_000
+CONFIGURACAO_DA_BUSCA = "'public.medvoice_pt'::regconfig"
+
+# os cabeçalhos dos laudos da IA saem: estão em todos, e buscar "conduta" devolveria tudo
+# o teto vale para qualquer gravador: acima de cerca de 1 MB de léxicos o to_tsvector falha, e a gravação do laudo falharia junto
+LAUDO_INDEXADO = f"left(regexp_replace(coalesce(laudo, ''), '^### .*$', '', 'gn'), {LAUDO_MAXIMO})"
+
+EXPRESSAO_DA_BUSCA = (
+    f"setweight(to_tsvector({CONFIGURACAO_DA_BUSCA}, coalesce(titulo, '')), 'A') || "
+    f"setweight(to_tsvector({CONFIGURACAO_DA_BUSCA}, {LAUDO_INDEXADO}), 'B') || "
+    f"setweight(to_tsvector({CONFIGURACAO_DA_BUSCA}, coalesce(clinica_origem, '')), 'C')"
+)
 
 class Consultation(Base):
     __tablename__ = "consultations"
@@ -38,9 +52,36 @@ class Consultation(Base):
         ),
         nullable=True,
     )
+    origem = Column(
+        Enum(
+            OrigemConsulta,
+            native_enum=False,
+            length=20,
+            create_constraint=True,
+            name="ck_consultations_origem",
+            values_callable=lambda enum: [member.value for member in enum],
+        ),
+        nullable=False,
+        default=OrigemConsulta.IA_LOCAL,
+        server_default=OrigemConsulta.IA_LOCAL.value,
+    )
+    titulo = Column(String(120), nullable=True)
+    clinica_origem = Column(String(120), nullable=True)
+    medico_externo = Column(String(120), nullable=True)
+    data_documento = Column(Date, nullable=True)
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+    # adiado: só a busca lê o índice, e toda listagem de consultas traria o tsvector de cada linha
+    busca_tsv = deferred(Column(TSVECTOR, Computed(EXPRESSAO_DA_BUSCA, persisted=True)))
 
-    __table_args__ = (Index("ix_consultations_medico_id_data", medico_id, data.desc()),)
+    __table_args__ = (
+        Index("ix_consultations_medico_id_data", medico_id, data.desc()),
+        Index("ix_consultations_busca", "busca_tsv", postgresql_using="gin"),
+        CheckConstraint(
+            "origem <> 'importado' OR (audio_path IS NULL AND laudo IS NOT NULL AND titulo IS NOT NULL "
+            "AND clinica_origem IS NOT NULL AND data_documento IS NOT NULL)",
+            name="ck_consultations_importado",
+        ),
+    )
 
     paciente = relationship("Patient", back_populates="consultas")
     medico = relationship("User")

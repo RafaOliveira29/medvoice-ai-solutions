@@ -1,4 +1,4 @@
-import { Component, OnInit, signal, ChangeDetectionStrategy, DestroyRef, inject } from '@angular/core';
+import { Component, OnInit, computed, signal, ChangeDetectionStrategy, DestroyRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterModule, Router } from '@angular/router';
@@ -6,17 +6,19 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { forkJoin, catchError, of } from 'rxjs';
 import { ConsultationService } from '../../services/consultation.service';
 import { PrescriptionService } from '../../services/prescription.service';
+import { Consultation, ehImportado } from '../../models/consultation.model';
 import { AuthService } from '../../services/auth.service';
 import { Prescription } from '../../models/prescription.model';
 import { UsuarioSessao } from '../../models/auth.model';
 import { SessionExpiredComponent } from '../../components/session-expired/session-expired.component';
+import { LaudoExternoComponent } from '../../components/laudo-externo/laudo-externo.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { veioDaAgenda } from '../../utils/atendimento';
 
 @Component({
   selector: 'app-consultation-report',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule, SessionExpiredComponent],
+  imports: [CommonModule, RouterModule, FormsModule, SessionExpiredComponent, LaudoExternoComponent],
   templateUrl: './consultation-report.component.html',
   styleUrls: ['./consultation-report.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -41,6 +43,15 @@ export class ConsultationReportComponent implements OnInit {
   });
 
   hasLaudo = signal<boolean>(false);
+  carregando = signal<boolean>(true);
+  laudoImportado = signal<Consultation | null>(null);
+
+  readonly podeEditar = computed(() => !this.carregando() && this.laudoImportado() === null);
+  readonly marca = computed(() => {
+    const importado = this.laudoImportado();
+    if (importado) return `Laudo Externo — ${importado.clinica_origem}`;
+    return this.carregando() ? 'Laudo Médico' : 'Laudo Médico Gerado por IA';
+  });
 
   patientPrescriptions = signal<Prescription[]>([]);
   linkedPrescriptionIds = signal<Set<number>>(new Set<number>());
@@ -76,7 +87,11 @@ export class ConsultationReportComponent implements OnInit {
         .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe({
           next: (consultation) => {
-          if (consultation.laudo) {
+          this.carregando.set(false);
+          if (ehImportado(consultation)) {
+            this.laudoImportado.set(consultation);
+            this.hasLaudo.set(!!consultation.laudo);
+          } else if (consultation.laudo) {
             this.parseReportString(consultation.laudo);
             this.hasLaudo.set(true);
           } else {
@@ -85,6 +100,7 @@ export class ConsultationReportComponent implements OnInit {
         },
         error: (err) => {
           console.error(err);
+          this.carregando.set(false);
           this.hasLaudo.set(false);
         }
       });
@@ -161,6 +177,7 @@ export class ConsultationReportComponent implements OnInit {
   }
 
   toggleEdit() {
+    if (!this.podeEditar()) return;
     if (!this.isEditing()) {
       this.editBuffer = { ...this.report() };
       this.editSelectedPrescriptionIds.set(new Set(this.linkedPrescriptionIds()));
@@ -173,6 +190,8 @@ export class ConsultationReportComponent implements OnInit {
   }
 
   saveReport() {
+    // O texto é remontado a partir das 4 seções: num documento de outra clínica, isso apagaria o original.
+    if (!this.podeEditar()) return;
     this.isSaving.set(true);
     this.sessionExpired.set(false);
     this.saveNotice.set(null);

@@ -74,7 +74,13 @@
         <div class="card history-card">
           <div class="card-header">
             <h2>Histórico Clínico</h2>
-            <span class="count-badge">{{ consultations().length }} registro(s)</span>
+            <div class="rx-header-actions">
+              <span class="count-badge">{{ consultations().length }} registro(s)</span>
+              <button class="btn-new-rx btn-importar-laudo" [routerLink]="['/patients', patientId, 'consultations', 'import']">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                Importar Laudo
+              </button>
+            </div>
           </div>
 
           <div class="empty-history" *ngIf="consultations().length === 0">

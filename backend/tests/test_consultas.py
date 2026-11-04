@@ -1,3 +1,4 @@
+import hashlib
 import importlib
 import logging
 import sys
@@ -13,6 +14,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from app.database import SessionLocal, engine
 from app.exceptions import FalhaNaIA
 from app.main import app, ciclo_de_vida
+from app.models.consultation import LAUDO_MAXIMO
 from app.models.enums import CausaErroProcessamento, StatusConsulta
 from app.repositories.consultation import ConsultationRepository
 from app.schemas.consultation import ConsultationInternalUpdate
@@ -53,6 +55,7 @@ def preparar_pipeline_sem_ia(
     pasta_de_audios: Path,
     erro_na_transcricao: Optional[Exception] = None,
     erro_no_laudo: Optional[Exception] = None,
+    laudo_gerado: Optional[str] = None,
 ) -> None:
     transcricao = pacote_substituto(monkeypatch, "transcription")
     laudo = pacote_substituto(monkeypatch, "report")
@@ -71,7 +74,7 @@ def preparar_pipeline_sem_ia(
         def generate_report(self, transcription: str, patient_info: Optional[dict] = None) -> str:
             if erro_no_laudo is not None:
                 raise erro_no_laudo
-            return f"### Conduta\n{transcription}"
+            return laudo_gerado if laudo_gerado is not None else f"### Conduta\n{transcription}"
 
     transcricao.get_transcription_service = TranscricaoFalsa
     laudo.get_report_service = LaudoFalso
@@ -99,6 +102,72 @@ def test_put_publico_ignora_status_transcricao_e_audio(cliente_medico: TestClien
     assert response.json()["audio_path"] is None
     assert response.json()["laudo"] == "revisado"
     assert status_no_banco(consultation_id) == StatusConsulta.PENDENTE.value
+
+def laudo_e_liberacao_no_banco(consultation_id: int) -> tuple[Optional[int], Optional[object]]:
+    with engine.connect() as connection:
+        return tuple(
+            connection.execute(
+                text("SELECT length(laudo), liberado_em FROM consultations WHERE id = :id"), {"id": consultation_id}
+            ).one()
+        )
+
+def test_put_aceita_o_laudo_no_teto(cliente_medico: TestClient) -> None:
+    consultation_id = create_consultation(cliente_medico)
+
+    response = cliente_medico.put(f"/consultations/{consultation_id}", json={"laudo": "A" * LAUDO_MAXIMO})
+
+    assert response.status_code == 200
+    assert laudo_e_liberacao_no_banco(consultation_id)[0] == LAUDO_MAXIMO
+
+def test_put_recusa_o_laudo_acima_do_teto_sem_gravar_nem_repetir_o_valor(cliente_medico: TestClient) -> None:
+    consultation_id = create_consultation(cliente_medico)
+    assert cliente_medico.put(f"/consultations/{consultation_id}", json={"laudo": "anterior"}).status_code == 200
+
+    response = cliente_medico.put(f"/consultations/{consultation_id}", json={"laudo": "A" * (LAUDO_MAXIMO + 1)})
+
+    assert response.status_code == 422
+    erro = response.json()["detail"][0]
+    assert erro["msg"] == "O laudo passa do limite de 100.000 caracteres e não foi salvo."
+    assert "input" not in erro
+    assert "AAAA" not in response.text
+    assert laudo_e_liberacao_no_banco(consultation_id)[0] == len("anterior")
+
+def test_put_sem_laudo_acima_do_teto_continua_valendo(cliente_medico: TestClient) -> None:
+    consultation_id = create_consultation(cliente_medico)
+
+    sem_valor = cliente_medico.put(f"/consultations/{consultation_id}", json={"laudo": None})
+    so_receitas = cliente_medico.put(f"/consultations/{consultation_id}", json={"prescription_ids": []})
+
+    assert sem_valor.status_code == 200
+    assert so_receitas.status_code == 200
+
+def test_pipeline_grava_inteiro_o_laudo_que_estouraria_o_indice_e_termina_finalizado(
+    cliente_medico: TestClient, monkeypatch: pytest.MonkeyPatch, pasta_de_audios: Path
+) -> None:
+    laudo_gigante = " ".join(hashlib.md5(str(indice).encode()).hexdigest() for indice in range(50_000))
+    preparar_pipeline_sem_ia(monkeypatch, pasta_de_audios, laudo_gerado=laudo_gigante)
+    consultation_id = create_consultation(cliente_medico)
+
+    enviar_audio(cliente_medico, consultation_id)
+
+    assert falha_no_banco(consultation_id) == ("finalizada", None, TEXTO_TRANSCRITO)
+    assert laudo_e_liberacao_no_banco(consultation_id) == (len(laudo_gigante), None)
+
+def test_laudo_gerado_acima_do_teto_so_volta_a_ser_salvo_encurtado_e_as_receitas_continuam_valendo(
+    cliente_medico: TestClient, monkeypatch: pytest.MonkeyPatch, pasta_de_audios: Path
+) -> None:
+    preparar_pipeline_sem_ia(monkeypatch, pasta_de_audios, laudo_gerado="A" * (LAUDO_MAXIMO + 1))
+    consultation_id = create_consultation(cliente_medico)
+    enviar_audio(cliente_medico, consultation_id)
+
+    igual = cliente_medico.put(f"/consultations/{consultation_id}", json={"laudo": "A" * (LAUDO_MAXIMO + 1)})
+    so_receitas = cliente_medico.put(f"/consultations/{consultation_id}", json={"prescription_ids": []})
+    encurtado = cliente_medico.put(f"/consultations/{consultation_id}", json={"laudo": "A" * LAUDO_MAXIMO})
+
+    assert igual.status_code == 422
+    assert so_receitas.status_code == 200
+    assert encurtado.status_code == 200
+    assert laudo_e_liberacao_no_banco(consultation_id)[0] == LAUDO_MAXIMO
 
 def test_status_e_gravado_pelo_valor_do_enum(cliente_medico: TestClient) -> None:
     consultation_id = create_consultation(cliente_medico)

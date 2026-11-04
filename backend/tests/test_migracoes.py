@@ -313,3 +313,114 @@ def test_0010_cria_a_agenda_da_30_minutos_as_contas_existentes_e_desce_e_sobe(
     banco_de_migracao.subir("0010")
     assert tabelas_da_agenda(banco_de_migracao.engine) == ["appointments", "doctor_schedules"]
     assert duracoes(banco_de_migracao.engine) == [30, 30]
+
+COLUNAS_DO_LAUDO_IMPORTADO = ["clinica_origem", "data_documento", "medico_externo", "origem", "titulo"]
+
+def colunas_do_laudo_importado(engine: Engine) -> list[str]:
+    with engine.connect() as conexao:
+        return list(
+            conexao.execute(
+                text(
+                    "SELECT column_name FROM information_schema.columns WHERE table_name = 'consultations' "
+                    "AND column_name IN ('origem', 'titulo', 'clinica_origem', 'medico_externo', 'data_documento') "
+                    "ORDER BY column_name"
+                )
+            ).scalars()
+        )
+
+def origens(engine: Engine) -> list[str]:
+    with engine.connect() as conexao:
+        return list(conexao.execute(text("SELECT origem FROM consultations ORDER BY id")).scalars())
+
+def test_0011_classifica_as_consultas_existentes_sem_update_e_desce_e_sobe(
+    banco_de_migracao: BancoDeMigracao,
+) -> None:
+    banco_de_migracao.subir("0010")
+    with banco_de_migracao.engine.begin() as conexao:
+        medico_id = inserir_medico(conexao, "medica@teste.com", "000050-SP", ativo=True)
+        paciente_id = inserir(conexao, "patients", name="Paciente")
+        for _ in range(5):
+            inserir(conexao, "consultations", paciente_id=paciente_id, medico_id=medico_id, audio_path="audio.webm")
+
+    banco_de_migracao.subir("0011")
+    assert colunas_do_laudo_importado(banco_de_migracao.engine) == COLUNAS_DO_LAUDO_IMPORTADO
+    assert origens(banco_de_migracao.engine) == ["ia_local"] * 5
+
+    banco_de_migracao.descer("0010")
+    assert colunas_do_laudo_importado(banco_de_migracao.engine) == []
+
+    banco_de_migracao.subir("0011")
+    assert colunas_do_laudo_importado(banco_de_migracao.engine) == COLUNAS_DO_LAUDO_IMPORTADO
+    assert origens(banco_de_migracao.engine) == ["ia_local"] * 5
+
+def objetos_da_busca(engine: Engine) -> dict[str, bool]:
+    with engine.connect() as conexao:
+        return {
+            "coluna": conexao.execute(
+                text(
+                    "SELECT count(*) = 1 FROM information_schema.columns "
+                    "WHERE table_name = 'consultations' AND column_name = 'busca_tsv' AND is_generated = 'ALWAYS'"
+                )
+            ).scalar_one(),
+            "indice": conexao.execute(text("SELECT to_regclass('public.ix_consultations_busca') IS NOT NULL")).scalar_one(),
+            "configuracao": conexao.execute(
+                text("SELECT count(*) = 1 FROM pg_ts_config WHERE cfgname = 'medvoice_pt'")
+            ).scalar_one(),
+            "extensao": conexao.execute(
+                text("SELECT count(*) = 1 FROM pg_extension WHERE extname = 'unaccent'")
+            ).scalar_one(),
+        }
+
+def consultas_com_o_termo(engine: Engine, termo: str) -> list[int]:
+    with engine.connect() as conexao:
+        return list(
+            conexao.execute(
+                text(
+                    "SELECT id FROM consultations "
+                    "WHERE busca_tsv @@ plainto_tsquery('public.medvoice_pt', :termo) ORDER BY id"
+                ),
+                {"termo": termo},
+            ).scalars()
+        )
+
+def test_0012_indexa_as_consultas_existentes_sem_update_e_desce_mantendo_a_extensao(
+    banco_de_migracao: BancoDeMigracao,
+) -> None:
+    banco_de_migracao.subir("0011")
+    with banco_de_migracao.engine.begin() as conexao:
+        medico_id = inserir_medico(conexao, "medica@teste.com", "000060-SP", ativo=True)
+        paciente_id = inserir(conexao, "patients", name="Paciente")
+        consulta_id = inserir(
+            conexao, "consultations", paciente_id=paciente_id, medico_id=medico_id, laudo="### Conduta\nHistória de dor."
+        )
+        inserir(conexao, "consultations", paciente_id=paciente_id, medico_id=medico_id)
+
+    banco_de_migracao.subir("0012")
+    assert objetos_da_busca(banco_de_migracao.engine) == {
+        "coluna": True,
+        "indice": True,
+        "configuracao": True,
+        "extensao": True,
+    }
+    assert consultas_com_o_termo(banco_de_migracao.engine, "historia") == [consulta_id]
+    assert consultas_com_o_termo(banco_de_migracao.engine, "conduta") == []
+
+    banco_de_migracao.descer("0011")
+    assert objetos_da_busca(banco_de_migracao.engine) == {
+        "coluna": False,
+        "indice": False,
+        "configuracao": False,
+        "extensao": True,
+    }
+
+    banco_de_migracao.subir("0012")
+    assert consultas_com_o_termo(banco_de_migracao.engine, "historia") == [consulta_id]
+
+def test_0012_sobe_com_a_extensao_ja_instalada(banco_de_migracao: BancoDeMigracao) -> None:
+    banco_de_migracao.subir("0011")
+    with banco_de_migracao.engine.begin() as conexao:
+        conexao.execute(text("CREATE EXTENSION unaccent"))
+
+    banco_de_migracao.subir("0012")
+
+    assert objetos_da_busca(banco_de_migracao.engine)["configuracao"]

@@ -1,6 +1,6 @@
 # 04 — Fluxo Ponta a Ponta
 
-**Última atualização:** 2026-11-03
+**Última atualização:** 2026-11-04
 
 Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada etapa.
 
@@ -17,10 +17,12 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 | `POST /patients/` · `GET /patients/` · `PUT /patients/{id}` (cadastro) | ✅ | ✅ | — |
 | `GET /patients/{id}` (dados cadastrais, sem histórico clínico) | ✅ | ✅ | — |
 | `GET /patients/{id}/consultations` · `GET /patients/{id}/prescriptions` (histórico clínico) | ✅ | **403** | — |
+| `POST /patients/{id}/consultations/import` (importar o laudo de outra clínica) | ✅ | **403** | — |
 | `POST /patients/{id}/access-link` (liberar o acesso do paciente ao portal) | ✅ | ✅ | — |
 | `DELETE /patients/{id}` (só o cadastro sem histórico clínico) | ✅ | — | — |
 | `/consultations/…` — **ler** (`GET` da consulta e das receitas vinculadas) | ✅ de qualquer médico | — | — |
 | `/consultations/…` — **alterar** (`PUT`, `DELETE`, enviar o áudio) | ✅ só as suas | — | — |
+| `GET /consultations/busca` (buscar por palavra-chave nos laudos) | ✅ só nos seus | — | — |
 | `GET /consultations/{id}/audio` (ouvir a gravação) | ✅ de qualquer médico | — | — |
 | `/prescriptions/…` — ler / alterar (`PUT`, `DELETE`) | ✅ lê de qualquer médico; altera só as suas | — | — |
 | `GET /me/patient` · `PUT /me/patient` · `GET /me/consultations` (portal do paciente) | — | — | ✅ só o próprio |
@@ -35,6 +37,7 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 - **O paciente** não usa nenhuma rota por id — nem a do próprio prontuário (403): lê o que é dele só pelo portal (`/me`, abaixo). A conta dele é ligada a uma ficha (`patients.user_id`); ela nasce quando a equipe gera o link de primeiro acesso, e a senha, quando ele abre o link (Passo 1).
 - **Médico com médico:** qualquer médico **lê** consultas, laudos, receitas e áudio de qualquer paciente — o prontuário é da clínica —, mas só **altera** o que ele mesmo criou: editar o laudo, excluir, enviar o áudio, editar ou excluir a receita de outro médico devolve 404. Um upload recusado não chega a gravar o arquivo no disco.
 - **Listagens gerais:** `GET /consultations/` e `GET /prescriptions/` devolvem **só os registros do médico logado**, do mais recente ao mais antigo, em páginas: `?limit=` (padrão 50, de 1 a 100) e `?offset=` (a partir de 0); fora dessas faixas, **422**. O histórico de um paciente, com os registros de todos os médicos, continua em `GET /patients/{id}/consultations` e `/prescriptions`.
+- **Busca nos laudos:** `GET /consultations/busca?termo=&paciente_id=&limit=&offset=` procura só nos laudos **do médico logado**. Outro médico, com o mesmo termo, não recebe nada, embora possa abrir o laudo pelo prontuário. `termo` tem de 3 a 200 caracteres, sem contar os espaços das bordas; `paciente_id` é opcional; `limit` tem padrão 20, de 1 a 100; `offset` vai de 0 a 1.000.000; fora dessas faixas, **422**. A resposta é **200** `{"total", "resultados": [{"consultation_id", "paciente_id", "paciente_nome", "data", "origem", "clinica_origem", "trecho"}]}`, por relevância e, no empate, da mais recente à mais antiga. A busca ignora acento e acha pelo radical (`reducao` acha "redução"; `dor` acha "dores"). Palavra comum sozinha (`para`) ou só símbolos (`%%%`) devolvem 200 com a lista vazia, e `%` e `_` não são curingas. O `trecho` é texto puro, com a palavra encontrada entre `[[ ]]`, e nunca traz o laudo inteiro nem HTML ([05-padroes-de-projeto.md](05-padroes-de-projeto.md#a-busca-de-laudos-escopo-na-consulta-e-trecho-sem-html)).
 - Uma rota nova nesses routers só passa no teste `tests/test_matriz_de_acesso.py` se ganhar a sua linha nesta tabela.
 
 ### O portal do paciente (`/me`)
@@ -83,6 +86,23 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 - **O id na URL do portal:** é a única rota de ação do `/me` com id. O id é conferido contra o prontuário da sessão antes de qualquer outra coisa: o agendamento de outro paciente responde **404**, igual ao inexistente. As rotas de leitura do portal continuam sem id.
 - **Nada é apagado:** não existe `DELETE` de agendamento; cancelar e marcar falta são mudanças de status.
 
+### O laudo de outra clínica (`POST /patients/{id}/consultations/import`)
+
+O médico cola o texto de um laudo emitido fora da clínica, e ele entra no mesmo histórico do paciente, no lugar cronológico do documento. A entrada é só texto, em JSON: não há anexo de arquivo (ver [07-pontos-de-atencao.md](07-pontos-de-atencao.md)).
+
+| Campo | Regra (depois de tirar os espaços das bordas) |
+|-------|-----------------------------------------------|
+| `titulo` · `clinica_origem` | obrigatórios, de 2 a 120 caracteres |
+| `medico_externo` | opcional, até 120 caracteres; em branco vira nulo |
+| `data_documento` | obrigatória, `AAAA-MM-DD`, nunca depois de hoje no dia local |
+| `laudo` | obrigatório, de 20 a 100.000 caracteres; o mesmo teto vale para a edição, e é o trecho que a busca por palavra-chave indexa |
+
+- **Resposta:** **201** com o `ConsultationResponse`, que traz `origem`, `titulo`, `clinica_origem`, `medico_externo` e `data_documento` em todas as rotas de consulta. Campo fora da regra: **422**, sem repetir o valor enviado. Paciente inexistente: **404**.
+- **Como nasce:** `origem = importado`, `status = finalizada`, sem áudio e sem transcrição, com o médico da sessão como dono. Qualquer outro campo enviado no corpo é ignorado. A coluna `data` recebe a data do documento ao meio-dia local, e é ela que ordena o histórico.
+- **Somente leitura:** o texto é o do documento de origem. `PUT /consultations/{id}` com `laudo`, mesmo nulo, devolve **409** e não aplica nada; só `prescription_ids` continua aceito, e vincular receita não libera o laudo. `POST /consultations/{id}/audio` devolve **409** antes de gravar, e o processamento da IA não o altera. O dono pode excluí-lo (**204**), e outro médico lê, mas recebe **404** ao tentar alterar, como em qualquer consulta.
+- **Fora do portal:** `liberado_em` fica nulo para sempre, então o paciente não vê o laudo importado, que nunca passou pela revisão de um médico daqui.
+- **Na lista de pacientes:** `consultation_count` e `last_consultation_date` falam de consultas na clínica e não contam o importado. Mesmo assim, ele é histórico clínico: a ficha que só tem laudo importado continua sem poder ser excluída (**409**).
+
 ### Quais telas cada perfil abre (frontend)
 
 As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`). Quem não está logado vai para `/login`, guardando a tela pedida.
@@ -95,7 +115,7 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 | Buscar laudos (`/buscar-laudos`) | ✅ os próprios | sem acesso | sem acesso |
 | Lista, cadastro e edição de paciente (`/patients`, `/patients/new`, `/patients/edit/:id`) | ✅ | ✅ | sem acesso |
 | Perfil do paciente (`/patients/:id`, com histórico clínico) | ✅ | vai para a **edição do cadastro** (`/patients/edit/:id`) | sem acesso |
-| Consulta (iniciar, gravar, processar, laudo) e receita | ✅ | sem acesso | sem acesso |
+| Consulta (iniciar, gravar, processar, importar laudo, laudo) e receita | ✅ | sem acesso | sem acesso |
 | Portal do paciente (`/portal`)¹ | sem acesso | sem acesso | ✅ |
 | Primeiro acesso do paciente (`/acesso/:token`), aberto **sem sessão** | vai para `/agenda` | vai para `/agenda` | vai para `/portal` |
 
@@ -256,6 +276,8 @@ A conta do paciente nasce de um link de primeiro acesso enviado pela clínica. O
 
 ## Passo 4 — Finalizar e fazer upload
 
+O servidor confere o envio antes de gravar qualquer arquivo na pasta de áudios: consulta de outro médico, **404**; laudo importado, **409**; acima de `MAX_UPLOAD_BYTES` (padrão de 100 MB, ver [06-stack-tecnologica.md](06-stack-tecnologica.md)), **413**, com a mensagem em português.
+
 Quando o médico clica em "Finalizar", acontece um **encadeamento** (em `consultation-recording.component.ts`, método `sendAudio()`):
 
 ```typescript
@@ -278,6 +300,7 @@ Em português: **"primeiro garanta a consulta (crie-a, se ainda não existir); c
 
 - **O áudio fica guardado na tela** (`audioBlob`, um `signal`) até o envio dar certo, e o microfone é liberado assim que a gravação termina.
 - **Sessão expirada no envio (401):** a tela não sai do lugar — a gravação só existe na memória do navegador, e navegar a destruiria. As duas chamadas do envio (`POST /consultations/` e `POST /consultations/{id}/audio`) desligam o redirecionamento do interceptor (`REDIRECIONAR_EM_401`), e a tela passa ao estado `SESSION_EXPIRED`: mostra "Sua sessão expirou, entre novamente para enviar." com o formulário de login ali mesmo. Ao entrar de novo, o **mesmo áudio** é reenviado **para a mesma consulta** (o ID guardado na primeira tentativa), sem criar consulta duplicada.
+- **Áudio acima do limite (413):** a recusa é definitiva, porque o mesmo áudio devolveria o mesmo 413, então a tela não oferece "Enviar novamente". Ela diz "A gravação não foi enviada", com o motivo do servidor, e conta o que ficou no sistema: a consulta está no prontuário como pendente, sem áudio; se a gravação veio do **Atender**, o agendamento ficou como realizado. Avisa também que a gravação só existe naquela tela e que sair a descarta. O único botão volta à agenda ou ao perfil.
 - **Outra falha no envio** (servidor fora do ar, erro 500): a tela de erro oferece **"Enviar novamente"**, com o mesmo áudio e a mesma consulta.
 
 No backend (`routers/consultation.py`), o endpoint `POST /consultations/{id}/audio`:
@@ -340,8 +363,22 @@ Se algo falhar em qualquer ponto, o `except` primeiro **desfaz a transação** (
 - **Sessão vencida ao salvar (401):** o texto editado só existe na tela, então ela não sai do lugar. O `PUT` desliga o redirecionamento do interceptor, e a tela mostra "Sua sessão expirou, entre novamente para salvar." com o formulário de login ali mesmo (`components/session-expired`); o texto continua nos campos e o "Salvar Alterações" fica bloqueado até entrar. Entrando **com a mesma conta**, o laudo é salvo sozinho, num único `PUT` com o mesmo texto. Entrando com **outra conta**, nada é salvo sozinho — o texto fica na tela, um aviso pede para conferir e o "Salvar Alterações" volta a valer no clique: quem entrou é que decide salvar o que outra pessoa digitou. Outros erros ao salvar — inclusive o 404 de quem não é o médico dono da consulta — mostram "Não foi possível salvar o laudo. Tente novamente.", com o texto preservado.
 - **A receita segue o mesmo desenho** (`prescription-form`): criar (`POST /prescriptions/`) ou editar (`PUT /prescriptions/{id}`) com a sessão vencida mantém título e conteúdo na tela, mostra o login, e a mesma conta salva sozinha num único pedido. Com outra conta, a receita não é criada sozinha — ela seria registrada em nome do médico da nova sessão.
 - O `PUT /consultations/{id}` aceita **só** o `laudo` e as receitas vinculadas (`prescription_ids`); qualquer outro campo enviado é ignorado. Status, transcrição e caminho do áudio só mudam pelo upload e pelo processamento (Passos 4 a 7). Do mesmo jeito, `POST /consultations/` aceita só o `paciente_id` e o `appointment_id` opcional: toda consulta nasce `pendente`, sem laudo e com o médico da sessão como dono, que nenhuma edição troca.
+- O `laudo` enviado no `PUT` vai até **100.000 caracteres**. Acima disso, a resposta é **422** com "O laudo passa do limite de 100.000 caracteres e não foi salvo.", e nada é gravado. O processamento da IA não tem esse teto: um laudo gerado maior fica gravado inteiro, com a consulta `finalizada`, e só volta a ser salvo no `PUT` depois de encurtado. Um `PUT` só com `prescription_ids` continua aceito.
+- Salvar o laudo atualiza sozinho o índice da busca por palavra-chave: é uma coluna gerada pelo banco ([08-modelo-fisico-bd.md](08-modelo-fisico-bd.md)).
 - **Salvar é liberar ao paciente:** a primeira vez que o médico salva um laudo não vazio, com o processamento já terminado (`finalizada` ou `erro_processamento`), grava `liberado_em` — a resposta passa a trazer a data, e o laudo aparece no portal do paciente. Edições seguintes não mudam a data (o paciente vê sempre a versão atual). Salvar com a consulta ainda `pendente` ou `processando` não libera, e enviar um áudio novo tira a liberação até o médico salvar de novo — a IA vai reescrever o laudo.
-- O histórico de consultas do perfil vem de `GET /patients/{id}/consultations` (só o médico); `GET /patients/{id}` traz apenas os dados cadastrais, sem laudos nem transcrições, porque também é lido pela recepcionista. O paciente usa o portal (`/me`), nunca essas rotas.
+- O histórico de consultas do perfil vem de `GET /patients/{id}/consultations` (só o médico), do mais recente ao mais antigo; `GET /patients/{id}` traz apenas os dados cadastrais, sem laudos nem transcrições, porque também é lido pela recepcionista. O paciente usa o portal (`/me`), nunca essas rotas.
+
+## Importar um laudo de outra clínica
+
+- O botão **Importar Laudo**, no card **Histórico Clínico** do perfil, abre `/patients/:id/consultations/import`, só para o médico.
+- O médico cola o texto e informa título (2 a 120 caracteres), clínica de origem (2 a 120), médico que assinou (opcional, até 120), data do documento (nunca futura, pelo dia do relógio local) e o laudo (de 20 a 100.000 caracteres, sem contar os espaços das bordas, a mesma regra do servidor). Um texto acima do teto é recusado inteiro, nunca cortado. A tela avisa antes de salvar que o laudo fica somente leitura e não vai para o portal.
+- O envio é um `POST /patients/{id}/consultations/import` em JSON; depois do 201, a tela volta ao perfil. O campo do médico vazio não vai no corpo.
+- **Sessão vencida ao importar (401):** como na edição do laudo e na receita, o texto colado fica na tela e o login aparece ali mesmo. A mesma conta reenvia sozinha, num único `POST`; com outra conta, nada sai sem o clique. Outros erros (422, 403, 404, servidor ou rede fora) mostram o motivo, com o texto preservado.
+- **No histórico:** o laudo importado entra na ordem da data do documento, do mais recente ao mais antigo, com o badge âmbar **IMPORTADO**, a clínica de origem e o título. A data sai em `dd/MM/yyyy`, sem hora, porque o documento só tem o dia. O selo roxo "Laudo Estruturado por IA" fica só nos laudos gerados pelo sistema.
+- **Na receita:** a lista de laudos para vincular mostra o importado pelo título, com "Importado de {clínica}" e a data do documento. É por essa lista que se vincula uma receita a um laudo importado.
+- **Na leitura:** o laudo importado abre em texto corrido, com as quebras de linha do original, porque não segue as 4 seções do laudo da IA. O cabeçalho diz "Laudo Externo — {clínica}" e traz título, clínica, médico que assinou e data do documento. As receitas vinculadas aparecem só para leitura; sem nenhuma, a tela orienta a vincular pela receita.
+- **Somente leitura:** a tela não tem **Editar Documento** nem salva nada, porque salvar remonta o texto a partir das 4 seções e apagaria o original. Enquanto a consulta não carrega, o botão também não aparece, nem nos laudos de IA.
+- **Na impressão:** vale o mesmo `@media print` do laudo de IA, em quantas páginas o texto precisar. Não sai a linha "Assinatura do Médico", porque o médico do sistema não assina o documento de outra clínica, nem a orientação sobre vincular receitas.
 
 ## Buscar uma palavra nos laudos
 

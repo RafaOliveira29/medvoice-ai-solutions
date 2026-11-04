@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { BaseService } from './base.service';
-import { Consultation, NovaConsulta } from '../models/consultation.model';
+import { Consultation, NovaConsulta, NovoLaudoImportado } from '../models/consultation.model';
 import { semRedirecionarEm401 } from '../interceptors/contexto-http';
 import { Observable } from 'rxjs';
 
@@ -19,6 +19,10 @@ export class ConsultationService extends BaseService {
 
   createConsultation(consultation: NovaConsulta): Observable<Consultation> {
     return this.http.post<Consultation>(`${this.apiUrl}/consultations/`, consultation, { context: semRedirecionarEm401() });
+  }
+
+  importarLaudo(pacienteId: number, laudo: NovoLaudoImportado): Observable<Consultation> {
+    return this.http.post<Consultation>(`${this.apiUrl}/patients/${pacienteId}/consultations/import`, laudo, { context: semRedirecionarEm401() });
   }
 
   uploadConsultationAudio(consultationId: number, audioBlob: Blob): Observable<Consultation> {

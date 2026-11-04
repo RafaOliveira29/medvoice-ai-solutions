@@ -7,7 +7,7 @@ import { forkJoin, catchError, of } from 'rxjs';
 import { PrescriptionService } from '../../services/prescription.service';
 import { ConsultationService } from '../../services/consultation.service';
 import { AuthService } from '../../services/auth.service';
-import { Consultation, ROTULO_STATUS_CONSULTA } from '../../models/consultation.model';
+import { Consultation, ROTULO_STATUS_CONSULTA, ehImportado } from '../../models/consultation.model';
 import { UsuarioSessao } from '../../models/auth.model';
 import { SessionExpiredComponent } from '../../components/session-expired/session-expired.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -40,6 +40,7 @@ export class PrescriptionFormComponent implements OnInit {
   consultations = signal<Consultation[]>([]);
   selectedConsultationIds = signal<Set<number>>(new Set<number>());
   readonly statusLabels = ROTULO_STATUS_CONSULTA;
+  readonly ehImportado = ehImportado;
 
   private destroyRef = inject(DestroyRef);
   private auth = inject(AuthService);
@@ -99,6 +100,7 @@ export class PrescriptionFormComponent implements OnInit {
   }
 
   laudoTitulo(cons: Consultation): string {
+    if (ehImportado(cons) && cons.titulo) return cons.titulo;
     const queixa = this.extractQueixa(cons.laudo);
     if (queixa) {
       const words = queixa.split(/\s+/).filter(w => w.length > 0);

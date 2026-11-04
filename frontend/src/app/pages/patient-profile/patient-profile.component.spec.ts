@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, UrlTree, convertToParamMap, provideRouter } from '@angular/router';
 import { PatientProfileComponent } from './patient-profile.component';
 import { environment } from '../../../environments/environment';
 
@@ -55,6 +55,16 @@ describe('PatientProfileComponent — excluir', () => {
     expect(pedido.request.method).toBe('DELETE');
     return pedido;
   }
+
+  it('o card Histórico Clínico tem a entrada da importação de laudo', () => {
+    const navegar = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+
+    const botao = elemento<HTMLButtonElement>('.history-card:not(.rx-card) .card-header .btn-importar-laudo');
+    expect(botao?.textContent).toContain('Importar Laudo');
+    botao?.click();
+
+    expect(router.serializeUrl(navegar.mock.calls[0][0] as UrlTree)).toBe('/patients/5/consultations/import');
+  });
 
   it('sem histórico (204), exclui e volta para a lista', () => {
     excluir().flush(null, { status: 204, statusText: 'No Content' });
