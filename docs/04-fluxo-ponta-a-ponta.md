@@ -383,9 +383,9 @@ Se algo falhar em qualquer ponto, o `except` primeiro **desfaz a transação** (
 ## Buscar uma palavra nos laudos
 
 - A tela `/buscar-laudos` é só do médico e procura nos laudos **registrados por ele**, gerados pelo sistema ou importados. O prontuário é da clínica, mas a busca não é: outro médico, com o mesmo termo, não vê esses resultados.
-- A busca é feita no servidor (`GET /consultations/busca?termo=&limit=20&offset=0`), nunca filtrando no navegador. Começa sozinha, 400 ms depois da última tecla, a partir de 3 caracteres sem contar os espaços das bordas. Um termo novo cancela o pedido anterior, então uma resposta atrasada nunca aparece.
+- A busca é feita no servidor (`GET /consultations/busca?termo=&limit=20&offset=0`), nunca filtrando no navegador. Começa sozinha, 400 ms depois da última tecla, a partir de 3 caracteres sem contar os espaços das bordas. O campo aceita até 200 caracteres, o limite do servidor: acima disso, o texto para ali, à vista do médico. Um termo novo cancela o pedido anterior, então uma resposta atrasada nunca aparece.
 - A tela tem cinco estados: inicial ("Digite ao menos 3 letras"), buscando, erro (com "Tentar novamente"), nenhum resultado (citando o termo) e resultados.
-- **Cada resultado** é um link para o laudo, com o paciente, a data em `dd/MM/yyyy`, o selo de origem (roxo **IA**; âmbar **IMPORTADO**, com a clínica) e o trecho.
+- **Cada resultado** é um link para o laudo, com o paciente, a data em `dd/MM/yyyy`, o selo de origem (roxo **IA**; âmbar **IMPORTADO**, com a clínica) e o trecho. O importado abre na leitura em texto corrido, somente leitura; o de IA, nas 4 seções.
 - **Destaque do termo:** o servidor manda o trecho em texto puro, com o termo entre `[[ ]]`. A tela parte o texto nesses marcadores e mostra o termo em `<mark>`, sem `innerHTML`: uma marcação escrita dentro de um laudo aparece como texto e nunca executa.
 - **O termo não vai para o endereço da tela**, para não ficar no histórico de um computador compartilhado. Ele fica só na memória da aba, junto com a conta: ao voltar de um laudo, a mesma conta reencontra a busca, e outra conta começa vazia. Recarregar a página apaga o termo.
 - **Mais de 20 resultados:** a tela diz "Mostrando 20 de N. Refine a busca para ver os outros." Ver `docs/07`.

@@ -147,6 +147,15 @@ describe('ConsultationSearchComponent', () => {
   });
 
   describe('envio', () => {
+    it('o campo para em 200 caracteres, o limite do servidor, e o termo no limite sai inteiro', () => {
+      const termo = 'a'.repeat(200);
+      expect(tela().querySelector<HTMLInputElement>('input')!.maxLength).toBe(200);
+
+      digitarEEsperar(termo);
+
+      pedido(termo).flush(resposta([]));
+    });
+
     it('manda o termo sem as bordas, com limite 20 e deslocamento 0, sem filtrar paciente', () => {
       digitarEEsperar('  historia  ');
 
