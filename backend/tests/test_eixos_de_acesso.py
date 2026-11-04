@@ -5,14 +5,17 @@ import pytest
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from sqlalchemy import text
-from app.database import engine
-from app.exceptions import AuthenticationError, ForbiddenError
+from app.database import SessionLocal, engine
+from app.exceptions import AuthenticationError, ForbiddenError, NotFoundError
 from app.main import app
+from app.models.enums import Papel
 from app.routers import consultation as consultation_router
 from app.services.appointment import MENSAGEM_AGENDAMENTO_NAO_ENCONTRADO
 from app.services.auth_token import MENSAGEM_LINK_INVALIDO
+from app.services.consultation import ConsultationService
 from app.services.policies import MENSAGEM_AGENDA_DE_OUTRO_MEDICO
 from tests.conftest import vincular_conta_do_paciente
+from tests.test_politicas import usuario
 from tests.test_rotas_protegidas import ROTAS_DE_ONBOARDING, ROTAS_PUBLICAS
 
 # um caso por linha na saída: `pytest tests/test_eixos_de_acesso.py -v` lê como a tabela de quem acessa o quê
@@ -214,3 +217,17 @@ def test_paciente_le_no_portal_so_o_proprio_prontuario(
 
 def test_paciente_sem_ficha_nao_abre_o_portal(cliente_paciente: TestClient) -> None:
     assert cliente_paciente.get("/me/consultations").status_code == 403
+
+# pela rota, só o médico chega ao guard de leitura: chamando o service, ele prova que continua no caminho
+def test_service_barra_a_leitura_de_quem_a_rota_nao_deixaria_chegar(prontuario: dict[str, int]) -> None:
+    paciente_id, consulta_id = prontuario["paciente"], prontuario["consulta"]
+
+    with SessionLocal() as db:
+        service = ConsultationService(db)
+        lida_pelo_dono_da_ficha = service.get_consultation_by_id(consulta_id, usuario(Papel.PACIENTE, patient_id=paciente_id))
+        with pytest.raises(NotFoundError):
+            service.get_consultation_by_id(consulta_id, usuario(Papel.PACIENTE, patient_id=paciente_id + 1))
+        with pytest.raises(ForbiddenError):
+            service.get_consultation_by_id(consulta_id, usuario(Papel.RECEPCIONISTA))
+
+    assert lida_pelo_dono_da_ficha.id == consulta_id

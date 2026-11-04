@@ -3,7 +3,7 @@ import pytest
 from fastapi.dependencies.models import Dependant
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
-from app.dependencies.auth import get_current_user, get_onboarding_session
+from app.dependencies.auth import get_current_user, get_onboarding_session, require_paciente
 from app.exceptions import AuthenticationError
 from app.main import app
 
@@ -57,6 +57,23 @@ def test_so_as_rotas_de_onboarding_aceitam_a_sessao_de_primeiro_acesso() -> None
 
     assert com_onboarding == ROTAS_DE_ONBOARDING
     assert com_as_duas == set()
+
+# estas barreiras não mudam nenhuma resposta das rotas de hoje, que também declaram o papel:
+# protegem a rota nova que esquecer o parâmetro, e só uma conferência da estrutura percebe se saírem
+def rotas_sem_a_barreira(prefixo_valido: Callable[[str], bool], barreira: Callable[..., object]) -> set[str]:
+    return {
+        rota.path
+        for rota in app.routes
+        if isinstance(rota, APIRoute)
+        and prefixo_valido(rota.path)
+        and barreira not in {dependencia.dependency for dependencia in rota.dependencies}
+    }
+
+def test_todo_router_de_dominio_entra_com_a_sessao_obrigatoria() -> None:
+    assert rotas_sem_a_barreira(lambda path: path != "/" and not path.startswith("/auth/"), get_current_user) == set()
+
+def test_o_router_do_portal_exige_o_paciente_em_toda_rota() -> None:
+    assert rotas_sem_a_barreira(lambda path: path.startswith("/me/"), require_paciente) == set()
 
 def test_o_swagger_oferece_a_caixa_de_colar_o_token_alem_do_login() -> None:
     esquemas = app.openapi()["components"]["securitySchemes"]
