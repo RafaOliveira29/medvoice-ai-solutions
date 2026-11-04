@@ -71,7 +71,7 @@ def upload_audio(
 ):
     service = ConsultationService(db)
 
-    service.conferir_envio_de_audio(consultation_id, usuario)
+    service.conferir_envio_de_audio(consultation_id, file.size, usuario)
 
     nome_do_arquivo = save_upload_file(file)
 

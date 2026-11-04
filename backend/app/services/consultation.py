@@ -6,7 +6,8 @@ from typing import Any, Optional, Union
 from fastapi import HTTPException, status
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
-from app.exceptions import BusinessRuleError, FalhaNaIA, NotFoundError
+from app.config import settings
+from app.exceptions import BusinessRuleError, FalhaNaIA, NotFoundError, PayloadTooLargeError
 from app.models.consultation import Consultation
 from app.models.enums import CausaErroProcessamento, OrigemConsulta, StatusAgendamento, StatusConsulta
 from app.repositories.appointment import AppointmentRepository
@@ -62,10 +63,13 @@ class ConsultationService:
         return consultation
 
     # vem antes de gravar: um envio recusado não deixa arquivo órfão no disco
-    def conferir_envio_de_audio(self, consultation_id: int, usuario: CurrentUser) -> None:
+    def conferir_envio_de_audio(self, consultation_id: int, tamanho: Optional[int], usuario: CurrentUser) -> None:
         consultation = self.get_consultation_to_edit(consultation_id, usuario)
         if consultation.origem is OrigemConsulta.IMPORTADO:
             raise BusinessRuleError(MENSAGEM_AUDIO_EM_LAUDO_IMPORTADO)
+        if tamanho is None or tamanho > settings.MAX_UPLOAD_BYTES:
+            limite_em_mb = settings.MAX_UPLOAD_BYTES // (1024 * 1024)
+            raise PayloadTooLargeError(f"O áudio passa do limite de {limite_em_mb} MB e não foi gravado.")
 
     def create_consultation(self, consultation: ConsultationCreate, usuario: CurrentUser) -> Consultation:
         from app.services.patient import PatientService
