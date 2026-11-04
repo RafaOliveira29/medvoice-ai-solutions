@@ -23,6 +23,8 @@ from app.utils.file_handler import save_upload_file, tipo_do_audio
 router = APIRouter(prefix="/consultations", tags=["consultations"])
 
 LIMITE_PADRAO_DA_BUSCA = 20
+# acima do bigint, o OFFSET vira erro do banco e a resposta seria 500
+OFFSET_MAXIMO_DA_BUSCA = 1_000_000
 
 @router.post("/", response_model=ConsultationResponse, status_code=status.HTTP_201_CREATED)
 def create_consultation(
@@ -46,7 +48,7 @@ def search_consultations(
     termo: Annotated[TermoDaBusca, Query()],
     paciente_id: Optional[int] = Query(None),
     limit: int = Query(LIMITE_PADRAO_DA_BUSCA, ge=1, le=LIMITE_MAXIMO),
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=OFFSET_MAXIMO_DA_BUSCA),
     usuario: CurrentUser = Depends(require_medico),
     db: Session = Depends(get_db),
 ) -> BuscaLaudosResponse:

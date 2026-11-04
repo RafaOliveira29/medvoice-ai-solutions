@@ -58,7 +58,9 @@ def test_termo_fora_do_limite_responde_422(cliente_medico: TestClient, termo: st
 def test_termo_ausente_responde_422(cliente_medico: TestClient) -> None:
     assert cliente_medico.get(ROTA).status_code == 422
 
-@pytest.mark.parametrize("parametros", [{"limit": 0}, {"limit": 101}, {"offset": -1}])
+@pytest.mark.parametrize(
+    "parametros", [{"limit": 0}, {"limit": 101}, {"offset": -1}, {"offset": 1_000_001}, {"offset": 10**30}]
+)
 def test_paginacao_fora_do_limite_responde_422(cliente_medico: TestClient, parametros: dict[str, int]) -> None:
     assert cliente_medico.get(ROTA, params={"termo": "dor", **parametros}).status_code == 422
 
@@ -253,6 +255,9 @@ def test_offset_alem_do_fim_mantem_o_total(cliente_medico: TestClient) -> None:
     criar_laudo(cliente_medico, criar_paciente(cliente_medico), "Paciente com dor lombar persistente.")
 
     assert buscar(cliente_medico, "lombar", offset=10) == {"total": 1, "resultados": []}
+
+def test_offset_no_teto_responde_200(cliente_medico: TestClient) -> None:
+    assert buscar(cliente_medico, "lombar", offset=1_000_000) == {"total": 0, "resultados": []}
 
 def test_limite_padrao_e_20(cliente_medico: TestClient) -> None:
     paciente_id = criar_paciente(cliente_medico)
