@@ -1,9 +1,23 @@
 from datetime import datetime
-from sqlalchemy import update
+from typing import Any, Optional
+from sqlalchemy import ColumnElement, Row, func, literal_column, select, update
 from sqlalchemy.orm import Session, joinedload
-from app.models.consultation import Consultation
+from app.models.consultation import CONFIGURACAO_DA_BUSCA, LAUDO_INDEXADO, Consultation
 from app.models.enums import CausaErroProcessamento, OrigemConsulta, StatusConsulta
+from app.models.patient import Patient
 from app.schemas.consultation import ConsultationCreate, ConsultationImport
+
+CONFIGURACAO = literal_column(CONFIGURACAO_DA_BUSCA)
+OPCOES_DO_TRECHO = "StartSel=[[, StopSel=]]"
+
+def _consulta_da_busca(termo: str) -> ColumnElement[Any]:
+    return func.plainto_tsquery(CONFIGURACAO, termo)
+
+def _condicoes_da_busca(termo: str, medico_id: int, paciente_id: Optional[int]) -> list[ColumnElement[bool]]:
+    condicoes = [Consultation.medico_id == medico_id, Consultation.busca_tsv.op("@@")(_consulta_da_busca(termo))]
+    if paciente_id is not None:
+        condicoes.append(Consultation.paciente_id == paciente_id)
+    return condicoes
 
 class ConsultationRepository:
     def __init__(self, db: Session):
@@ -18,6 +32,45 @@ class ConsultationRepository:
             .offset(offset)
             .all()
         )
+
+    def search(self, termo: str, medico_id: int, paciente_id: Optional[int], limit: int, offset: int) -> list[Row]:
+        consulta = _consulta_da_busca(termo)
+        pagina = (
+            select(Consultation.id, func.ts_rank(Consultation.busca_tsv, consulta).label("relevancia"))
+            .where(*_condicoes_da_busca(termo, medico_id, paciente_id))
+            .order_by(literal_column("relevancia").desc(), Consultation.data.desc(), Consultation.id.desc())
+            .limit(limit)
+            .offset(offset)
+            .subquery()
+        )
+        # sem colchetes no texto de origem, os únicos [[ ]] do trecho são os marcadores
+        texto_do_trecho = func.translate(
+            func.concat_ws("\n", Consultation.titulo, Consultation.clinica_origem, literal_column(LAUDO_INDEXADO)),
+            "[]",
+            "",
+        )
+        # o ts_headline é caro em laudo grande: só roda nas linhas da página, depois do subselect
+        return list(
+            self.db.execute(
+                select(
+                    Consultation.id.label("consultation_id"),
+                    Consultation.paciente_id,
+                    Patient.name.label("paciente_nome"),
+                    Consultation.data,
+                    Consultation.origem,
+                    Consultation.clinica_origem,
+                    func.ts_headline(CONFIGURACAO, texto_do_trecho, consulta, OPCOES_DO_TRECHO).label("trecho"),
+                )
+                .join(pagina, pagina.c.id == Consultation.id)
+                .join(Patient, Patient.id == Consultation.paciente_id)
+                .order_by(pagina.c.relevancia.desc(), Consultation.data.desc(), Consultation.id.desc())
+            ).all()
+        )
+
+    def count_search(self, termo: str, medico_id: int, paciente_id: Optional[int]) -> int:
+        return self.db.execute(
+            select(func.count()).select_from(Consultation).where(*_condicoes_da_busca(termo, medico_id, paciente_id))
+        ).scalar_one()
 
     def get_by_paciente_id(self, paciente_id: int):
         return self.db.query(Consultation).filter(Consultation.paciente_id == paciente_id).all()

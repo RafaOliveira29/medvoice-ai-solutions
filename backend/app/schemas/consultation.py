@@ -78,3 +78,21 @@ class ConsultationResponse(ConsultationBase):
 
     class Config:
         from_attributes = True
+
+# o NUL recusado aqui chegaria ao driver do banco como erro 500
+TermoDaBusca = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=3, max_length=200, pattern=r"^[^\x00]*$")
+]
+
+class BuscaResultadoResponse(BaseModel):
+    consultation_id: int
+    paciente_id: int
+    paciente_nome: str
+    data: datetime
+    origem: OrigemConsulta
+    clinica_origem: Optional[str] = None
+    trecho: str
+
+class BuscaLaudosResponse(BaseModel):
+    total: int
+    resultados: List[BuscaResultadoResponse]

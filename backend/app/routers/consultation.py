@@ -1,24 +1,30 @@
-from fastapi import APIRouter, Depends, status, UploadFile, File, BackgroundTasks
+from fastapi import APIRouter, Depends, Query, status, UploadFile, File, BackgroundTasks
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
-from typing import List
+from typing import Annotated, List, Optional
 
 from app.database import get_db
 from app.dependencies.auth import require_medico
-from app.dependencies.paginacao import Paginacao, paginacao
+from app.dependencies.paginacao import LIMITE_MAXIMO, Paginacao, paginacao
 from app.models.enums import StatusConsulta
 from app.schemas.auth import CurrentUser
 from app.schemas.consultation import (
+    BuscaLaudosResponse,
     ConsultationCreate,
     ConsultationInternalUpdate,
     ConsultationResponse,
     ConsultationUpdate,
+    TermoDaBusca,
 )
 from app.schemas.prescription import PrescriptionResponse
 from app.services.consultation import ConsultationService, process_consultation_in_background
 from app.utils.file_handler import save_upload_file, tipo_do_audio
 
 router = APIRouter(prefix="/consultations", tags=["consultations"])
+
+LIMITE_PADRAO_DA_BUSCA = 20
+# acima do bigint, o OFFSET vira erro do banco e a resposta seria 500
+OFFSET_MAXIMO_DA_BUSCA = 1_000_000
 
 @router.post("/", response_model=ConsultationResponse, status_code=status.HTTP_201_CREATED)
 def create_consultation(
@@ -35,6 +41,19 @@ def read_consultations(
 ):
     service = ConsultationService(db)
     return service.get_consultations_by_medico(usuario, pagina.limit, pagina.offset)
+
+# antes de /{consultation_id}: declarada depois, "busca" casaria como id e a rota responderia 422
+@router.get("/busca", response_model=BuscaLaudosResponse)
+def search_consultations(
+    termo: Annotated[TermoDaBusca, Query()],
+    paciente_id: Optional[int] = Query(None),
+    limit: int = Query(LIMITE_PADRAO_DA_BUSCA, ge=1, le=LIMITE_MAXIMO),
+    offset: int = Query(0, ge=0, le=OFFSET_MAXIMO_DA_BUSCA),
+    usuario: CurrentUser = Depends(require_medico),
+    db: Session = Depends(get_db),
+) -> BuscaLaudosResponse:
+    service = ConsultationService(db)
+    return service.buscar_laudos(termo, paciente_id, limit, offset, usuario)
 
 @router.get("/{consultation_id}", response_model=ConsultationResponse)
 def read_consultation(
