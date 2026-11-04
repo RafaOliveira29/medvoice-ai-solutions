@@ -137,3 +137,43 @@ def test_paciente_sem_historico_e_excluido_e_a_conta_ligada_continua(cliente_med
     assert response.status_code == 204
     assert count_rows("patients") == 0
     assert conta_continua == 1
+
+def importar_laudo(cliente: TestClient, patient_id: int, data_documento: str) -> None:
+    corpo = {
+        "titulo": "Laudo externo",
+        "clinica_origem": "Clínica Externa",
+        "data_documento": data_documento,
+        "laudo": "Laudo emitido por outra clínica.",
+    }
+    resposta = cliente.post(f"/patients/{patient_id}/consultations/import", json=corpo)
+    assert resposta.status_code == 201
+
+def linha_da_lista(cliente: TestClient, patient_id: int) -> dict:
+    return next(linha for linha in cliente.get("/patients/").json() if linha["id"] == patient_id)
+
+def test_lista_de_pacientes_nao_conta_o_laudo_importado(cliente_medico: TestClient) -> None:
+    patient_id = create_patient(cliente_medico, "Paciente Contagem", "contagem@teste.com")
+    medico_id = cliente_medico.get("/auth/me").json()["id"]
+    with SessionLocal() as db:
+        db.add(Consultation(paciente_id=patient_id, medico_id=medico_id, data=combinar(date(2024, 5, 10), time(9))))
+        db.commit()
+    importar_laudo(cliente_medico, patient_id, "2026-01-15")
+
+    linha = linha_da_lista(cliente_medico, patient_id)
+
+    assert linha["consultation_count"] == 1
+    assert linha["last_consultation_date"].startswith("2024-05-10")
+    assert len(cliente_medico.get(f"/patients/{patient_id}/consultations").json()) == 2
+
+def test_ficha_so_com_laudo_importado_nao_conta_consulta_e_nao_pode_ser_excluida(cliente_medico: TestClient) -> None:
+    patient_id = create_patient(cliente_medico, "Paciente Importado", "importado@teste.com")
+    importar_laudo(cliente_medico, patient_id, "2019-03-15")
+
+    linha = linha_da_lista(cliente_medico, patient_id)
+    exclusao = cliente_medico.delete(f"/patients/{patient_id}")
+
+    assert linha["consultation_count"] == 0
+    assert linha["last_consultation_date"] is None
+    assert exclusao.status_code == 409
+    assert exclusao.json() == CORPO_PACIENTE_COM_HISTORICO
+    assert count_rows("patients") == 1
