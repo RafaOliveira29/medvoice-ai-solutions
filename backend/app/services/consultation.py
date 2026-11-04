@@ -14,6 +14,8 @@ from app.repositories.appointment import AppointmentRepository
 from app.repositories.consultation import ConsultationRepository
 from app.schemas.auth import CurrentUser
 from app.schemas.consultation import (
+    BuscaLaudosResponse,
+    BuscaResultadoResponse,
     ConsultationCreate,
     ConsultationImport,
     ConsultationInternalUpdate,
@@ -33,6 +35,7 @@ from app.services.policies import (
 )
 from app.utils.datetime import agora, combinar
 from app.utils.file_handler import MENSAGEM_AUDIO_NAO_ENCONTRADO, apagar_audio, caminho_do_audio
+from app.utils.trecho import limpar_trecho
 
 STATUS_QUE_LIBERAM_O_LAUDO = (StatusConsulta.FINALIZADA, StatusConsulta.ERRO_PROCESSAMENTO)
 HORA_DO_LAUDO_IMPORTADO = time(12)
@@ -48,6 +51,19 @@ class ConsultationService:
 
     def get_consultations_by_medico(self, usuario: CurrentUser, limit: int, offset: int) -> list[Consultation]:
         return self.repository.get_by_medico(usuario.id, limit, offset)
+
+    # a leitura do prontuário é da clínica, mas a busca é só do próprio médico: o escopo vem da sessão, nunca da URL
+    def buscar_laudos(
+        self, termo: str, paciente_id: Optional[int], limit: int, offset: int, usuario: CurrentUser
+    ) -> BuscaLaudosResponse:
+        linhas = self.repository.search(termo, usuario.id, paciente_id, limit, offset)
+        return BuscaLaudosResponse(
+            total=self.repository.count_search(termo, usuario.id, paciente_id),
+            resultados=[
+                BuscaResultadoResponse(**{**linha._asdict(), "trecho": limpar_trecho(linha.trecho)})
+                for linha in linhas
+            ],
+        )
 
     # o ator é obrigatório nos dois guards: esquecê-lo quebra a chamada em vez de pular a checagem
     def get_consultation_by_id(self, consultation_id: int, usuario: CurrentUser) -> Consultation:

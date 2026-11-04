@@ -7,14 +7,16 @@ from app.models.prescription import consultation_prescriptions
 from app.utils.datetime import agora
 
 LAUDO_MAXIMO = 100_000
+CONFIGURACAO_DA_BUSCA = "'public.medvoice_pt'::regconfig"
 
 # os cabeçalhos dos laudos da IA saem: estão em todos, e buscar "conduta" devolveria tudo
 # o teto vale para qualquer gravador: acima de cerca de 1 MB de léxicos o to_tsvector falha, e a gravação do laudo falharia junto
+LAUDO_INDEXADO = f"left(regexp_replace(coalesce(laudo, ''), '^### .*$', '', 'gn'), {LAUDO_MAXIMO})"
+
 EXPRESSAO_DA_BUSCA = (
-    "setweight(to_tsvector('public.medvoice_pt'::regconfig, coalesce(titulo, '')), 'A') || "
-    "setweight(to_tsvector('public.medvoice_pt'::regconfig, "
-    f"left(regexp_replace(coalesce(laudo, ''), '^### .*$', '', 'gn'), {LAUDO_MAXIMO})), 'B') || "
-    "setweight(to_tsvector('public.medvoice_pt'::regconfig, coalesce(clinica_origem, '')), 'C')"
+    f"setweight(to_tsvector({CONFIGURACAO_DA_BUSCA}, coalesce(titulo, '')), 'A') || "
+    f"setweight(to_tsvector({CONFIGURACAO_DA_BUSCA}, {LAUDO_INDEXADO}), 'B') || "
+    f"setweight(to_tsvector({CONFIGURACAO_DA_BUSCA}, coalesce(clinica_origem, '')), 'C')"
 )
 
 class Consultation(Base):
