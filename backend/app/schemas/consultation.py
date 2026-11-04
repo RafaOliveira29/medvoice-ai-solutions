@@ -2,20 +2,24 @@ from pydantic import AfterValidator, BaseModel, StringConstraints
 from pydantic_core import PydanticCustomError
 from datetime import date, datetime
 from typing import Annotated, Optional, List
+from app.models.consultation import LAUDO_MAXIMO
 from app.models.enums import CausaErroProcessamento, OrigemConsulta, StatusConsulta
 from app.utils.datetime import agora, fuso_local
 
 LAUDO_IMPORTADO_MINIMO = 20
-# acima disso o to_tsvector da busca pode estourar o limite de léxicos e a gravação viraria um 500
-LAUDO_IMPORTADO_MAXIMO = 100_000
 
 def _laudo_colado(laudo: str) -> str:
     texto = laudo.strip()
-    if not LAUDO_IMPORTADO_MINIMO <= len(texto) <= LAUDO_IMPORTADO_MAXIMO:
+    if not LAUDO_IMPORTADO_MINIMO <= len(texto) <= LAUDO_MAXIMO:
         raise PydanticCustomError(
             "laudo_importado", "Cole o texto do laudo, com pelo menos 20 e no máximo 100.000 caracteres."
         )
     return texto
+
+def _laudo_ate_o_teto(laudo: str) -> str:
+    if len(laudo) > LAUDO_MAXIMO:
+        raise PydanticCustomError("laudo_longo", "O laudo passa do limite de 100.000 caracteres e não foi salvo.")
+    return laudo
 
 def _ate_o_dia_local_de_hoje(dia: date) -> date:
     if dia > agora().astimezone(fuso_local()).date():
@@ -48,9 +52,10 @@ class ConsultationImport(BaseModel):
     laudo: Annotated[str, AfterValidator(_laudo_colado)]
 
 class ConsultationUpdate(BaseModel):
-    laudo: Optional[str] = None
+    laudo: Optional[Annotated[str, AfterValidator(_laudo_ate_o_teto)]] = None
     prescription_ids: Optional[List[int]] = None
 
+# sem o teto do PUT, de propósito: recusar aqui faria o pipeline perder o laudo já gerado
 class ConsultationInternalUpdate(BaseModel):
     status: Optional[StatusConsulta] = None
     audio_path: Optional[str] = None
