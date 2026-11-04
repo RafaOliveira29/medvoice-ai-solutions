@@ -71,8 +71,7 @@ def upload_audio(
 ):
     service = ConsultationService(db)
 
-    # o dono é conferido antes de gravar: um upload recusado não deixa arquivo órfão no disco
-    service.get_consultation_to_edit(consultation_id, usuario)
+    service.conferir_envio_de_audio(consultation_id, usuario)
 
     nome_do_arquivo = save_upload_file(file)
 

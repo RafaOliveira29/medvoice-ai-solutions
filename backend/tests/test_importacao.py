@@ -1,10 +1,14 @@
+import sys
+import types
 from datetime import date, datetime, time, timezone
+from pathlib import Path
 from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from app.config import settings
 from app.schemas.consultation import LAUDO_IMPORTADO_MAXIMO, LAUDO_IMPORTADO_MINIMO
 from app.schemas.me import MeConsultationResponse
+from app.services.consultation import process_consultation_in_background
 from app.utils.datetime import combinar, fuso_local
 from tests.conftest import vincular_conta_do_paciente
 
@@ -205,10 +209,15 @@ def test_data_futura_pelo_dia_local_devolve_422_sem_repetir_o_valor(
     assert "2026-11-05" not in amanha.text
     assert hoje.status_code == 201
 
-def test_data_muito_antiga_nao_vira_500(cliente_medico: TestClient) -> None:
-    resposta = importar(cliente_medico, criar_paciente(cliente_medico), data_documento="0001-01-01")
+def test_data_muito_antiga_e_gravada_e_lida_de_volta(cliente_medico: TestClient) -> None:
+    paciente_id = criar_paciente(cliente_medico)
 
-    assert resposta.status_code in (201, 422)
+    resposta = importar(cliente_medico, paciente_id, data_documento="0001-01-01")
+
+    assert resposta.status_code == 201
+    historico = cliente_medico.get(f"/patients/{paciente_id}/consultations")
+    assert historico.status_code == 200
+    assert [item["data_documento"] for item in historico.json()] == ["0001-01-01"]
 
 def test_importado_nao_vai_ao_portal_do_paciente(cliente_medico: TestClient, cliente_paciente: TestClient) -> None:
     paciente_id = criar_paciente(cliente_medico)
@@ -251,3 +260,124 @@ def test_as_rotas_de_consulta_devolvem_os_campos_novos(cliente_medico: TestClien
         (importado["id"], "importado"),
     ]
     assert [item["id"] for item in historico] == [gravada["id"], importado["id"]]
+
+def importado_salvo(cliente: TestClient) -> int:
+    return importar(cliente, criar_paciente(cliente)).json()["id"]
+
+def enviar_audio(cliente: TestClient, consulta_id: int) -> Any:
+    return cliente.post(
+        f"/consultations/{consulta_id}/audio", files={"file": ("gravacao.webm", b"audio-sintetico", "audio/webm")}
+    )
+
+def arquivos_em(pasta: Path) -> list[Path]:
+    return list(pasta.iterdir()) if pasta.exists() else []
+
+@pytest.fixture
+def tarefas_do_pipeline(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    chamadas: list[int] = []
+    monkeypatch.setattr("app.routers.consultation.process_consultation_in_background", chamadas.append)
+    return chamadas
+
+@pytest.mark.parametrize("laudo", ["Texto reescrito por cima do documento original.", "", None])
+def test_put_com_laudo_em_importado_devolve_409_e_mantem_o_texto(cliente_medico: TestClient, laudo: Any) -> None:
+    importado_id = importado_salvo(cliente_medico)
+
+    resposta = cliente_medico.put(f"/consultations/{importado_id}", json={"laudo": laudo})
+
+    assert resposta.status_code == 409
+    assert resposta.json()["detail"] == "O laudo importado é somente leitura: o texto é o do documento de origem."
+    lido = cliente_medico.get(f"/consultations/{importado_id}").json()
+    assert lido["laudo"] == LAUDO
+    assert lido["liberado_em"] is None
+
+def criar_receita(cliente: TestClient, paciente_id: int) -> int:
+    corpo_da_receita = {"paciente_id": paciente_id, "titulo": "Receita", "conteudo": "Uso oral"}
+    resposta = cliente.post("/prescriptions/", json=corpo_da_receita)
+    assert resposta.status_code == 201
+    return resposta.json()["id"]
+
+def test_put_so_com_receitas_em_importado_vincula_e_nao_libera_ao_paciente(cliente_medico: TestClient) -> None:
+    paciente_id = criar_paciente(cliente_medico)
+    importado_id = importar(cliente_medico, paciente_id).json()["id"]
+    receita_id = criar_receita(cliente_medico, paciente_id)
+
+    resposta = cliente_medico.put(f"/consultations/{importado_id}", json={"prescription_ids": [receita_id]})
+
+    assert resposta.status_code == 200
+    assert resposta.json()["liberado_em"] is None
+    assert resposta.json()["laudo"] == LAUDO
+    receitas = cliente_medico.get(f"/consultations/{importado_id}/prescriptions").json()
+    assert [receita["id"] for receita in receitas] == [receita_id]
+
+def test_put_com_laudo_e_receitas_em_importado_nao_aplica_nenhum_dos_dois(cliente_medico: TestClient) -> None:
+    paciente_id = criar_paciente(cliente_medico)
+    importado_id = importar(cliente_medico, paciente_id).json()["id"]
+    receita_id = criar_receita(cliente_medico, paciente_id)
+
+    resposta = cliente_medico.put(
+        f"/consultations/{importado_id}",
+        json={"laudo": "Texto reescrito por cima do documento original.", "prescription_ids": [receita_id]},
+    )
+
+    assert resposta.status_code == 409
+    assert cliente_medico.get(f"/consultations/{importado_id}").json()["laudo"] == LAUDO
+    assert cliente_medico.get(f"/consultations/{importado_id}/prescriptions").json() == []
+
+def test_audio_em_importado_devolve_409_antes_de_gravar(
+    cliente_medico: TestClient, pasta_de_audios: Path, tarefas_do_pipeline: list[int]
+) -> None:
+    importado_id = importado_salvo(cliente_medico)
+
+    resposta = enviar_audio(cliente_medico, importado_id)
+
+    assert resposta.status_code == 409
+    assert resposta.json()["detail"] == "O laudo importado não recebe áudio."
+    assert arquivos_em(pasta_de_audios) == []
+    assert tarefas_do_pipeline == []
+    lido = cliente_medico.get(f"/consultations/{importado_id}").json()
+    assert (lido["audio_path"], lido["status"], lido["laudo"]) == (None, "finalizada", LAUDO)
+
+def test_outro_medico_recebe_404_antes_do_409_do_importado(
+    cliente_medico: TestClient,
+    cliente_outro_medico: TestClient,
+    pasta_de_audios: Path,
+    tarefas_do_pipeline: list[int],
+) -> None:
+    importado_id = importado_salvo(cliente_medico)
+
+    edicao = cliente_outro_medico.put(f"/consultations/{importado_id}", json={"laudo": "Texto de outro médico."})
+    audio = enviar_audio(cliente_outro_medico, importado_id)
+    exclusao = cliente_outro_medico.delete(f"/consultations/{importado_id}")
+
+    assert (edicao.status_code, audio.status_code, exclusao.status_code) == (404, 404, 404)
+    assert arquivos_em(pasta_de_audios) == []
+
+def test_importado_nao_tem_audio_para_ouvir(cliente_medico: TestClient) -> None:
+    assert cliente_medico.get(f"/consultations/{importado_salvo(cliente_medico)}/audio").status_code == 404
+
+def test_dono_exclui_o_laudo_importado(cliente_medico: TestClient) -> None:
+    importado_id = importado_salvo(cliente_medico)
+
+    assert cliente_medico.delete(f"/consultations/{importado_id}").status_code == 204
+    assert cliente_medico.get(f"/consultations/{importado_id}").status_code == 404
+
+def test_o_pipeline_de_ia_nao_altera_um_laudo_importado(
+    cliente_medico: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    importado_id = importado_salvo(cliente_medico)
+    antes = cliente_medico.get(f"/consultations/{importado_id}").json()
+    chamadas: list[str] = []
+    # se o pipeline passasse da primeira checagem, importaria a transcrição real: o substituto registra e recusa
+    transcricao = types.ModuleType("app.services.transcription")
+
+    def get_transcription_service() -> None:
+        chamadas.append("transcricao")
+        raise RuntimeError("o pipeline não pode chegar à transcrição")
+
+    transcricao.get_transcription_service = get_transcription_service
+    monkeypatch.setitem(sys.modules, "app.services.transcription", transcricao)
+
+    process_consultation_in_background(importado_id)
+
+    assert chamadas == []
+    assert cliente_medico.get(f"/consultations/{importado_id}").json() == antes

@@ -8,7 +8,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from app.exceptions import BusinessRuleError, FalhaNaIA, NotFoundError
 from app.models.consultation import Consultation
-from app.models.enums import CausaErroProcessamento, StatusAgendamento, StatusConsulta
+from app.models.enums import CausaErroProcessamento, OrigemConsulta, StatusAgendamento, StatusConsulta
 from app.repositories.appointment import AppointmentRepository
 from app.repositories.consultation import ConsultationRepository
 from app.schemas.auth import CurrentUser
@@ -35,6 +35,8 @@ from app.utils.file_handler import MENSAGEM_AUDIO_NAO_ENCONTRADO, apagar_audio, 
 
 STATUS_QUE_LIBERAM_O_LAUDO = (StatusConsulta.FINALIZADA, StatusConsulta.ERRO_PROCESSAMENTO)
 HORA_DO_LAUDO_IMPORTADO = time(12)
+MENSAGEM_LAUDO_IMPORTADO_SOMENTE_LEITURA = "O laudo importado é somente leitura: o texto é o do documento de origem."
+MENSAGEM_AUDIO_EM_LAUDO_IMPORTADO = "O laudo importado não recebe áudio."
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +60,12 @@ class ConsultationService:
         consultation = self.get_consultation_by_id(consultation_id, usuario)
         assert_pode_editar_consulta(usuario, consultation)
         return consultation
+
+    # vem antes de gravar: um envio recusado não deixa arquivo órfão no disco
+    def conferir_envio_de_audio(self, consultation_id: int, usuario: CurrentUser) -> None:
+        consultation = self.get_consultation_to_edit(consultation_id, usuario)
+        if consultation.origem is OrigemConsulta.IMPORTADO:
+            raise BusinessRuleError(MENSAGEM_AUDIO_EM_LAUDO_IMPORTADO)
 
     def create_consultation(self, consultation: ConsultationCreate, usuario: CurrentUser) -> Consultation:
         from app.services.patient import PatientService
@@ -105,6 +113,9 @@ class ConsultationService:
     ) -> Consultation:
         db_consultation = self.get_consultation_to_edit(consultation_id, usuario)
         update_data = consultation_update.model_dump(exclude_unset=True)
+        # a chave basta: até um laudo nulo adulteraria o documento, e o CHECK do banco o transformaria em 500
+        if db_consultation.origem is OrigemConsulta.IMPORTADO and "laudo" in update_data:
+            raise BusinessRuleError(MENSAGEM_LAUDO_IMPORTADO_SOMENTE_LEITURA)
         prescription_ids = update_data.pop("prescription_ids", None)
         if "audio_path" in update_data:
             # áudio novo, laudo novo da IA: o paciente deixa de ver a consulta até o médico salvar de novo
