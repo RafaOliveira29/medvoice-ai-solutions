@@ -116,6 +116,8 @@ $success: #10b981;
 
       .doc-header {
         display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem 1rem;
         justify-content: space-between;
         align-items: flex-start;
         border-bottom: 2px solid $border;
@@ -126,13 +128,15 @@ $success: #10b981;
           display: flex;
           align-items: center;
           gap: 0.5rem;
+          min-width: 0;
           font-weight: 700;
           color: $primary;
           font-size: 1.25rem;
           text-transform: uppercase;
           letter-spacing: 0.05em;
+          overflow-wrap: anywhere;
 
-          svg { width: 1.5rem; height: 1.5rem; }
+          svg { width: 1.5rem; height: 1.5rem; flex-shrink: 0; }
         }
 
         .doc-meta {

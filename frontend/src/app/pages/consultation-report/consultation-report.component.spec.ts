@@ -149,6 +149,218 @@ describe('ConsultationReportComponent — sessão expirada ao salvar', () => {
   });
 });
 
+describe('ConsultationReportComponent — por origem do laudo', () => {
+  const TEXTO_EXTERNO = 'Paciente com dor torácica atípica.\n\n### Observação\nConduta: repouso e retorno em 30 dias.';
+  const IMPORTADO = {
+    id: 9, paciente_id: 3, medico_id: 7, data: '2019-05-20T15:00:00Z', status: 'finalizada', origem: 'importado',
+    titulo: 'Avaliação cardiológica', clinica_origem: 'Clínica São Lucas', medico_externo: 'Dr. Souza', data_documento: '2019-05-20', laudo: TEXTO_EXTERNO
+  };
+  const DE_IA = { id: 9, paciente_id: 3, medico_id: 7, data: '2026-10-15T10:00:00Z', status: 'finalizada', origem: 'ia_local', laudo: LAUDO };
+  const RECEITA = { id: 4, paciente_id: 3, medico_id: 7, titulo: 'Receita de losartana', conteudo: 'Losartana 50 mg' };
+
+  let fixture: ComponentFixture<ConsultationReportComponent>;
+  let controle: HttpTestingController;
+
+  beforeEach(() => {
+    sessionStorage.setItem('medvoice-sessao', JSON.stringify({ access_token: crypto.randomUUID(), usuario: MEDICA }));
+    TestBed.configureTestingModule({
+      imports: [ConsultationReportComponent],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(withInterceptors([authInterceptor])),
+        provideHttpClientTesting(),
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: '3', consultationId: '9' }), queryParamMap: convertToParamMap({}) } } }
+      ]
+    });
+    controle = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(ConsultationReportComponent);
+  });
+
+  afterEach(() => {
+    controle.verify();
+    sessionStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  function tela(): HTMLElement {
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  function rotulos(): string[] {
+    return Array.from(tela().querySelectorAll('.header-actions button')).map(b => b.textContent?.trim() ?? '');
+  }
+
+  function marca(): string | undefined {
+    return tela().querySelector('.brand')?.textContent?.trim();
+  }
+
+  async function abrir(consulta: object, vinculadas: object[] = []): Promise<void> {
+    await fixture.whenStable();
+    controle.expectOne(URL_DA_CONSULTA).flush(consulta);
+    controle.expectOne(`${API}/patients/3/prescriptions`).flush([RECEITA]);
+    controle.expectOne(`${API}/consultations/9/prescriptions`).flush(vinculadas);
+    await fixture.whenStable();
+  }
+
+  describe('importado', () => {
+    it('abre com o texto inteiro visível, com as quebras de linha e os títulos do próprio documento', async () => {
+      await abrir(IMPORTADO);
+      const texto = tela().querySelector('.texto-externo')!;
+
+      expect(texto.textContent).toBe(TEXTO_EXTERNO);
+      expect(getComputedStyle(texto).whiteSpace).toBe('pre-wrap');
+      expect(tela().textContent).not.toContain('Laudo não disponível');
+      expect(tela().textContent).not.toContain('Queixa Principal');
+    });
+
+    it('mostra o texto como texto, sem interpretar marcação', async () => {
+      await abrir({ ...IMPORTADO, laudo: '<img src=x onerror=alert(1)> <b>negrito</b> texto do laudo' });
+      const texto = tela().querySelector('.texto-externo')!;
+
+      expect(texto.children.length).toBe(0);
+      expect(texto.textContent).toContain('<b>negrito</b>');
+    });
+
+    it('diz de onde veio: clínica na marca, título, médico e data do documento, sem o selo de IA e sem emissão de hoje', async () => {
+      await abrir(IMPORTADO);
+      const procedencia = tela().querySelector('.procedencia')!.textContent;
+
+      expect(marca()).toBe('Laudo Externo — Clínica São Lucas');
+      expect(procedencia).toContain('Avaliação cardiológica');
+      expect(procedencia).toContain('Clínica São Lucas');
+      expect(procedencia).toContain('Dr. Souza');
+      expect(procedencia).toContain('20/05/2019');
+      expect(tela().querySelector('.doc-meta')?.textContent).toContain('Documento: 20/05/2019');
+      expect(tela().textContent).not.toContain('Gerado por IA');
+      expect(tela().textContent).not.toContain('Emissão');
+    });
+
+    it('sem médico externo, a linha não aparece', async () => {
+      await abrir({ ...IMPORTADO, medico_externo: null });
+
+      expect(tela().querySelector('.procedencia')?.textContent).not.toContain('Médico que assinou');
+    });
+
+    it('não tem Editar nem campo de edição, e segue imprimível', async () => {
+      await abrir(IMPORTADO);
+
+      expect(rotulos()).toEqual(['Imprimir']);
+      expect(tela().querySelector('textarea')).toBeNull();
+    });
+
+    it('não tem a linha de assinatura do médico do sistema', async () => {
+      await abrir(IMPORTADO);
+
+      expect(tela().querySelector('.doc-footer')).toBeNull();
+    });
+
+    it('nenhum caminho da tela manda PUT: nem salvar nem entrar em edição fazem nada', async () => {
+      await abrir(IMPORTADO);
+      const componente = fixture.componentInstance;
+
+      componente.toggleEdit();
+      componente.saveReport();
+      componente.resumeAfterLogin(MEDICA);
+      await fixture.whenStable();
+
+      expect(componente.isEditing()).toBe(false);
+      expect(componente.isSaving()).toBe(false);
+      controle.expectNone(pedido => pedido.method === 'PUT');
+    });
+
+    it('mostra as receitas vinculadas só para leitura', async () => {
+      await abrir(IMPORTADO, [RECEITA]);
+
+      expect(tela().querySelector('.rx-chip')?.textContent).toContain('Receita de losartana');
+      expect(tela().querySelector('input[type="checkbox"]')).toBeNull();
+      expect(tela().querySelector('.rx-orientacao')).toBeNull();
+    });
+
+    it('sem receita vinculada, orienta a vincular pela receita', async () => {
+      await abrir(IMPORTADO);
+
+      expect(tela().querySelector('.rx-empty')?.textContent).toContain('Nenhuma receita vinculada a este laudo.');
+      expect(tela().querySelector('.rx-orientacao')?.textContent).toContain('abra a receita no Receituário');
+    });
+
+    it('o Imprimir abre a impressão', async () => {
+      const imprimir = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+      await abrir(IMPORTADO);
+
+      (tela().querySelector('.header-actions button') as HTMLButtonElement).click();
+
+      expect(imprimir).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe('enquanto carrega', () => {
+    it('não oferece Editar, não diz que é da IA nem que não há laudo', async () => {
+      await fixture.whenStable();
+
+      expect(rotulos()).toEqual([]);
+      expect(marca()).toBe('Laudo Médico');
+      expect(tela().textContent).not.toContain('Laudo não disponível');
+
+      controle.expectOne(URL_DA_CONSULTA).flush(IMPORTADO);
+      controle.expectOne(`${API}/patients/3/prescriptions`).flush([]);
+      controle.expectOne(`${API}/consultations/9/prescriptions`).flush([]);
+    });
+
+    it('nada salva antes de a resposta dizer a origem do laudo', async () => {
+      await fixture.whenStable();
+
+      fixture.componentInstance.saveReport();
+
+      controle.expectNone(pedido => pedido.method === 'PUT');
+      controle.expectOne(URL_DA_CONSULTA).flush(IMPORTADO);
+      controle.expectOne(`${API}/patients/3/prescriptions`).flush([]);
+      controle.expectOne(`${API}/consultations/9/prescriptions`).flush([]);
+    });
+  });
+
+  describe('gerado pela IA', () => {
+    it.each([
+      ['ia_local', DE_IA],
+      ['sem origem na resposta', { ...DE_IA, origem: undefined }]
+    ])('%s: segue com as 4 seções, Editar, assinatura e o selo de IA', async (_caso, consulta) => {
+      await abrir(consulta);
+
+      expect(marca()).toBe('Laudo Médico Gerado por IA');
+      expect(rotulos()).toEqual(['Imprimir', 'Editar Documento']);
+      expect(Array.from(tela().querySelectorAll('.doc-section h3')).map(h => h.textContent)).toEqual(['Identificação', 'Queixa Principal', 'História da Moléstia Atual (HMA)', 'Conduta Clínica', 'Receituário']);
+      expect(tela().textContent).toContain('Dor de cabeça');
+      expect(tela().querySelector('.doc-footer')?.textContent).toContain('Assinatura do Médico');
+      expect(tela().querySelector('.doc-meta')?.textContent).toContain('Emissão');
+      expect(tela().querySelector('.procedencia')).toBeNull();
+      expect(tela().querySelector('.rx-orientacao')).toBeNull();
+    });
+
+    it('salvar segue mandando o laudo remontado no PUT', async () => {
+      await abrir(DE_IA);
+
+      fixture.componentInstance.toggleEdit();
+      await fixture.whenStable();
+      fixture.componentInstance.saveReport();
+
+      const pedido = controle.expectOne(requisicao => requisicao.method === 'PUT' && requisicao.url === URL_DA_CONSULTA);
+      expect(pedido.request.body).toEqual({ laudo: LAUDO, prescription_ids: [] });
+      pedido.flush(DE_IA);
+    });
+
+    it('se a leitura falhar, segue a tela de laudo indisponível, com Editar', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      await fixture.whenStable();
+      controle.expectOne(URL_DA_CONSULTA).flush({ detail: 'Erro' }, { status: 500, statusText: 'Erro' });
+      controle.expectOne(`${API}/patients/3/prescriptions`).flush([]);
+      controle.expectOne(`${API}/consultations/9/prescriptions`).flush([]);
+      await fixture.whenStable();
+
+      expect(tela().textContent).toContain('Laudo não disponível');
+      expect(rotulos()).toEqual(['Editar Documento']);
+    });
+  });
+});
+
 describe('ConsultationReportComponent — voltar', () => {
   async function botaoDeVoltar(query: Record<string, string>): Promise<{ botao: HTMLButtonElement; router: Router }> {
     sessionStorage.setItem('medvoice-sessao', JSON.stringify({ access_token: crypto.randomUUID(), usuario: MEDICA }));

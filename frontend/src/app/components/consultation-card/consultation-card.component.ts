@@ -1,7 +1,7 @@
 import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
-import { Consultation, ROTULO_STATUS_CONSULTA, textoDaCausaDoErro } from '../../models/consultation.model';
+import { Consultation, ROTULO_STATUS_CONSULTA, ehImportado, textoDaCausaDoErro } from '../../models/consultation.model';
 
 @Component({
   selector: 'app-consultation-card',
@@ -17,4 +17,5 @@ export class ConsultationCardComponent {
 
   readonly statusLabels = ROTULO_STATUS_CONSULTA;
   readonly causaDoErro = textoDaCausaDoErro;
+  readonly ehImportado = ehImportado;
 }

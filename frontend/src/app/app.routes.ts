@@ -51,6 +51,11 @@ export const routes: Routes = [
   { path: 'patients/:id', component: PatientProfileComponent, canActivate: [perfilPacienteGuard] },
   { path: 'patients/:id/consultations/new', component: ConsultationStartComponent, canActivate: [medico] },
   { path: 'patients/:id/consultations/record', component: ConsultationRecordingComponent, canActivate: [medico] },
+  {
+    path: 'patients/:id/consultations/import',
+    loadComponent: () => import('./pages/consultation-import/consultation-import.component').then(m => m.ConsultationImportComponent),
+    canActivate: [medico]
+  },
   { path: 'patients/:id/consultations/:consultationId/process', component: ConsultationProcessingComponent, canActivate: [medico] },
   { path: 'patients/:id/consultations/:consultationId/report', component: ConsultationReportComponent, canActivate: [medico] },
   { path: 'patients/:id/prescriptions/new', component: PrescriptionFormComponent, canActivate: [medico] },

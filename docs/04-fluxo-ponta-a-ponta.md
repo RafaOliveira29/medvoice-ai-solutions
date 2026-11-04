@@ -112,7 +112,7 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 | Agendar (`/agendar`) | sem acesso | ✅ para um paciente | ✅ para si |
 | Lista, cadastro e edição de paciente (`/patients`, `/patients/new`, `/patients/edit/:id`) | ✅ | ✅ | sem acesso |
 | Perfil do paciente (`/patients/:id`, com histórico clínico) | ✅ | vai para a **edição do cadastro** (`/patients/edit/:id`) | sem acesso |
-| Consulta (iniciar, gravar, processar, laudo) e receita | ✅ | sem acesso | sem acesso |
+| Consulta (iniciar, gravar, processar, importar laudo, laudo) e receita | ✅ | sem acesso | sem acesso |
 | Portal do paciente (`/portal`)¹ | sem acesso | sem acesso | ✅ |
 | Primeiro acesso do paciente (`/acesso/:token`), aberto **sem sessão** | vai para `/agenda` | vai para `/agenda` | vai para `/portal` |
 
@@ -298,6 +298,7 @@ Em português: **"primeiro garanta a consulta (crie-a, se ainda não existir); c
 
 - **O áudio fica guardado na tela** (`audioBlob`, um `signal`) até o envio dar certo, e o microfone é liberado assim que a gravação termina.
 - **Sessão expirada no envio (401):** a tela não sai do lugar — a gravação só existe na memória do navegador, e navegar a destruiria. As duas chamadas do envio (`POST /consultations/` e `POST /consultations/{id}/audio`) desligam o redirecionamento do interceptor (`REDIRECIONAR_EM_401`), e a tela passa ao estado `SESSION_EXPIRED`: mostra "Sua sessão expirou, entre novamente para enviar." com o formulário de login ali mesmo. Ao entrar de novo, o **mesmo áudio** é reenviado **para a mesma consulta** (o ID guardado na primeira tentativa), sem criar consulta duplicada.
+- **Áudio acima do limite (413):** a recusa é definitiva, porque o mesmo áudio devolveria o mesmo 413, então a tela não oferece "Enviar novamente". Ela diz "A gravação não foi enviada", com o motivo do servidor, e conta o que ficou no sistema: a consulta está no prontuário como pendente, sem áudio; se a gravação veio do **Atender**, o agendamento ficou como realizado. Avisa também que a gravação só existe naquela tela e que sair a descarta. O único botão volta à agenda ou ao perfil.
 - **Outra falha no envio** (servidor fora do ar, erro 500): a tela de erro oferece **"Enviar novamente"**, com o mesmo áudio e a mesma consulta.
 
 No backend (`routers/consultation.py`), o endpoint `POST /consultations/{id}/audio`:
@@ -362,3 +363,15 @@ Se algo falhar em qualquer ponto, o `except` primeiro **desfaz a transação** (
 - O `PUT /consultations/{id}` aceita **só** o `laudo` e as receitas vinculadas (`prescription_ids`); qualquer outro campo enviado é ignorado. Status, transcrição e caminho do áudio só mudam pelo upload e pelo processamento (Passos 4 a 7). Do mesmo jeito, `POST /consultations/` aceita só o `paciente_id` e o `appointment_id` opcional: toda consulta nasce `pendente`, sem laudo e com o médico da sessão como dono, que nenhuma edição troca.
 - **Salvar é liberar ao paciente:** a primeira vez que o médico salva um laudo não vazio, com o processamento já terminado (`finalizada` ou `erro_processamento`), grava `liberado_em` — a resposta passa a trazer a data, e o laudo aparece no portal do paciente. Edições seguintes não mudam a data (o paciente vê sempre a versão atual). Salvar com a consulta ainda `pendente` ou `processando` não libera, e enviar um áudio novo tira a liberação até o médico salvar de novo — a IA vai reescrever o laudo.
 - O histórico de consultas do perfil vem de `GET /patients/{id}/consultations` (só o médico), do mais recente ao mais antigo; `GET /patients/{id}` traz apenas os dados cadastrais, sem laudos nem transcrições, porque também é lido pela recepcionista. O paciente usa o portal (`/me`), nunca essas rotas.
+
+## Importar um laudo de outra clínica
+
+- O botão **Importar Laudo**, no card **Histórico Clínico** do perfil, abre `/patients/:id/consultations/import`, só para o médico.
+- O médico cola o texto e informa título (2 a 120 caracteres), clínica de origem (2 a 120), médico que assinou (opcional, até 120), data do documento (nunca futura, pelo dia do relógio local) e o laudo (de 20 a 100.000 caracteres, sem contar os espaços das bordas, a mesma regra do servidor). Um texto acima do teto é recusado inteiro, nunca cortado. A tela avisa antes de salvar que o laudo fica somente leitura e não vai para o portal.
+- O envio é um `POST /patients/{id}/consultations/import` em JSON; depois do 201, a tela volta ao perfil. O campo do médico vazio não vai no corpo.
+- **Sessão vencida ao importar (401):** como na edição do laudo e na receita, o texto colado fica na tela e o login aparece ali mesmo. A mesma conta reenvia sozinha, num único `POST`; com outra conta, nada sai sem o clique. Outros erros (422, 403, 404, servidor ou rede fora) mostram o motivo, com o texto preservado.
+- **No histórico:** o laudo importado entra na ordem da data do documento, do mais recente ao mais antigo, com o badge âmbar **IMPORTADO**, a clínica de origem e o título. A data sai em `dd/MM/yyyy`, sem hora, porque o documento só tem o dia. O selo roxo "Laudo Estruturado por IA" fica só nos laudos gerados pelo sistema.
+- **Na receita:** a lista de laudos para vincular mostra o importado pelo título, com "Importado de {clínica}" e a data do documento. É por essa lista que se vincula uma receita a um laudo importado.
+- **Na leitura:** o laudo importado abre em texto corrido, com as quebras de linha do original, porque não segue as 4 seções do laudo da IA. O cabeçalho diz "Laudo Externo — {clínica}" e traz título, clínica, médico que assinou e data do documento. As receitas vinculadas aparecem só para leitura; sem nenhuma, a tela orienta a vincular pela receita.
+- **Somente leitura:** a tela não tem **Editar Documento** nem salva nada, porque salvar remonta o texto a partir das 4 seções e apagaria o original. Enquanto a consulta não carrega, o botão também não aparece, nem nos laudos de IA.
+- **Na impressão:** vale o mesmo `@media print` do laudo de IA, em quantas páginas o texto precisar. Não sai a linha "Assinatura do Médico", porque o médico do sistema não assina o documento de outra clínica, nem a orientação sobre vincular receitas.

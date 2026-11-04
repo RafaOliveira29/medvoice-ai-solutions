@@ -45,6 +45,7 @@ export class ConsultationRecordingComponent implements OnInit, OnDestroy {
   atendeAgendamento = computed(() => this.appointmentId() !== null);
   recusaDoAgendamento = signal<string | null>(null);
   agendamentoJaVinculado = computed(() => this.recusaDoAgendamento() === MENSAGEM_JA_VINCULADO);
+  recusaDoTamanho = signal<string | null>(null);
 
   private consultationId: number | null = null;
   private analyser: AnalyserNode | null = null;
@@ -168,6 +169,12 @@ export class ConsultationRecordingComponent implements OnInit, OnDestroy {
           }
           if (err instanceof HttpErrorResponse && this.foiRecusaDoAgendamento(err)) {
             this.recusaDoAgendamento.set(detalheDe(err) ?? 'Não foi possível ligar a gravação a este agendamento.');
+            this.state.set('ERROR');
+            return;
+          }
+          // Recusa definitiva: o mesmo áudio devolveria o mesmo 413, então não há "Enviar novamente".
+          if (err instanceof HttpErrorResponse && err.status === 413) {
+            this.recusaDoTamanho.set(detalheDe(err) ?? 'O áudio passa do limite de tamanho e não foi gravado.');
             this.state.set('ERROR');
             return;
           }
