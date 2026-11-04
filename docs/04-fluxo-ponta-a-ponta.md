@@ -112,6 +112,7 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 | `/` (início) | vai para `/agenda` | vai para `/agenda` | vai para `/portal` |
 | Agenda (`/agenda`) — a mesma tela, três leituras | ✅ a própria | ✅ de todos os médicos | ✅ a própria |
 | Agendar (`/agendar`) | sem acesso | ✅ para um paciente | ✅ para si |
+| Buscar laudos (`/buscar-laudos`) | ✅ os próprios | sem acesso | sem acesso |
 | Lista, cadastro e edição de paciente (`/patients`, `/patients/new`, `/patients/edit/:id`) | ✅ | ✅ | sem acesso |
 | Perfil do paciente (`/patients/:id`, com histórico clínico) | ✅ | vai para a **edição do cadastro** (`/patients/edit/:id`) | sem acesso |
 | Consulta (iniciar, gravar, processar, importar laudo, laudo) e receita | ✅ | sem acesso | sem acesso |
@@ -127,9 +128,8 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 
 | Médico | Recepcionista | Paciente |
 |--------|---------------|----------|
-| **Agenda** · **Pacientes** · Buscar laudos *(em breve)* | **Agenda geral** · **Pacientes** · **Novo paciente** | **Início** · **Meus agendamentos** · **Meus dados** |
+| **Agenda** · **Pacientes** · **Buscar laudos** | **Agenda geral** · **Pacientes** · **Novo paciente** | **Início** · **Meus agendamentos** · **Meus dados** |
 
-- Item de tela que ainda não existe aparece desabilitado, com "em breve", e sem link — nunca leva a um 404.
 - Fica aceso o item da tela aberta; dentro do perfil e das consultas de um paciente, "Pacientes" continua aceso.
 - O rodapé mostra o nome e o perfil de quem entrou e o botão **Sair**, que chama o `POST /auth/logout` e, mesmo se ele falhar (sessão já vencida ou servidor fora do ar) ou não responder em 5 segundos, limpa a sessão da aba e vai para `/login` — o botão nunca fica preso em "saindo".
 - Trocar de conta troca o menu na hora, sem recarregar a página: o menu é calculado a partir da sessão.
@@ -379,3 +379,13 @@ Se algo falhar em qualquer ponto, o `except` primeiro **desfaz a transação** (
 - **Na leitura:** o laudo importado abre em texto corrido, com as quebras de linha do original, porque não segue as 4 seções do laudo da IA. O cabeçalho diz "Laudo Externo — {clínica}" e traz título, clínica, médico que assinou e data do documento. As receitas vinculadas aparecem só para leitura; sem nenhuma, a tela orienta a vincular pela receita.
 - **Somente leitura:** a tela não tem **Editar Documento** nem salva nada, porque salvar remonta o texto a partir das 4 seções e apagaria o original. Enquanto a consulta não carrega, o botão também não aparece, nem nos laudos de IA.
 - **Na impressão:** vale o mesmo `@media print` do laudo de IA, em quantas páginas o texto precisar. Não sai a linha "Assinatura do Médico", porque o médico do sistema não assina o documento de outra clínica, nem a orientação sobre vincular receitas.
+
+## Buscar uma palavra nos laudos
+
+- A tela `/buscar-laudos` é só do médico e procura nos laudos **registrados por ele**, gerados pelo sistema ou importados. O prontuário é da clínica, mas a busca não é: outro médico, com o mesmo termo, não vê esses resultados.
+- A busca é feita no servidor (`GET /consultations/busca?termo=&limit=20&offset=0`), nunca filtrando no navegador. Começa sozinha, 400 ms depois da última tecla, a partir de 3 caracteres sem contar os espaços das bordas. O campo aceita até 200 caracteres, o limite do servidor: acima disso, o texto para ali, à vista do médico. Um termo novo cancela o pedido anterior, então uma resposta atrasada nunca aparece.
+- A tela tem cinco estados: inicial ("Digite ao menos 3 letras"), buscando, erro (com "Tentar novamente"), nenhum resultado (citando o termo) e resultados.
+- **Cada resultado** é um link para o laudo, com o paciente, a data em `dd/MM/yyyy`, o selo de origem (roxo **IA**; âmbar **IMPORTADO**, com a clínica) e o trecho. O importado abre na leitura em texto corrido, somente leitura; o de IA, nas 4 seções.
+- **Destaque do termo:** o servidor manda o trecho em texto puro, com o termo entre `[[ ]]`. A tela parte o texto nesses marcadores e mostra o termo em `<mark>`, sem `innerHTML`: uma marcação escrita dentro de um laudo aparece como texto e nunca executa.
+- **O termo não vai para o endereço da tela**, para não ficar no histórico de um computador compartilhado. Ele fica só na memória da aba, junto com a conta: ao voltar de um laudo, a mesma conta reencontra a busca, e outra conta começa vazia. Recarregar a página apaga o termo.
+- **Mais de 20 resultados:** a tela diz "Mostrando 20 de N. Refine a busca para ver os outros." Ver `docs/07`.
