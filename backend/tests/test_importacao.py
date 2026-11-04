@@ -6,7 +6,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from app.config import settings
-from app.schemas.consultation import LAUDO_IMPORTADO_MAXIMO, LAUDO_IMPORTADO_MINIMO
+from app.models.consultation import LAUDO_MAXIMO
+from app.schemas.consultation import LAUDO_IMPORTADO_MINIMO
 from app.schemas.me import MeConsultationResponse
 from app.services.consultation import process_consultation_in_background
 from app.utils.datetime import combinar, fuso_local
@@ -164,7 +165,7 @@ def test_campo_obrigatorio_ausente_devolve_422(cliente_medico: TestClient, campo
         " " * 50,
         "A" * (LAUDO_IMPORTADO_MINIMO - 1),
         " " + "A" * (LAUDO_IMPORTADO_MINIMO - 1) + " ",
-        "A" * (LAUDO_IMPORTADO_MAXIMO + 1),
+        "A" * (LAUDO_MAXIMO + 1),
     ],
     # o id viraria variável de ambiente do pytest, e o Windows recusa uma tão longa
     ids=["curto", "so-espacos", "um-abaixo", "um-abaixo-depois-do-strip", "um-acima"],
@@ -182,7 +183,7 @@ def test_laudo_fora_do_tamanho_orienta_a_colar_o_texto_sem_repetir_o_valor(
     if laudo.strip():
         assert laudo.strip() not in resposta.text
 
-@pytest.mark.parametrize("tamanho", [LAUDO_IMPORTADO_MINIMO, LAUDO_IMPORTADO_MAXIMO])
+@pytest.mark.parametrize("tamanho", [LAUDO_IMPORTADO_MINIMO, LAUDO_MAXIMO])
 def test_laudo_na_borda_do_tamanho_e_aceito_depois_do_strip(cliente_medico: TestClient, tamanho: int) -> None:
     resposta = importar(cliente_medico, criar_paciente(cliente_medico), laudo=f"  {'A' * tamanho}  ")
 
