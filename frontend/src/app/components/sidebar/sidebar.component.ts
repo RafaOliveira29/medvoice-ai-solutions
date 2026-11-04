@@ -60,7 +60,7 @@ export class SidebarComponent {
     const caminho = this.url().split(/[?#]/)[0];
     return this.itens()
       .map(item => item.rota)
-      .filter((rota): rota is string => rota !== null && (caminho === rota || caminho.startsWith(`${rota}/`)))
+      .filter(rota => caminho === rota || caminho.startsWith(`${rota}/`))
       .reduce<string | null>((maisLonga, rota) => (maisLonga === null || rota.length > maisLonga.length ? rota : maisLonga), null);
   });
 
