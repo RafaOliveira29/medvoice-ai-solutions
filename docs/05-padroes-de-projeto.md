@@ -118,6 +118,13 @@ O agendamento foge de propósito do criar-ler-atualizar-excluir dos outros recur
 - **Travado por teste:** `tests/test_matriz_de_acesso.py` compara as rotas de `/appointments` e `/me/appointments` com uma tabela escrita à mão, e uma rota de exclusão criada sem atualizar a tabela derruba a suíte.
 - **Os dois limites, ambos no banco:** excluir o cadastro de um paciente sem histórico clínico leva junto os agendamentos dele (`ON DELETE CASCADE`), porque agendamento não é prontuário; e apagar uma consulta solta o vínculo (`ON DELETE SET NULL`), deixando o agendamento `realizado` sem consulta, que não aceita outra.
 
+### Coluna gerada: o índice da busca sem código de aplicação
+O índice da busca por palavra-chave (`consultations.busca_tsv`) é uma coluna **gerada** pelo PostgreSQL, com um índice GIN. Nenhum service nem repository a grava.
+- **Analogia:** o **índice remissivo que a própria gráfica recompõe** a cada edição do livro: ninguém precisa lembrar de atualizá-lo.
+- **Por quê:** há três gravadores de laudo (edição, importação e processamento da IA). Com a regra no banco, nenhum deles pode esquecer de reindexar, e um script ou seed também fica coberto.
+- **A restrição fica onde todos passam:** o teto de 100.000 caracteres está na expressão da coluna, para o índice nunca derrubar uma gravação. O 422 do `PUT` é a mensagem ao médico, e não a proteção do banco. Por isso o processamento da IA não precisa de tratamento próprio e não perde o laudo.
+- **No ORM:** `Computed(..., persisted=True)` evita que a coluna entre no `INSERT`, e `deferred` evita que toda listagem traga o `tsvector`. A constante `LAUDO_MAXIMO` (`models/consultation.py`) é a única fonte do teto no código da aplicação. A revisão guarda o próprio valor, porque migração não muda depois de aplicada, e um teste compara as duas expressões.
+
 ### Segurança: senha com hash lento, token com hash rápido
 Toda a criptografia do sistema passa por um único módulo, `backend/app/utils/security.py`, antes de existir qualquer rota de login — o que protege a senha e o token é decidido uma vez, num lugar só, e testado.
 - **Analogia:** a senha é uma **combinação curta de cadeado**, que alguém com o cadeado na mão pode tentar adivinhar uma a uma — por isso o cadeado (bcrypt) demora de propósito a cada tentativa. O token de acesso é uma **chave de 43 caracteres sorteados**, que ninguém adivinha — basta uma fechadura comum (sha256), rápida o bastante para achar a gaveta certa pelo índice.
