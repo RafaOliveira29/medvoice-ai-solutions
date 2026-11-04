@@ -22,6 +22,7 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 | `DELETE /patients/{id}` (só o cadastro sem histórico clínico) | ✅ | — | — |
 | `/consultations/…` — **ler** (`GET` da consulta e das receitas vinculadas) | ✅ de qualquer médico | — | — |
 | `/consultations/…` — **alterar** (`PUT`, `DELETE`, enviar o áudio) | ✅ só as suas | — | — |
+| `GET /consultations/busca` (buscar por palavra-chave nos laudos) | ✅ só nos seus | — | — |
 | `GET /consultations/{id}/audio` (ouvir a gravação) | ✅ de qualquer médico | — | — |
 | `/prescriptions/…` — ler / alterar (`PUT`, `DELETE`) | ✅ lê de qualquer médico; altera só as suas | — | — |
 | `GET /me/patient` · `PUT /me/patient` · `GET /me/consultations` (portal do paciente) | — | — | ✅ só o próprio |
@@ -36,6 +37,7 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 - **O paciente** não usa nenhuma rota por id — nem a do próprio prontuário (403): lê o que é dele só pelo portal (`/me`, abaixo). A conta dele é ligada a uma ficha (`patients.user_id`); ela nasce quando a equipe gera o link de primeiro acesso, e a senha, quando ele abre o link (Passo 1).
 - **Médico com médico:** qualquer médico **lê** consultas, laudos, receitas e áudio de qualquer paciente — o prontuário é da clínica —, mas só **altera** o que ele mesmo criou: editar o laudo, excluir, enviar o áudio, editar ou excluir a receita de outro médico devolve 404. Um upload recusado não chega a gravar o arquivo no disco.
 - **Listagens gerais:** `GET /consultations/` e `GET /prescriptions/` devolvem **só os registros do médico logado**, do mais recente ao mais antigo, em páginas: `?limit=` (padrão 50, de 1 a 100) e `?offset=` (a partir de 0); fora dessas faixas, **422**. O histórico de um paciente, com os registros de todos os médicos, continua em `GET /patients/{id}/consultations` e `/prescriptions`.
+- **Busca nos laudos:** `GET /consultations/busca?termo=&paciente_id=&limit=&offset=` procura só nos laudos **do médico logado**. Outro médico, com o mesmo termo, não recebe nada, embora possa abrir o laudo pelo prontuário. `termo` tem de 3 a 200 caracteres, sem contar os espaços das bordas; `paciente_id` é opcional; `limit` tem padrão 20, de 1 a 100; `offset` vai de 0 a 1.000.000; fora dessas faixas, **422**. A resposta é **200** `{"total", "resultados": [{"consultation_id", "paciente_id", "paciente_nome", "data", "origem", "clinica_origem", "trecho"}]}`, por relevância e, no empate, da mais recente à mais antiga. A busca ignora acento e acha pelo radical (`reducao` acha "redução"; `dor` acha "dores"). Palavra comum sozinha (`para`) ou só símbolos (`%%%`) devolvem 200 com a lista vazia, e `%` e `_` não são curingas. O `trecho` é texto puro, com a palavra encontrada entre `[[ ]]`, e nunca traz o laudo inteiro nem HTML ([05-padroes-de-projeto.md](05-padroes-de-projeto.md#a-busca-de-laudos-escopo-na-consulta-e-trecho-sem-html)).
 - Uma rota nova nesses routers só passa no teste `tests/test_matriz_de_acesso.py` se ganhar a sua linha nesta tabela.
 
 ### O portal do paciente (`/me`)
