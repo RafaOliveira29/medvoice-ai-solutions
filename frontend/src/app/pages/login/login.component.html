@@ -1,8 +1,36 @@
-<div class="login-page">
-  <div class="login-card">
-    <app-marca class="login-logo"></app-marca>
-    <h1>Entrar</h1>
-    <p>Use o e-mail e a senha da sua conta na clínica.</p>
-    <app-login-form (autenticado)="entrar()"></app-login-form>
-  </div>
+<div class="login">
+  <section class="login__painel" aria-label="Sobre o MedVoice">
+    <app-marca variante="clara"></app-marca>
+
+    <div class="login__apresentacao">
+      <p class="login__titulo">Atenda olhando para o paciente. O laudo fica pronto para a sua revisão.</p>
+      <p class="login__resumo">O MedVoice grava a consulta, transcreve o áudio e organiza o texto num laudo que o médico confere e edita antes de salvar.</p>
+
+      <ol class="login__passos">
+        @for (passo of passos; track passo.titulo) {
+          <li class="login__passo">
+            <span class="login__passo-icone" aria-hidden="true">
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" focusable="false">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" [attr.d]="passo.icone"></path>
+              </svg>
+            </span>
+            <span class="login__passo-texto">
+              <strong>{{ passo.titulo }}</strong>
+              <span>{{ passo.texto }}</span>
+            </span>
+          </li>
+        }
+      </ol>
+    </div>
+
+    <p class="login__rodape">Prontuários e gravações ficam guardados no servidor da clínica.</p>
+  </section>
+
+  <section class="login__acesso">
+    <div class="login__cartao">
+      <h1>Entrar</h1>
+      <p class="login__instrucao">Use o e-mail e a senha da sua conta na clínica.</p>
+      <app-login-form (autenticado)="entrar()"></app-login-form>
+    </div>
+  </section>
 </div>
