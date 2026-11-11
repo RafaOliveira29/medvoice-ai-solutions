@@ -19,7 +19,7 @@
 | **python-multipart** | Upload de arquivos (áudio e PDF de resultado de exame via form-data) |
 | **pypdf** (`>=7.0.1`) | Abre o PDF de resultado de exame para conferir que é um PDF de verdade e extrai o texto, quando houver, para a busca (`utils/documento.py`). Puro Python, sem dependência de sistema, licença BSD-3. PDF só com imagem não tem texto: não há OCR |
 | **OpenAI Whisper** (modelo `base`) | Transcrição de áudio — roda **localmente** |
-| **Google Generative AI / Gemini** (`gemini-2.5-flash`) | Geração do laudo clínico |
+| **Google Generative AI / Gemini** (`gemini-2.5-flash`) | Geração do laudo clínico, com saída estruturada em JSON presa a um esquema (`response_schema`), instruções de sistema e temperatura 0.2 ([09-avaliacao-do-laudo.md](09-avaliacao-do-laudo.md)). O esquema vai como dicionário, e não como a classe Pydantic: a conversão da biblioteca descarta o `required` |
 | **ffmpeg** (binário de sistema) | Pré-requisito do Whisper para ler o áudio — instalado **fora** do `pip` |
 | **tzdata** (`>=2026.4`) | Base de fusos horários IANA para o `zoneinfo` — o Windows não a fornece, e sem ela `ZoneInfo("America/Sao_Paulo")` falha |
 | **bcrypt** (`>=5.0`) | Hash de senha lento e com salt, usado direto (`utils/security.py`); senha acima de 72 bytes é recusada, nunca cortada — ver [05-padroes-de-projeto.md](05-padroes-de-projeto.md) |
@@ -27,6 +27,8 @@
 | **pytest** (`>=9.1`) | Testes automatizados do backend (`backend/tests/`) |
 | **httpx** (`>=0.28`) | Cliente HTTP usado pelo `TestClient` do FastAPI nos testes |
 | **python-dotenv** (`>=1.2`) | Leitura do `backend/.env` pelo `tests/conftest.py` antes de carregar o app (já vinha com o `pydantic-settings`; agora é declarada) |
+
+> ℹ️ A saída estruturada, a verificação do laudo e a avaliação dos prompts **não acrescentaram dependência**: usam o `google-generativeai` e o Pydantic que já estavam. A biblioteca `google-generativeai` foi descontinuada pelo Google em favor da `google-genai`; a migração muda a forma de chamar o modelo e fica fora do escopo do TCC (ver [07-pontos-de-atencao.md](07-pontos-de-atencao.md)).
 
 > ✅ As dependências de IA (`openai-whisper`, `google-generativeai`) **estão no `requirements.txt`**. O **`ffmpeg`** é um pré-requisito de **sistema** (não vem pelo `pip`): instruções de instalação por SO em [`backend/README.md`](../backend/README.md).
 

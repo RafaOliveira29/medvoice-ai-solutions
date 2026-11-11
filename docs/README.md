@@ -4,7 +4,7 @@
 > Documentação viva — **deve ser atualizada conforme o projeto evolui**.
 
 **Última atualização:** 2026-11-11
-**Versão do documento:** 1.81
+**Versão do documento:** 1.82
 
 ---
 
@@ -20,6 +20,7 @@
 | 06 | [Stack Tecnológica](06-stack-tecnologica.md) | Bibliotecas e frameworks usados no backend e no frontend |
 | 07 | [Pontos de Atenção](07-pontos-de-atencao.md) | Backlog técnico: segurança, reprodutibilidade, consistência, dívidas e o trabalho futuro de segurança |
 | 08 | [Modelo Físico do BD](08-modelo-fisico-bd.md) | Diagrama ER e DDL do banco PostgreSQL (tabelas, chaves, relacionamento) |
+| 09 | [Avaliação do Laudo](09-avaliacao-do-laudo.md) | Como o laudo do Gemini é pedido e conferido (saída estruturada, regras clínicas, verificação) e a comparação do prompt antigo com o novo em transcrições fictícias, com os limites |
 | — | [CHANGELOG](CHANGELOG.md) | Histórico de evolução do projeto e da documentação |
 
 ---

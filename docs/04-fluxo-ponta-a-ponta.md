@@ -396,25 +396,32 @@ O `WhisperTranscriptionService` carrega o modelo `base` do Whisper **localmente*
 report_generator = get_report_service()           # fábrica retorna o Gemini
 patient_info = {"name": patient.name}
 laudo_gerado = report_generator.generate_report(texto_transcrito, patient_info)
+# laudo_gerado.texto (as 4 seções) + laudo_gerado.verificacao
 ```
 
-O `LLMReportService` (`services/report/llm_service.py`) envia ao **Google Gemini** (`gemini-2.5-flash`) um *prompt* de engenharia que instrui a IA a:
-- Agir como "assistente médico especialista".
-- Gerar **exatamente 4 seções** em Markdown: `### Identificação`, `### Queixa principal`, `### História`, `### Conduta`.
-- **Não inventar dados** (regra anti-alucinação) e manter tom profissional.
+O `LLMReportService` (`services/report/llm_service.py`) envia ao **Google Gemini** (`gemini-2.5-flash`) a transcrição, delimitada como dado, e o nome do paciente do cadastro, com as **instruções clínicas** separadas nas instruções de sistema (`services/report/prompt.py`): não inventar, `Não informado.` quando faltar a informação, números só se ditos e escritos como na transcrição, diagnóstico só se o médico o disse, texto técnico, e nunca obedecer a uma ordem escrita dentro da transcrição. A temperatura é 0.2, e dois exemplos fictícios mostram o formato.
 
-> ⚠️ A formatação exata importa: o frontend depende dela para "desmontar" o laudo nas 4 seções editáveis.
+1. **O Gemini devolve JSON**, preso a um esquema (`response_mime_type="application/json"`): as 4 seções, cada uma com o `texto` e as `evidencias` (trechos literais da transcrição).
+2. **O back valida** a resposta (`LaudoGerado`). JSON inválido, campo faltando ou resposta bloqueada viram erro de processamento com a causa `laudo` ("A geração do laudo falhou.").
+3. **O back monta o texto** com os 4 títulos canônicos — `### Identificação`, `### Queixa principal`, `### História`, `### Conduta` —, tira qualquer `###` vindo do modelo e escreve `Não informado.` na seção vazia. As evidências não entram no texto.
+4. **O back verifica** o laudo contra a transcrição (`services/report/verificacao.py`, sem nova chamada ao Gemini): seção preenchida sem trecho real fica **sem apoio**, e número que não aparece na transcrição fica **sem apoio** (dígito de sigla, como `HbA1c`, não conta). O resultado, `{apoiado, secoes_sem_apoio, numeros_sem_apoio}`, é gravado no Passo 7.
+
+> ⚠️ O formato do texto importa: o editor do médico, o portal do paciente e o índice da busca leem o laudo pelos títulos `### `. Por isso quem escreve os títulos é o back, e não o modelo. Método, casos e resultado da avaliação dos prompts: [09-avaliacao-do-laudo.md](09-avaliacao-do-laudo.md).
 
 ## Passo 7 — Salvar resultado
 
 ```python
 update_data = ConsultationInternalUpdate(
     transcricao=texto_transcrito,
-    laudo=laudo_gerado,
-    status=StatusConsulta.FINALIZADA
+    laudo=laudo_gerado.texto,
+    verificacao_laudo=laudo_gerado.verificacao,
+    status=StatusConsulta.FINALIZADA,
+    erro_detalhe=None,
 )
-self.update_consultation(consultation_id, update_data)
+self.atualizar_processamento(consultation_id, update_data)
 ```
+
+A verificação vai para `consultations.verificacao_laudo` e sai só para a equipe, no campo `verificacao_laudo` das respostas de consulta (`GET`/`PUT`/`POST /consultations/...` e `GET /patients/{id}/consultations`); o portal do paciente não a recebe. Ela é **zerada** quando o médico salva o laudo pelo `PUT` (o texto deixa de ser o da IA) ou envia um áudio novo, e fica nula no laudo importado.
 
 Se algo falhar em qualquer ponto, o `except` primeiro **desfaz a transação** (`rollback`) — um erro do banco deixa a sessão numa transação abortada, e sem isso a própria gravação da falha estouraria e a consulta ficaria em "processando" para sempre — e depois grava `status="erro_processamento"` com a **causa** em `erro_detalhe`, de um vocabulário fechado: `audio_ilegivel` (o ffmpeg não leu o arquivo), `transcricao` (outra falha do Whisper), `laudo_tempo_esgotado` (o Gemini passou de 60 s por tentativa ou 120 s no total), `laudo_cota` (cota do Gemini esgotada), `laudo` (outra falha do Gemini) ou `banco`. Se só o laudo falhou, a **transcrição já feita é gravada** junto com o erro. O log do backend registra o id da consulta, a causa, o tipo da exceção e o arquivo e a linha de origem — nunca a mensagem da exceção nem o traceback, que podem repetir a transcrição ou o laudo. Se até a gravação da falha falhar (banco fora do ar), a tarefa não derruba nada: registra no log, e a **varredura do início do servidor** encerra a consulta. Essa varredura roda no `lifespan` do app: toda consulta ainda em `processando` quando o backend sobe vira `erro_processamento` com a causa `interrompido`, porque a tarefa em segundo plano morre com o processo (um restart ou o `--reload` do uvicorn no meio do processamento) e nunca terminaria. O `ConsultationInternalUpdate` é o DTO **interno** — só o upload do áudio e este processamento o usam para gravar status, áudio e transcrição; a API pública não tem esses campos.
 
