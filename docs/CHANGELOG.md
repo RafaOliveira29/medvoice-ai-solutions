@@ -7,6 +7,8 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ## 2026-11-11
 
+- 🔑 **A ficha do paciente diz se o acesso ao portal já está ativo.** As respostas de paciente da equipe trazem `acesso_ativo` (`true` quando o paciente já criou a senha, o mesmo caso em que gerar o link responde 409), sem nenhum dado da conta. É o que permite à tela trocar o botão **Gerar acesso** por "Acesso ativo".
+
 - 🔎 **Busca de laudos pelo nome do paciente e pelo começo da palavra.** `GET /consultations/busca` passa a casar o nome do paciente, sempre só nos laudos do médico logado, e combina nome e conteúdo (`helena lombar`). A última palavra do termo vale como começo de palavra quando tem 3 ou mais letras ou dígitos (`prescri` acha "prescrição"). O contrato da resposta não muda. Registrados no `docs/07` o prefixo que passa do radical e o índice GIN fora do casamento.
 
 ## 2026-11-04
