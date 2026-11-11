@@ -35,3 +35,19 @@ export interface EnvioDeResultado {
   titulo?: string | null;
   examRequestItemId?: number | null;
 }
+
+export const EXAMES_MAXIMOS_DO_PEDIDO = 20;
+export const INDICACAO_MAXIMA = 1000;
+
+export interface NovoPedido {
+  paciente_id: number;
+  consultation_id: number | null;
+  indicacao_clinica: string | null;
+  exames: { descricao: string }[];
+}
+
+export interface EdicaoDoPedido {
+  consultation_id: number | null;
+  indicacao_clinica: string | null;
+  exames: { id?: number; descricao: string }[];
+}

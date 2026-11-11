@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, LOCALE_ID, computed, inject, input, OnInit, signal } from '@angular/core';
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { forkJoin } from 'rxjs';
@@ -7,6 +8,7 @@ import { ExamRequest, ExamRequestItem, ExamResult } from '../../models/exam.mode
 import { ExamRequestService } from '../../services/exam-request.service';
 import { ExamResultService } from '../../services/exam-result.service';
 import { AbrirPdfService } from '../../services/abrir-pdf.service';
+import { AuthService } from '../../services/auth.service';
 import { mensagemDoEnvio, tamanhoLegivel, validarArquivoPdf } from '../../utils/arquivo-pdf';
 
 interface OpcaoDeExame {
@@ -17,7 +19,7 @@ interface OpcaoDeExame {
 @Component({
   selector: 'app-exames-do-paciente',
   standalone: true,
-  imports: [DatePipe, NgTemplateOutlet],
+  imports: [DatePipe, NgTemplateOutlet, RouterLink],
   templateUrl: './exames-do-paciente.component.html',
   styleUrls: ['./exames-do-paciente.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -28,6 +30,7 @@ export class ExamesDoPacienteComponent implements OnInit {
   private readonly pedidosService = inject(ExamRequestService);
   private readonly resultadosService = inject(ExamResultService);
   private readonly abrirPdf = inject(AbrirPdfService);
+  private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly datas = new DatePipe(inject(LOCALE_ID));
 
@@ -95,6 +98,10 @@ export class ExamesDoPacienteComponent implements OnInit {
           this.carregando.set(false);
         }
       });
+  }
+
+  ehDono(pedido: ExamRequest): boolean {
+    return pedido.medico_id === this.auth.usuario()?.id;
   }
 
   resultadosDo(exame: ExamRequestItem): ExamResult[] {

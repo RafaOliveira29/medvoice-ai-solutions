@@ -169,6 +169,16 @@
   }
 }
 
+.pedido__abrir {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--mv-cor-primaria);
+  font-size: var(--mv-texto-sm);
+  font-weight: var(--mv-peso-forte);
+  text-decoration: underline;
+}
+
 .pedido__medico,
 .pedido__indicacao,
 .resultado__meta {

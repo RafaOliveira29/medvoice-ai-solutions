@@ -6,7 +6,6 @@ import { ConsultationStartComponent } from './pages/consultation-start/consultat
 import { ConsultationRecordingComponent } from './pages/consultation-recording/consultation-recording.component';
 import { ConsultationProcessingComponent } from './pages/consultation-processing/consultation-processing.component';
 import { ConsultationReportComponent } from './pages/consultation-report/consultation-report.component';
-import { PrescriptionFormComponent } from './pages/prescription-form/prescription-form.component';
 import { authGuard, papelGuard, publicOnlyGuard } from './guards/auth.guard';
 import { perfilPacienteGuard } from './guards/perfil-paciente.guard';
 import { AuthService } from './services/auth.service';
@@ -14,6 +13,7 @@ import { AuthService } from './services/auth.service';
 const staff = papelGuard('medico', 'recepcionista');
 const medico = papelGuard('medico');
 const paciente = papelGuard('paciente');
+const receituario = () => import('./pages/prescription-form/prescription-form.component').then(m => m.PrescriptionFormComponent);
 const primeiroAcesso = () => import('./pages/primeiro-acesso/primeiro-acesso.component').then(m => m.PrimeiroAcessoComponent);
 
 export const routes: Routes = [
@@ -71,8 +71,9 @@ export const routes: Routes = [
   },
   { path: 'patients/:id/consultations/:consultationId/process', component: ConsultationProcessingComponent, canActivate: [medico] },
   { path: 'patients/:id/consultations/:consultationId/report', component: ConsultationReportComponent, canActivate: [medico] },
-  { path: 'patients/:id/prescriptions/new', component: PrescriptionFormComponent, canActivate: [medico] },
-  { path: 'patients/:id/prescriptions/:prescriptionId/edit', component: PrescriptionFormComponent, canActivate: [medico] },
+  { path: 'patients/:id/prescriptions/new', loadComponent: receituario, canActivate: [medico] },
+  { path: 'patients/:id/prescriptions/:prescriptionId/edit', loadComponent: receituario, canActivate: [medico] },
+  { path: 'patients/:id/exam-requests/:requestId/edit', loadComponent: receituario, canActivate: [medico] },
   { path: '', pathMatch: 'full', redirectTo: () => inject(AuthService).rotaInicial() },
   { path: '**', loadComponent: () => import('./pages/not-found/not-found.component').then(m => m.NotFoundComponent) }
 ];

@@ -172,6 +172,24 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 - **No celular** (tela com menos de 768 px), o menu sai da lateral e vira uma **gaveta**: o topo da tela ganha uma barra com o botão de menu (☰) e a marca, e o conteúdo usa a largura inteira. O botão abre a gaveta por cima da tela, com o menu completo e o fundo escurecido; ela fecha ao escolher um item (inclusive o da tela aberta), ao tocar no fundo escurecido, ao trocar de tela e com Esc. No computador o menu segue lateral e recolhível pela seta, e a escolha de recolher fica guardada só ali — no celular a gaveta abre sempre inteira.
 - Ao imprimir o laudo ou a receita, a barra do topo, a gaveta e o fundo escurecido não saem na folha — só o documento.
 
+### O receituário (frontend)
+
+A tela `pages/prescription-form` serve a três endereços, todos só do médico:
+
+| Endereço | O que mostra |
+|---|---|
+| `/patients/:id/prescriptions/new` (**Nova Receita** no Receituário, **Novo pedido** na aba Exames) | **Medicamentos** e **Pedido de exame** lado a lado (empilhados em tela estreita) |
+| `/patients/:id/prescriptions/:prescriptionId/edit` | só **Medicamentos** |
+| `/patients/:id/exam-requests/:requestId/edit` (**Editar ou imprimir** / **Ver e imprimir** na aba Exames) | só **Pedido de exame** |
+
+- **Medicamentos:** cada linha tem medicamento e posologia (até 30 linhas, **+ Adicionar medicamento** e **Remover**), mais as **observações** opcionais. A receita antiga, só com texto, abre com o texto nas observações. O título é opcional: vazio, vira o primeiro medicamento; só com observações, "Receita" e a data. Linha com só um dos dois campos não é salva calada: a tela avisa qual linha completar.
+- **Pedido de exame:** de 1 a 20 exames, um por linha, mais a **indicação clínica** opcional. Na edição, o exame que já existia mantém o `id` (o resultado anexado continua ligado a ele).
+- **Laudos vinculados:** a receita fica ligada a todos os marcados; o pedido, só quando houver **exatamente um** marcado.
+- **Salvar no novo** cria o que tiver conteúdo: a receita, o pedido ou os dois, nessa ordem; nada preenchido, a tela avisa. Se a receita salva e o pedido falha, o aviso diz isso e oferece **Tentar de novo**, que manda só o pedido (salvar de novo edita a receita já criada, em vez de criar outra). Salvo, o formulário trava e aparece **Imprimir**.
+- **Na edição**, salvar volta ao prontuário, na aba do documento. O 409 do servidor (exame com resultado retirado do pedido) aparece no aviso. **Excluir pedido** pede confirmação; pedido com resultado responde 409, e o motivo aparece no modal. O documento de outro médico abre só para leitura e impressão.
+- **Impressão:** só a folha sai no papel — o cabeçalho com o médico e o CRM (da resposta do servidor), o paciente e a data; os itens numerados; as observações ou a indicação; e a linha de assinatura. Com receita e pedido, cada um sai numa folha (`break-before: page`).
+- **Sessão vencida ao salvar:** o mesmo login na própria tela da receita antiga, sem perder o que foi digitado.
+
 ### O perfil do paciente em abas e a aba Exames (frontend)
 
 O perfil (`pages/patient-profile`) separa o prontuário em três abas: **Histórico clínico**, **Receituário** e **Exames**. A aba aberta fica na URL (`?aba=historico|receituario|exames`, trocada sem empilhar o voltar do navegador), e valor desconhecido abre no histórico. As abas seguem o padrão de abas acessível: setas, Home e End trocam de aba e levam o foco.

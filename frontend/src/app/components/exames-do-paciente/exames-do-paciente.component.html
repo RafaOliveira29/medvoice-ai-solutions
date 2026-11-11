@@ -3,6 +3,7 @@
     <h2 id="exames-titulo">Exames</h2>
     <div class="exames__acoes">
       <span class="exames__contagem">{{ pedidos().length }} pedido(s) · {{ resultados().length }} resultado(s)</span>
+      <a class="exames__botao-secundario exames__novo-pedido" [routerLink]="['/patients', pacienteId(), 'prescriptions', 'new']">Novo pedido</a>
       <button type="button" class="exames__botao" (click)="abrirEnvio(null)" [disabled]="carregando() || erroAoCarregar()">
         <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
         Anexar resultado
@@ -35,6 +36,7 @@
             <header class="pedido__topo">
               <h4>Pedido de {{ pedido.data | date: 'dd/MM/yyyy' }}</h4>
               <span class="pedido__medico">{{ pedido.medico_nome }}@if (pedido.medico_crm) { · CRM {{ pedido.medico_crm }} }</span>
+              <a class="pedido__abrir" [routerLink]="['/patients', pacienteId(), 'exam-requests', pedido.id, 'edit']">{{ ehDono(pedido) ? 'Editar ou imprimir' : 'Ver e imprimir' }}</a>
             </header>
             @if (pedido.indicacao_clinica) {
               <p class="pedido__indicacao"><strong>Indicação clínica:</strong> {{ pedido.indicacao_clinica }}</p>

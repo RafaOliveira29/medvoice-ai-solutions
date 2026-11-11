@@ -3,6 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Observable, map, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
+import { provideRouter } from '@angular/router';
 import { ExamesDoPacienteComponent } from './exames-do-paciente.component';
 import { AbrirPdfService } from '../../services/abrir-pdf.service';
 import { ExamRequest, ExamResult } from '../../models/exam.model';
@@ -59,10 +60,14 @@ describe('ExamesDoPacienteComponent', () => {
   let abrir: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
+    sessionStorage.setItem('medvoice-sessao', JSON.stringify({
+      access_token: crypto.randomUUID(),
+      usuario: { id: 1, name: 'Helena Martins', email: 'medica@medvoice.local', role: 'medico', specialty: 'clinica_geral', patient_id: null }
+    }));
     abrir = vi.fn((arquivo: Observable<Blob>) => arquivo.pipe(map(() => undefined)));
     TestBed.configureTestingModule({
       imports: [ExamesDoPacienteComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: AbrirPdfService, useValue: { abrir } }]
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), { provide: AbrirPdfService, useValue: { abrir } }]
     });
     controle = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(ExamesDoPacienteComponent);
@@ -70,7 +75,10 @@ describe('ExamesDoPacienteComponent', () => {
     fixture.detectChanges();
   });
 
-  afterEach(() => controle.verify());
+  afterEach(() => {
+    controle.verify();
+    sessionStorage.clear();
+  });
 
   function carregar(pedidos: ExamRequest[] = [PEDIDO], resultados: ExamResult[] = [DO_HEMOGRAMA, DO_PACIENTE]): void {
     controle.expectOne(`${API}/patients/5/exam-requests`).flush(pedidos);
@@ -116,6 +124,16 @@ describe('ExamesDoPacienteComponent', () => {
     expect(exames[0].querySelector('.resultado__nome')?.textContent).toBe('hemo.pdf');
     expect(exames[1].querySelector('.estado')?.textContent).toContain('Aguardando resultado');
     expect(exames[1].querySelector('.resultado')).toBeNull();
+  });
+
+  it('Novo pedido leva ao receituário; o pedido do próprio médico abre para editar, o de outro para ver e imprimir', () => {
+    carregar([PEDIDO, { ...PEDIDO, id: 11, medico_id: 4, medico_nome: 'Paulo Lima', medico_crm: null }], []);
+
+    expect(raiz().querySelector('.exames__novo-pedido')?.getAttribute('href')).toBe('/patients/5/prescriptions/new');
+    const links = todos('.pedido__abrir');
+    expect(links.map(l => l.textContent)).toEqual(['Editar ou imprimir', 'Ver e imprimir']);
+    expect(links.map(l => l.getAttribute('href'))).toEqual(['/patients/5/exam-requests/10/edit', '/patients/5/exam-requests/11/edit']);
+    expect(todos('.pedido__medico')[1].textContent).toBe('Paulo Lima');
   });
 
   it('o resultado sem pedido fica na própria seção, com a origem e o aviso de PDF sem texto', () => {
