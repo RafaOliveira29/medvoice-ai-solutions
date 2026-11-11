@@ -208,7 +208,7 @@ A tela `pages/prescription-form` serve a três endereços, todos só do médico:
 
 | Endereço | O que mostra |
 |---|---|
-| `/patients/:id/prescriptions/new` (**Nova Receita** no Receituário, **Novo pedido** na aba Exames) | **Medicamentos** e **Pedido de exame** lado a lado (empilhados em tela estreita) |
+| `/patients/:id/prescriptions/new` (**Nova Receita** no cabeçalho do perfil, **Novo pedido** na aba Exames) | **Medicamentos** e **Pedido de exame** lado a lado (empilhados em tela estreita) |
 | `/patients/:id/prescriptions/:prescriptionId/edit` | só **Medicamentos** |
 | `/patients/:id/exam-requests/:requestId/edit` (**Editar ou imprimir** / **Ver e imprimir** na aba Exames) | só **Pedido de exame** |
 
@@ -222,7 +222,9 @@ A tela `pages/prescription-form` serve a três endereços, todos só do médico:
 
 ### O perfil do paciente em abas e a aba Exames (frontend)
 
-O perfil (`pages/patient-profile`) separa o prontuário em três abas: **Histórico clínico**, **Receituário** e **Exames**. A aba aberta fica na URL (`?aba=historico|receituario|exames`, trocada sem empilhar o voltar do navegador), e valor desconhecido abre no histórico. As abas seguem o padrão de abas acessível: setas, Home e End trocam de aba e levam o foco.
+O perfil (`pages/patient-profile`) abre com um **cabeçalho de ações**: o nome, a idade e o sexo do paciente e, ao lado, **Nova Consulta**, **Importar Laudo**, **Nova Receita** e **Editar**; **Excluir** fica separado das outras ações por um divisor e continua pedindo confirmação. No celular, e quando a área do perfil fica estreita (em 768 px com o menu aberto), as ações viram uma grade de botões inteiros, com Excluir por último.
+
+O prontuário se separa em três abas: **Histórico clínico**, **Receituário** e **Exames**. O histórico é uma **linha do tempo**: um trilho vertical com um marcador por registro, colorido pelo status (Finalizada, Em processamento, Pendente, Falha no processamento), que também aparece escrito no selo do cartão; laudos da IA e laudos importados ficam na mesma ordem de sempre, do mais recente ao mais antigo. A aba aberta fica na URL (`?aba=historico|receituario|exames`, trocada sem empilhar o voltar do navegador), e valor desconhecido abre no histórico. As abas seguem o padrão de abas acessível: setas, Home e End trocam de aba e levam o foco.
 
 A aba **Exames** (`components/exames-do-paciente`) só pede ao servidor quando é aberta (`GET /patients/{id}/exam-requests` e `GET /patients/{id}/exam-results`) e mostra:
 
@@ -478,7 +480,7 @@ Se algo falhar em qualquer ponto, o `except` primeiro **desfaz a transação** (
 
 ## Importar um laudo de outra clínica
 
-- O botão **Importar Laudo**, no card **Histórico Clínico** do perfil, abre `/patients/:id/consultations/import`, só para o médico.
+- O botão **Importar Laudo**, no cabeçalho de ações do perfil, abre `/patients/:id/consultations/import`, só para o médico.
 - O médico cola o texto e informa título (2 a 120 caracteres), clínica de origem (2 a 120), médico que assinou (opcional, até 120), data do documento (nunca futura, pelo dia do relógio local) e o laudo (de 20 a 100.000 caracteres, sem contar os espaços das bordas, a mesma regra do servidor). Um texto acima do teto é recusado inteiro, nunca cortado. A tela avisa antes de salvar que o laudo fica somente leitura e não vai para o portal.
 - O envio é um `POST /patients/{id}/consultations/import` em JSON; depois do 201, a tela volta ao perfil. O campo do médico vazio não vai no corpo.
 - **Sessão vencida ao importar (401):** como na edição do laudo e na receita, o texto colado fica na tela e o login aparece ali mesmo. A mesma conta reenvia sozinha, num único `POST`; com outra conta, nada sai sem o clique. Outros erros (422, 403, 404, servidor ou rede fora) mostram o motivo, com o texto preservado.

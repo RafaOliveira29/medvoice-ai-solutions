@@ -53,17 +53,17 @@ describe('PatientProfileComponent — excluir', () => {
   }
 
   function excluir(): ReturnType<HttpTestingController['expectOne']> {
-    clicar('.quick-actions .icon-btn.danger');
+    clicar('.perfil-acoes .perfil-acao-excluir');
     clicar('.modal-actions .btn-primary.danger');
     const pedido = controle.expectOne(`${API}/patients/5`);
     expect(pedido.request.method).toBe('DELETE');
     return pedido;
   }
 
-  it('o card Histórico Clínico tem a entrada da importação de laudo', () => {
+  it('o cabeçalho de ações tem a entrada da importação de laudo', () => {
     const navegar = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
 
-    const botao = elemento<HTMLButtonElement>('.history-card:not(.rx-card) .card-header .btn-importar-laudo');
+    const botao = elemento<HTMLButtonElement>('.perfil-acoes .perfil-acao-importar');
     expect(botao?.textContent).toContain('Importar Laudo');
     botao?.click();
 
@@ -111,7 +111,7 @@ describe('PatientProfileComponent — excluir', () => {
     fixture.detectChanges();
     clicar('.modal-actions .btn-secondary');
 
-    clicar('.quick-actions .icon-btn.danger');
+    clicar('.perfil-acoes .perfil-acao-excluir');
 
     expect(elemento('.modal-aviso')).toBeNull();
     expect(elemento('.modal-actions .btn-primary.danger')).not.toBeNull();
@@ -191,7 +191,7 @@ describe('PatientProfileComponent — abas', () => {
     fixture.detectChanges();
 
     expect(selecionada()).toBe('Receituário');
-    expect(raiz().querySelector('#painel-receituario')?.textContent).toContain('Nova Receita');
+    expect(raiz().querySelector('#painel-receituario')?.textContent).toContain('Receituário');
     expect(router.navigate).toHaveBeenCalledWith([], expect.objectContaining({ queryParams: { aba: 'receituario' }, replaceUrl: true }));
   });
 
