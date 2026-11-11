@@ -47,6 +47,8 @@ class PrescriptionUpdate(BaseModel):
 class PrescriptionResponse(PrescriptionBase):
     id: int
     medico_id: int
+    medico_nome: str
+    medico_crm: Optional[str]
     data: datetime
     itens: List[PrescriptionItemResponse] = []
 

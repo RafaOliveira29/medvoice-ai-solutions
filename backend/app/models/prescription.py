@@ -24,6 +24,7 @@ class Prescription(Base):
     __table_args__ = (Index("ix_prescriptions_medico_id_data", medico_id, data.desc()),)
 
     paciente = relationship("Patient", back_populates="receitas")
+    medico = relationship("User")
     consultas = relationship(
         "Consultation",
         secondary=consultation_prescriptions,
@@ -36,6 +37,14 @@ class Prescription(Base):
         passive_deletes=True,
         order_by="(PrescriptionItem.ordem, PrescriptionItem.id)",
     )
+
+    @property
+    def medico_nome(self) -> str:
+        return self.medico.name
+
+    @property
+    def medico_crm(self) -> str | None:
+        return self.medico.crm
 
 class PrescriptionItem(Base):
     __tablename__ = "prescription_items"

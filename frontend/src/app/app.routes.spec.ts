@@ -81,6 +81,13 @@ describe('rotas por papel', () => {
       expect(chegada.tela).not.toContain('acesso ao MedVoice está pronto');
     });
 
+    it('/portal/exames como paciente mostra a tela dos exames, carregada sob demanda', async () => {
+      const chegada = await navegar('/portal/exames', 'paciente');
+
+      expect(chegada.url).toBe('/portal/exames');
+      expect(chegada.harness.routeNativeElement?.tagName.toLowerCase()).toBe('app-meus-exames');
+    });
+
     it('/url-invalida mostra o 404 com o botão de voltar ao início', async () => {
       const chegada = await navegar('/url-invalida', 'medico');
       const voltar = chegada.harness.routeNativeElement?.querySelector('a.btn-primary');
@@ -140,7 +147,10 @@ describe('rotas por papel', () => {
       ['/portal', null, '/login?returnUrl=%2Fportal'],
       ['/portal/meus-dados', 'medico', '/sem-acesso'],
       ['/portal/meus-dados', 'recepcionista', '/sem-acesso'],
-      ['/portal/meus-dados', null, '/login?returnUrl=%2Fportal%2Fmeus-dados']
+      ['/portal/meus-dados', null, '/login?returnUrl=%2Fportal%2Fmeus-dados'],
+      ['/portal/exames', 'medico', '/sem-acesso'],
+      ['/portal/exames', 'recepcionista', '/sem-acesso'],
+      ['/portal/exames', null, '/login?returnUrl=%2Fportal%2Fexames']
     ] as const)('%s como %s chega em %s', async (url, role, destino) => {
       expect((await navegar(url, role)).url).toBe(destino);
     });

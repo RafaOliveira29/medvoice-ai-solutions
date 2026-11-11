@@ -3,12 +3,13 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router, UrlTree, provideRouter } from '@angular/router';
 import { ConsultationSearchComponent } from './consultation-search.component';
-import { RespostaDaBusca, ResultadoDaBusca } from '../../models/busca-laudo.model';
+import { RespostaDaBusca, RespostaDaBuscaDeExames, ResultadoDaBusca, ResultadoDeExameDaBusca } from '../../models/busca-laudo.model';
 import { UsuarioSessao } from '../../models/auth.model';
 import { AuthService } from '../../services/auth.service';
 import { environment } from '../../../environments/environment';
 
 const URL_DA_BUSCA = `${environment.apiUrl}/consultations/busca`;
+const URL_DA_BUSCA_DE_EXAMES = `${environment.apiUrl}/exam-results/busca`;
 const MEDICA: UsuarioSessao = { id: 7, name: 'Dra. Helena Martins', email: 'medica@medvoice.local', role: 'medico', specialty: 'clinica_geral', patient_id: null };
 const OUTRO_MEDICO: UsuarioSessao = { ...MEDICA, id: 8, name: 'Dr. Paulo Lima', email: 'paulo@medvoice.local' };
 
@@ -22,6 +23,18 @@ const IMPORTADO: ResultadoDaBusca = {
 };
 
 function resposta(resultados: ResultadoDaBusca[], total = resultados.length): RespostaDaBusca {
+  return { total, resultados };
+}
+
+const FERRITINA: ResultadoDeExameDaBusca = {
+  exam_result_id: 30, paciente_id: 3, paciente_nome: 'Ana Souza', data: '2026-11-06T13:00:00Z', titulo: null,
+  exame_descricao: 'Ferritina sérica', enviado_pelo_paciente: true, trecho: 'valor de [[ferritina]] baixo'
+};
+const SEM_NOME: ResultadoDeExameDaBusca = {
+  ...FERRITINA, exam_result_id: 31, paciente_id: 5, paciente_nome: 'Bruno Lima', exame_descricao: null, enviado_pelo_paciente: false, trecho: '[[ferritina]] normal'
+};
+
+function respostaDeExames(resultados: ResultadoDeExameDaBusca[], total = resultados.length): RespostaDaBuscaDeExames {
   return { total, resultados };
 }
 
@@ -362,6 +375,163 @@ describe('ConsultationSearchComponent', () => {
       abrirDeNovo();
 
       expect(tela().querySelector<HTMLInputElement>('input')?.value).toBe('');
+      controle.expectNone(URL_DA_BUSCA);
+    });
+  });
+
+  describe('resultados de exame', () => {
+    function abas(): HTMLButtonElement[] {
+      return Array.from(tela().querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    }
+
+    function trocarPara(indice: number): void {
+      abas()[indice].click();
+      fixture.detectChanges();
+    }
+
+    function pedidoDeExames(termo?: string): TestRequest {
+      return controle.expectOne(r => r.url === URL_DA_BUSCA_DE_EXAMES && (termo === undefined || r.params.get('termo') === termo));
+    }
+
+    function buscarExames(resultados: ResultadoDeExameDaBusca[], total = resultados.length): void {
+      trocarPara(1);
+      digitarEEsperar('ferritina');
+      pedidoDeExames('ferritina').flush(respostaDeExames(resultados, total));
+      fixture.detectChanges();
+    }
+
+    it('alterna Laudos | Resultados de exame em abas acessíveis, começando em Laudos', () => {
+      expect(tela().querySelector('[role="tablist"]')?.classList).toContain('mv-abas');
+      expect(abas().map(a => a.textContent?.trim())).toEqual(['Laudos', 'Resultados de exame']);
+      expect(abas().map(a => a.getAttribute('aria-selected'))).toEqual(['true', 'false']);
+      expect(abas().map(a => a.tabIndex)).toEqual([0, -1]);
+      expect(tela().querySelector('[role="tabpanel"]')?.getAttribute('aria-labelledby')).toBe('aba-laudos');
+    });
+
+    it('trocar de aba com um termo busca o mesmo termo nos resultados de exame, com limite 20 e sem filtrar paciente', () => {
+      buscarComResultado([DE_IA]);
+
+      trocarPara(1);
+      const requisicao = pedidoDeExames('historia');
+
+      expect(requisicao.request.params.get('limit')).toBe('20');
+      expect(requisicao.request.params.get('offset')).toBe('0');
+      expect(requisicao.request.params.has('paciente_id')).toBe(false);
+      expect(abas()[1].getAttribute('aria-selected')).toBe('true');
+      requisicao.flush(respostaDeExames([]));
+      controle.expectNone(URL_DA_BUSCA);
+    });
+
+    it('trocar de aba com menos de 3 letras não chama o servidor', () => {
+      trocarPara(1);
+
+      controle.expectNone(URL_DA_BUSCA_DE_EXAMES);
+      expect(tela().querySelector('.busca__aviso--inicial')).not.toBeNull();
+    });
+
+    it('trocar de aba usa o que está digitado agora, não a busca anterior', () => {
+      buscarComResultado([DE_IA]);
+      digitarEEsperar('hi');
+
+      trocarPara(1);
+
+      controle.expectNone(URL_DA_BUSCA_DE_EXAMES);
+      expect(tela().querySelector('.busca__aviso--inicial')).not.toBeNull();
+    });
+
+    it('o texto do topo diz o escopo de cada busca', () => {
+      trocarPara(1);
+
+      const topo = tela().querySelector('.busca__topo')?.textContent ?? '';
+      expect(topo).toContain('PDFs de resultado de exame');
+      expect(topo).toContain('consulta ou pedido de exame seu');
+      expect(topo).toContain('PDF sem texto');
+      expect(tela().querySelector('input')?.getAttribute('aria-label')).toBe('Palavra a buscar nos resultados de exame');
+    });
+
+    it('mostra paciente, data, o exame (título, descrição ou genérico), quem enviou e o trecho destacado', () => {
+      buscarExames([{ ...FERRITINA, exam_result_id: 29, titulo: 'Exames de novembro' }, FERRITINA, SEM_NOME]);
+
+      const itens = Array.from(tela().querySelectorAll<HTMLElement>('.resultado--exame'));
+      expect(itens.map(i => i.querySelector('.resultado__clinica')?.textContent)).toEqual(['Exames de novembro', 'Ferritina sérica', 'Resultado de exame']);
+      expect(itens[1].querySelector('.resultado__paciente')?.textContent).toBe('Ana Souza');
+      expect(itens[1].querySelector('.resultado__data')?.textContent).toBe('06/11/2026');
+      expect(itens[1].querySelector('.resultado__enviado')?.textContent).toBe('Enviado pelo paciente');
+      expect(itens[2].querySelector('.resultado__enviado')).toBeNull();
+      expect(itens[1].querySelector('mark')?.textContent).toBe('ferritina');
+      expect(itens[1].querySelector('.resultado__trecho')?.textContent).toBe('valor de ferritina baixo');
+      expect(tela().querySelector('.busca__contagem')?.textContent?.trim()).toBe('3 resultados de exame encontrados');
+    });
+
+    it('cada resultado leva ao perfil do paciente certo, já na aba Exames', () => {
+      buscarExames([FERRITINA, SEM_NOME]);
+
+      const links = Array.from(tela().querySelectorAll<HTMLAnchorElement>('.resultado--exame')).map(a => a.getAttribute('href'));
+      expect(links).toEqual(['/patients/3?aba=exames', '/patients/5?aba=exames']);
+    });
+
+    it('sem resultado, cita o termo; com mais que o limite, pede para refinar', () => {
+      buscarExames([]);
+      expect(tela().querySelector('.busca__aviso--vazio h2')?.textContent).toBe('Nenhum resultado de exame menciona "ferritina"');
+
+      digitarEEsperar('ferritina baixa');
+      pedidoDeExames('ferritina baixa').flush(respostaDeExames([FERRITINA], 45));
+      fixture.detectChanges();
+      expect(tela().querySelector('.busca__contagem')?.textContent).toContain('Mostrando 1 de 45');
+    });
+
+    it('com falha, Tentar novamente repete nos resultados de exame', () => {
+      trocarPara(1);
+      digitarEEsperar('ferritina');
+      pedidoDeExames('ferritina').flush(null, { status: 500, statusText: 'erro' });
+      fixture.detectChanges();
+
+      tela().querySelector<HTMLButtonElement>('.busca__aviso--erro button')!.click();
+      pedidoDeExames('ferritina').flush(respostaDeExames([FERRITINA]));
+      fixture.detectChanges();
+
+      expect(tela().querySelectorAll('.resultado--exame').length).toBe(1);
+    });
+
+    it('voltar para Laudos busca o termo nos laudos e some com os resultados de exame', () => {
+      buscarExames([FERRITINA]);
+
+      trocarPara(0);
+      responder(pedido('ferritina'), resposta([DE_IA]));
+
+      expect(tela().querySelectorAll('.resultado--exame').length).toBe(0);
+      expect(tela().querySelectorAll('.resultado').length).toBe(1);
+    });
+
+    it('setas, Home e End trocam de aba e levam o foco', () => {
+      const lista = tela().querySelector<HTMLElement>('[role="tablist"]')!;
+
+      lista.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      fixture.detectChanges();
+      expect(abas()[1].getAttribute('aria-selected')).toBe('true');
+      expect(document.activeElement).toBe(abas()[1]);
+
+      lista.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+      fixture.detectChanges();
+      expect(abas()[0].getAttribute('aria-selected')).toBe('true');
+
+      lista.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+      fixture.detectChanges();
+      expect(abas()[1].getAttribute('aria-selected')).toBe('true');
+    });
+
+    it('voltar à tela reabre na mesma aba, com o termo e a busca refeita nos resultados de exame', () => {
+      buscarExames([FERRITINA]);
+
+      fixture.destroy();
+      fixture = TestBed.createComponent(ConsultationSearchComponent);
+      fixture.detectChanges();
+
+      expect(abas()[1].getAttribute('aria-selected')).toBe('true');
+      expect(tela().querySelector<HTMLInputElement>('input')?.value).toBe('ferritina');
+      pedidoDeExames('ferritina').flush(respostaDeExames([FERRITINA]));
+      fixture.detectChanges();
+      expect(tela().querySelectorAll('.resultado--exame').length).toBe(1);
       controle.expectNone(URL_DA_BUSCA);
     });
   });

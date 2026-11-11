@@ -2,12 +2,10 @@ import { inject } from '@angular/core';
 import { Routes } from '@angular/router';
 import { PatientListComponent } from './pages/patient-list/patient-list.component';
 import { PatientFormComponent } from './pages/patient-form/patient-form.component';
-import { PatientProfileComponent } from './pages/patient-profile/patient-profile.component';
 import { ConsultationStartComponent } from './pages/consultation-start/consultation-start.component';
 import { ConsultationRecordingComponent } from './pages/consultation-recording/consultation-recording.component';
 import { ConsultationProcessingComponent } from './pages/consultation-processing/consultation-processing.component';
 import { ConsultationReportComponent } from './pages/consultation-report/consultation-report.component';
-import { PrescriptionFormComponent } from './pages/prescription-form/prescription-form.component';
 import { authGuard, papelGuard, publicOnlyGuard } from './guards/auth.guard';
 import { perfilPacienteGuard } from './guards/perfil-paciente.guard';
 import { AuthService } from './services/auth.service';
@@ -15,6 +13,7 @@ import { AuthService } from './services/auth.service';
 const staff = papelGuard('medico', 'recepcionista');
 const medico = papelGuard('medico');
 const paciente = papelGuard('paciente');
+const receituario = () => import('./pages/prescription-form/prescription-form.component').then(m => m.PrescriptionFormComponent);
 const primeiroAcesso = () => import('./pages/primeiro-acesso/primeiro-acesso.component').then(m => m.PrimeiroAcessoComponent);
 
 export const routes: Routes = [
@@ -28,6 +27,11 @@ export const routes: Routes = [
   {
     path: 'portal',
     loadComponent: () => import('./pages/portal/portal.component').then(m => m.PortalComponent),
+    canActivate: [paciente]
+  },
+  {
+    path: 'portal/exames',
+    loadComponent: () => import('./pages/meus-exames/meus-exames.component').then(m => m.MeusExamesComponent),
     canActivate: [paciente]
   },
   {
@@ -58,7 +62,11 @@ export const routes: Routes = [
   { path: 'patients', component: PatientListComponent, canActivate: [staff] },
   { path: 'patients/new', component: PatientFormComponent, canActivate: [staff] },
   { path: 'patients/edit/:id', component: PatientFormComponent, canActivate: [staff] },
-  { path: 'patients/:id', component: PatientProfileComponent, canActivate: [perfilPacienteGuard] },
+  {
+    path: 'patients/:id',
+    loadComponent: () => import('./pages/patient-profile/patient-profile.component').then(m => m.PatientProfileComponent),
+    canActivate: [perfilPacienteGuard]
+  },
   { path: 'patients/:id/consultations/new', component: ConsultationStartComponent, canActivate: [medico] },
   { path: 'patients/:id/consultations/record', component: ConsultationRecordingComponent, canActivate: [medico] },
   {
@@ -68,8 +76,9 @@ export const routes: Routes = [
   },
   { path: 'patients/:id/consultations/:consultationId/process', component: ConsultationProcessingComponent, canActivate: [medico] },
   { path: 'patients/:id/consultations/:consultationId/report', component: ConsultationReportComponent, canActivate: [medico] },
-  { path: 'patients/:id/prescriptions/new', component: PrescriptionFormComponent, canActivate: [medico] },
-  { path: 'patients/:id/prescriptions/:prescriptionId/edit', component: PrescriptionFormComponent, canActivate: [medico] },
+  { path: 'patients/:id/prescriptions/new', loadComponent: receituario, canActivate: [medico] },
+  { path: 'patients/:id/prescriptions/:prescriptionId/edit', loadComponent: receituario, canActivate: [medico] },
+  { path: 'patients/:id/exam-requests/:requestId/edit', loadComponent: receituario, canActivate: [medico] },
   { path: '', pathMatch: 'full', redirectTo: () => inject(AuthService).rotaInicial() },
   { path: '**', loadComponent: () => import('./pages/not-found/not-found.component').then(m => m.NotFoundComponent) }
 ];

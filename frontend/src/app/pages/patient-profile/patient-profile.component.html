@@ -71,7 +71,21 @@
       </aside>
 
       <main class="history-main">
-        <div class="card history-card">
+        <div class="mv-abas" role="tablist" aria-label="Seções do prontuário" (keydown)="aoTeclarNaAba($event)">
+          @for (opcao of abas; track opcao.valor) {
+            <button
+              type="button"
+              role="tab"
+              class="mv-aba"
+              [id]="'aba-' + opcao.valor"
+              [attr.aria-selected]="aba() === opcao.valor"
+              [attr.aria-controls]="'painel-' + opcao.valor"
+              [attr.tabindex]="aba() === opcao.valor ? 0 : -1"
+              (click)="escolherAba(opcao.valor)">{{ opcao.rotulo }}</button>
+          }
+        </div>
+
+        <div class="card history-card" *ngIf="aba() === 'historico'" role="tabpanel" id="painel-historico" aria-labelledby="aba-historico">
           <div class="card-header">
             <h2>Histórico Clínico</h2>
             <div class="rx-header-actions">
@@ -101,7 +115,7 @@
 
         </div>
 
-        <div class="card history-card rx-card">
+        <div class="card history-card rx-card" *ngIf="aba() === 'receituario'" role="tabpanel" id="painel-receituario" aria-labelledby="aba-receituario">
           <div class="card-header">
             <h2>Receituário</h2>
             <div class="rx-header-actions">
@@ -135,6 +149,10 @@
           </div>
 
         </div>
+
+        @if (aba() === 'exames') {
+          <app-exames-do-paciente role="tabpanel" id="painel-exames" aria-labelledby="aba-exames" [pacienteId]="patientId" />
+        }
       </main>
 
     </div>
