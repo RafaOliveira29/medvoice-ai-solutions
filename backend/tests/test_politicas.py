@@ -15,6 +15,7 @@ from app.services.policies import (
     assert_pode_editar_consulta,
     assert_pode_editar_pedido,
     assert_pode_editar_receita,
+    assert_pode_gerenciar_contas,
     assert_pode_anexar_resultado,
     assert_pode_excluir_resultado,
     assert_pode_liberar_acesso,
@@ -233,6 +234,12 @@ POLITICAS_CLINICAS: dict[str, Callable[[], object]] = {
 def test_administrador_recebe_403_em_toda_regra_clinica(politica: Callable[[], object]) -> None:
     with pytest.raises(ForbiddenError):
         politica()
+
+def test_so_o_administrador_gerencia_contas() -> None:
+    assert assert_pode_gerenciar_contas(ADMINISTRADOR) is None
+    for papel in (Papel.MEDICO, Papel.RECEPCIONISTA, Papel.PACIENTE):
+        with pytest.raises(ForbiddenError):
+            assert_pode_gerenciar_contas(usuario(papel, patient_id=PRONTUARIO_DO_PACIENTE))
 
 def test_politica_nao_carrega_o_fastapi() -> None:
     codigo = "import sys, app.services.policies; print('fastapi' in sys.modules)"

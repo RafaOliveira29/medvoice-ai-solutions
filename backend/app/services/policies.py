@@ -71,6 +71,11 @@ def assert_pode_liberar_acesso(usuario: CurrentUser) -> None:
     if usuario.role not in (Papel.MEDICO, Papel.RECEPCIONISTA):
         raise ForbiddenError()
 
+# a gestão de contas é só do administrador; ele, por sua vez, não passa em nenhuma regra clínica acima
+def assert_pode_gerenciar_contas(usuario: CurrentUser) -> None:
+    if usuario.role is not Papel.ADMINISTRADOR:
+        raise ForbiddenError()
+
 def assert_pode_ver_paciente(usuario: CurrentUser, paciente_id: int) -> None:
     # médico e recepcionista atendem a clínica inteira; o paciente só enxerga o próprio prontuário
     if usuario.role in (Papel.MEDICO, Papel.RECEPCIONISTA):

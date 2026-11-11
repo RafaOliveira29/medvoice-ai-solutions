@@ -255,6 +255,26 @@ def test_conta_sem_senha_recebe_de_novo_o_link_de_primeiro_acesso(client: TestCl
     assert (novo_vale, antigo_vale) == (True, False)
     assert links(conta, TipoToken.RESET_SENHA) == 0
 
+@pytest.mark.parametrize("papel", [Papel.MEDICO, Papel.RECEPCIONISTA])
+def test_conta_de_equipe_sem_senha_recebe_o_link_de_redefinicao_e_cria_a_primeira_senha(
+    client: TestClient, email_falso: EmailFalso, papel: Papel
+) -> None:
+    dados_de_medico = {"crm": "000099-SP", "specialty": "clinica_geral"} if papel is Papel.MEDICO else {}
+    with SessionLocal() as db:
+        conta = UserRepository(db).create(
+            User(name="Conta da Equipe", email=EMAIL_DA_CONTA, role=papel, **dados_de_medico)
+        ).id
+    senha = nova_senha()
+
+    resposta = pedir(client)
+    redefinida = redefinir(client, email_falso.token(0), senha)
+
+    assert resposta.status_code == 202
+    assert email_falso.aponta_para(0, "redefinir-senha")
+    assert links(conta, TipoToken.PRIMEIRO_ACESSO) == 0
+    assert redefinida.status_code == 204
+    assert entrar(client, senha).status_code == 200
+
 def test_conta_desativada_nao_recebe_nada(client: TestClient, email_falso: EmailFalso) -> None:
     conta = criar_conta(nova_senha(), ativa=False)
 

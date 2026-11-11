@@ -1,9 +1,15 @@
 from datetime import datetime
 from typing import Optional
-from sqlalchemy import case, func, select, update
+from sqlalchemy import case, exists, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Query, Session
+from app.models.appointment import Appointment
+from app.models.consultation import Consultation
+from app.models.doctor_schedule import DoctorSchedule
 from app.models.enums import Especialidade, Papel
+from app.models.exam_request import ExamRequest
+from app.models.exam_result import ExamResult
+from app.models.prescription import Prescription
 from app.models.user import User
 
 class UserRepository:
@@ -25,6 +31,42 @@ class UserRepository:
     def _medicos_ativos(self) -> Query:
         return self.db.query(User).filter(User.role == Papel.MEDICO, User.is_active.is_(True))
 
+    def listar(self, role: Optional[Papel], ativo: Optional[bool]) -> list[User]:
+        consulta = self.db.query(User)
+        if role is not None:
+            consulta = consulta.filter(User.role == role)
+        if ativo is not None:
+            consulta = consulta.filter(User.is_active.is_(ativo))
+        return consulta.order_by(User.name, User.id).all()
+
+    # populate_existing: quem esperou a trava relê a conta como o pedido anterior a deixou
+    def get_by_id_para_atualizar(self, user_id: int) -> Optional[User]:
+        return self.db.query(User).filter(User.id == user_id).with_for_update().populate_existing().first()
+
+    def get_by_crm(self, crm: str) -> Optional[User]:
+        return self.db.query(User).filter(User.crm == crm).first()
+
+    # as mesmas tabelas das FKs com RESTRICT para users: a conta que aparece numa delas não sai do banco
+    def tem_registros(self, user_id: int) -> bool:
+        return self.db.execute(
+            select(
+                or_(
+                    exists().where(Consultation.medico_id == user_id),
+                    exists().where(Prescription.medico_id == user_id),
+                    exists().where(ExamRequest.medico_id == user_id),
+                    exists().where(ExamResult.enviado_por_user_id == user_id),
+                    exists().where(DoctorSchedule.medico_id == user_id),
+                    exists().where(
+                        or_(
+                            Appointment.medico_id == user_id,
+                            Appointment.criado_por_user_id == user_id,
+                            Appointment.cancelado_por_user_id == user_id,
+                        )
+                    ),
+                )
+            )
+        ).scalar_one()
+
     def get_by_email(self, email: str) -> Optional[User]:
         return self.db.query(User).filter(func.lower(User.email) == email.strip().lower()).first()
 
@@ -41,6 +83,27 @@ class UserRepository:
         self.db.add(user)
         self._flush()
         return user
+
+    def alterar(self, user: User, campos: dict[str, object]) -> None:
+        for campo, valor in campos.items():
+            setattr(user, campo, valor)
+        self._flush()
+
+    def definir_ativo(self, user_id: int, ativo: bool) -> None:
+        valores: dict[str, object] = {"is_active": ativo}
+        # inativar derruba a sessão aberta já na requisição seguinte, como o logout
+        if not ativo:
+            valores["token_version"] = User.token_version + 1
+        self.db.execute(
+            update(User).where(User.id == user_id).values(**valores).execution_options(synchronize_session=False)
+        )
+
+    def excluir(self, user: User) -> None:
+        self.db.delete(user)
+        self._flush()
+
+    def confirmar(self) -> None:
+        self._commit()
 
     def trocar_email(self, user: User, email: str) -> None:
         user.email = email

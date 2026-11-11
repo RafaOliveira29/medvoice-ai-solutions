@@ -11,6 +11,7 @@ STAFF = frozenset({Papel.MEDICO, Papel.RECEPCIONISTA})
 PACIENTE = frozenset({Papel.PACIENTE})
 RECEPCAO = frozenset({Papel.RECEPCIONISTA})
 ATENDIMENTO = frozenset({Papel.MEDICO, Papel.RECEPCIONISTA, Papel.PACIENTE})
+ADMIN = frozenset({Papel.ADMINISTRADOR})
 
 # quem passa em cada rota de domínio pelo papel (o dono do registro é conferido depois, nos services);
 # rota nova sem linha aqui faz o teste falhar, e o administrador fora de uma linha tem de receber 403 nela
@@ -64,11 +65,19 @@ MATRIZ = {
     ("PATCH", "/me/appointments/{appointment_id}/status"): PACIENTE,
     ("GET", "/doctors"): ATENDIMENTO,
     ("GET", "/doctors/{medico_id}/free-slots"): ATENDIMENTO,
+    ("GET", "/admin/users"): ADMIN,
+    ("GET", "/admin/users/{user_id}"): ADMIN,
+    ("POST", "/admin/users"): ADMIN,
+    ("PUT", "/admin/users/{user_id}"): ADMIN,
+    ("POST", "/admin/users/{user_id}/inativar"): ADMIN,
+    ("POST", "/admin/users/{user_id}/ativar"): ADMIN,
+    ("DELETE", "/admin/users/{user_id}"): ADMIN,
+    ("POST", "/admin/users/{user_id}/link-de-senha"): ADMIN,
 }
 
 PREFIXOS_DE_DOMINIO = (
     "/patients", "/consultations", "/prescriptions", "/exam-requests", "/exam-results", "/me", "/appointments",
-    "/doctors",
+    "/doctors", "/admin",
 )
 ID_INEXISTENTE = "999999"
 CORPO_403 = {"detail": str(ForbiddenError())}

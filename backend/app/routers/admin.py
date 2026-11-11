@@ -1,0 +1,73 @@
+from typing import Optional
+from fastapi import APIRouter, Depends, status
+from sqlalchemy.orm import Session
+from app.database import get_db
+from app.dependencies.auth import require_admin
+from app.dependencies.cache import sem_cache
+from app.models.enums import Papel
+from app.schemas.access import AccessLinkResponse
+from app.schemas.admin import AdminUserCreate, AdminUserResponse, AdminUserUpdate
+from app.schemas.auth import CurrentUser
+from app.services.admin import AdminService
+
+# o guard no próprio router, como o do portal: rota nova aqui já nasce só para o administrador
+router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin)])
+
+@router.get("/users", response_model=list[AdminUserResponse])
+def read_users(
+    role: Optional[Papel] = None,
+    ativo: Optional[bool] = None,
+    usuario: CurrentUser = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> list[AdminUserResponse]:
+    return AdminService(db).listar(usuario, role, ativo)
+
+@router.get("/users/{user_id}", response_model=AdminUserResponse)
+def read_user(
+    user_id: int, usuario: CurrentUser = Depends(require_admin), db: Session = Depends(get_db)
+) -> AdminUserResponse:
+    return AdminService(db).ver(user_id, usuario)
+
+@router.post("/users", response_model=AdminUserResponse, status_code=status.HTTP_201_CREATED)
+def create_user(
+    dados: AdminUserCreate, usuario: CurrentUser = Depends(require_admin), db: Session = Depends(get_db)
+) -> AdminUserResponse:
+    return AdminService(db).criar(dados, usuario)
+
+@router.put("/users/{user_id}", response_model=AdminUserResponse)
+def update_user(
+    user_id: int, dados: AdminUserUpdate, usuario: CurrentUser = Depends(require_admin), db: Session = Depends(get_db)
+) -> AdminUserResponse:
+    return AdminService(db).editar(user_id, dados, usuario)
+
+@router.post("/users/{user_id}/inativar", response_model=AdminUserResponse)
+def deactivate_user(
+    user_id: int, usuario: CurrentUser = Depends(require_admin), db: Session = Depends(get_db)
+) -> AdminUserResponse:
+    return AdminService(db).inativar(user_id, usuario)
+
+@router.post("/users/{user_id}/ativar", response_model=AdminUserResponse)
+def activate_user(
+    user_id: int, usuario: CurrentUser = Depends(require_admin), db: Session = Depends(get_db)
+) -> AdminUserResponse:
+    return AdminService(db).ativar(user_id, usuario)
+
+@router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_user(
+    user_id: int,
+    confirmacao: Optional[str] = None,
+    usuario: CurrentUser = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> None:
+    AdminService(db).excluir(user_id, confirmacao, usuario)
+
+@router.post(
+    "/users/{user_id}/link-de-senha",
+    response_model=AccessLinkResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(sem_cache)],
+)
+def create_password_link(
+    user_id: int, usuario: CurrentUser = Depends(require_admin), db: Session = Depends(get_db)
+) -> AccessLinkResponse:
+    return AdminService(db).gerar_link_de_senha(user_id, usuario)
