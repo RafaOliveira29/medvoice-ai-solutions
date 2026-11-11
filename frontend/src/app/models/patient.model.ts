@@ -11,3 +11,8 @@ export interface Patient {
   created_at?: string;
   acesso_ativo?: boolean;
 }
+
+export interface PaginaDePacientes {
+  total: number;
+  resultados: Patient[];
+}

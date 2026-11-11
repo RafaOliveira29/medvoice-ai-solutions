@@ -17,6 +17,7 @@ LOGADO = frozenset({Papel.MEDICO, Papel.RECEPCIONISTA, Papel.PACIENTE})
 MATRIZ = {
     ("POST", "/patients/"): STAFF,
     ("GET", "/patients/"): STAFF,
+    ("GET", "/patients/busca"): STAFF,
     ("GET", "/patients/{patient_id}"): STAFF,
     ("GET", "/patients/{patient_id}/consultations"): MEDICO,
     ("POST", "/patients/{patient_id}/consultations/import"): MEDICO,
