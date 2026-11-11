@@ -1,4 +1,20 @@
-import { dataLocal, deDataLocal, diaDaSemanaCurto, diaEMes, diaLocalDe, diasDaSemana, ehDiaValido, intervaloDaSemana, mesmoDiaLocal, somarDias } from './data-local';
+import {
+  dataLocal,
+  deDataLocal,
+  diaDaSemanaCurto,
+  diaEMes,
+  diaLocalDe,
+  diasDaSemana,
+  diasDoMes,
+  ehDiaValido,
+  gradeDoMes,
+  intervaloDaSemana,
+  mesEAno,
+  mesmoDiaLocal,
+  nomeDoMes,
+  somarDias,
+  somarMeses
+} from './data-local';
 
 describe('data local da agenda', () => {
   it('às 23h30 a data continua sendo a do relógio local, não a do UTC', () => {
@@ -41,6 +57,28 @@ describe('data local da agenda', () => {
   it('nomeia o dia da semana em português e mostra dia/mês', () => {
     expect(diasDaSemana('2026-11-04').map(diaDaSemanaCurto)).toEqual(['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom']);
     expect(diaEMes('2026-11-06')).toBe('06/11');
+  });
+
+  it('soma meses e, do dia 31, cai no último dia do mês mais curto', () => {
+    expect(somarMeses('2026-11-11', 1)).toBe('2026-12-11');
+    expect(somarMeses('2026-01-31', 1)).toBe('2026-02-28');
+    expect(somarMeses('2026-03-31', -1)).toBe('2026-02-28');
+    expect(somarMeses('2026-12-15', 1)).toBe('2027-01-15');
+  });
+
+  it('o mês tem os seus dias, e a grade vai da segunda antes do dia 1 ao domingo depois do último', () => {
+    const novembro = diasDoMes('2026-11-11');
+    const grade = gradeDoMes('2026-11-11');
+
+    expect([novembro.length, novembro[0], novembro[29]]).toEqual([30, '2026-11-01', '2026-11-30']);
+    expect(diasDoMes('2028-02-10')).toHaveLength(29);
+    expect([grade.length, grade[0], grade[41]]).toEqual([42, '2026-10-26', '2026-12-06']);
+    expect(gradeDoMes('2027-02-01')).toHaveLength(28);
+  });
+
+  it('nomeia o mês em português', () => {
+    expect(nomeDoMes('2026-11-11')).toBe('novembro');
+    expect(mesEAno('2026-03-02')).toBe('março de 2026');
   });
 
   it('o intervalo da semana vai da segunda ao domingo, também quando atravessa o mês', () => {

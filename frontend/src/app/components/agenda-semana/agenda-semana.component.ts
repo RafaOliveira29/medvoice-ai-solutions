@@ -1,6 +1,12 @@
 import { Component, ChangeDetectionStrategy, computed, input, output } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { Appointment, ICONE_STATUS_AGENDAMENTO, ROTULO_STATUS_AGENDAMENTO } from '../../models/appointment.model';
+import {
+  Appointment,
+  CONTAM_NA_AGENDA,
+  ICONE_STATUS_AGENDAMENTO,
+  ROTULO_STATUS_AGENDAMENTO,
+  quantosAgendamentos
+} from '../../models/appointment.model';
 import { diaDaSemanaCurto, diaEMes, diaLocalDe } from '../../utils/data-local';
 
 interface DiaDaSemana {
@@ -35,7 +41,7 @@ export class AgendaSemanaComponent {
       return {
         dia,
         titulo: `${diaDaSemanaCurto(dia)}, ${diaEMes(dia)}`,
-        quantidade: agendamentos.length === 1 ? '1 agendamento' : `${agendamentos.length} agendamentos`,
+        quantidade: quantosAgendamentos(agendamentos.filter(agendamento => CONTAM_NA_AGENDA.includes(agendamento.status)).length),
         agendamentos
       };
     });

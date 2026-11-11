@@ -1,0 +1,204 @@
+@use '../status-agendamento' as status;
+
+:host {
+  display: block;
+  container-type: inline-size;
+}
+
+.mes__calendario {
+  display: none;
+  flex-direction: column;
+  gap: var(--mv-esp-2);
+}
+
+.mes__legenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mv-esp-2);
+  list-style: none;
+}
+
+.mes__cabecalho {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--mv-esp-1);
+  color: var(--mv-cor-texto-suave);
+  font-size: var(--mv-texto-xs);
+  font-weight: var(--mv-peso-forte);
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.mes__grade {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--mv-esp-1);
+  list-style: none;
+}
+
+.mes__celula {
+  display: flex;
+  min-width: 0;
+  min-height: 5.5rem;
+  border: 1px solid var(--mv-cor-borda);
+  border-radius: var(--mv-raio-md);
+  background: var(--mv-cor-superficie);
+  overflow: hidden;
+
+  &.is-fora {
+    border-style: dashed;
+    background: transparent;
+    color: var(--mv-cor-texto-suave);
+
+    .mes__numero {
+      padding: var(--mv-esp-2);
+      opacity: 0.6;
+    }
+  }
+
+  &.is-hoje {
+    border-color: var(--mv-cor-primaria);
+  }
+}
+
+.mes__dia {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--mv-esp-1);
+  min-width: 0;
+  padding: var(--mv-esp-2);
+  border: 0;
+  background: transparent;
+  color: var(--mv-cor-texto);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--mv-cor-primaria-suave);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: inset var(--mv-foco);
+  }
+}
+
+.mes__numero {
+  min-width: 1.75rem;
+  font-weight: var(--mv-peso-forte);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.75rem;
+  text-align: center;
+
+  .is-hoje & {
+    border-radius: var(--mv-raio-redondo);
+    background: var(--mv-cor-primaria);
+    color: var(--mv-cor-superficie);
+  }
+}
+
+.mes__contagem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mv-esp-1);
+  max-width: 100%;
+  padding: 0 var(--mv-esp-2);
+  border-radius: var(--mv-raio-redondo);
+  font-size: var(--mv-texto-xs);
+  font-weight: var(--mv-peso-forte);
+  line-height: 1.5rem;
+  white-space: nowrap;
+
+  svg {
+    width: 0.875rem;
+    height: 0.875rem;
+    flex-shrink: 0;
+  }
+
+  @each $status, $cores in status.$cor-do-status {
+    &.is-#{$status} {
+      background: status.fundo($cores);
+      color: status.cor($cores);
+    }
+  }
+}
+
+.mes__rotulo {
+  display: none;
+}
+
+.mes__lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mv-esp-2);
+  list-style: none;
+}
+
+.mes__linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mv-esp-2);
+  width: 100%;
+  min-height: 2.75rem;
+  padding: var(--mv-esp-2) var(--mv-esp-3);
+  border: 1px solid var(--mv-cor-borda);
+  border-radius: var(--mv-raio-lg);
+  background: var(--mv-cor-superficie);
+  color: var(--mv-cor-texto);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover,
+  &.is-hoje {
+    background: var(--mv-cor-primaria-suave);
+  }
+
+  &.is-hoje {
+    border-color: var(--mv-cor-primaria);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--mv-foco);
+  }
+}
+
+.mes__titulo {
+  font-weight: var(--mv-peso-forte);
+}
+
+.mes__contagens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mv-esp-1);
+}
+
+.mes__vazio {
+  padding: var(--mv-esp-5) var(--mv-esp-4);
+  border: 1px solid var(--mv-cor-borda);
+  border-radius: var(--mv-raio-lg);
+  background: var(--mv-cor-superficie);
+  color: var(--mv-cor-texto-suave);
+}
+
+@container (min-width: 40rem) {
+  .mes__calendario {
+    display: flex;
+  }
+
+  .mes__resumo {
+    display: none;
+  }
+}
+
+@container (min-width: 56rem) {
+  .mes__rotulo {
+    display: inline;
+  }
+}

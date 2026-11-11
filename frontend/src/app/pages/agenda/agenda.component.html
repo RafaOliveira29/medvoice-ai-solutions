@@ -64,7 +64,7 @@
     }
 
     @case ('sem-medicos') {
-      <p class="agenda__estado" role="status">Nenhum médico cadastrado para mostrar a semana.</p>
+      <p class="agenda__estado" role="status">{{ mensagemSemMedicos() }}</p>
     }
 
     @case ('erro') {
@@ -82,6 +82,12 @@
             [agendamentos]="agendamentos()"
             [hoje]="hoje()"
             (escolher)="abrirDia($event)"></app-agenda-semana>
+        } @else if (visao() === 'mes') {
+          <app-agenda-mes
+            [dia]="diaSelecionado()"
+            [agendamentos]="agendamentos()"
+            [hoje]="hoje()"
+            (escolher)="abrirDia($event)"></app-agenda-mes>
         } @else if (doDia().length === 0) {
           <p class="agenda__estado agenda__vazio">Nenhum agendamento em {{ rotuloDoDia() }}.</p>
         } @else {

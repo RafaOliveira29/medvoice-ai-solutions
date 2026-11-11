@@ -37,6 +37,38 @@ export function diaEMes(dia: string): string {
   return `${diaDoMes}/${mes}`;
 }
 
+// Do dia 31 para um mês mais curto, cai no último dia dele em vez de pular para o mês seguinte.
+export function somarMeses(dia: string, meses: number): string {
+  const data = deDataLocal(dia);
+  const ultimo = new Date(data.getFullYear(), data.getMonth() + meses + 1, 0).getDate();
+  return dataLocal(new Date(data.getFullYear(), data.getMonth() + meses, Math.min(data.getDate(), ultimo)));
+}
+
+export function diasDoMes(dia: string): string[] {
+  const data = deDataLocal(dia);
+  const total = new Date(data.getFullYear(), data.getMonth() + 1, 0).getDate();
+  return Array.from({ length: total }, (_, indice) => dataLocal(new Date(data.getFullYear(), data.getMonth(), indice + 1)));
+}
+
+export function gradeDoMes(dia: string): string[] {
+  const dias = diasDoMes(dia);
+  const inicio = diasDaSemana(dias[0])[0];
+  const fim = diasDaSemana(dias[dias.length - 1])[6];
+  const grade: string[] = [];
+  for (let atual = inicio; atual <= fim; atual = somarDias(atual, 1)) grade.push(atual);
+  return grade;
+}
+
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'] as const;
+
+export function nomeDoMes(dia: string): string {
+  return MESES[deDataLocal(dia).getMonth()];
+}
+
+export function mesEAno(dia: string): string {
+  return `${nomeDoMes(dia)} de ${dia.slice(0, 4)}`;
+}
+
 export function intervaloDaSemana(dia: string): string {
   const dias = diasDaSemana(dia);
   return `${diaEMes(dias[0])} a ${diaEMes(dias[6])}`;

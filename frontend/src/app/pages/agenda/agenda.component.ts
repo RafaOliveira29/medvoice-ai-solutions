@@ -4,6 +4,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription, interval } from 'rxjs';
+import { AgendaMesComponent } from '../../components/agenda-mes/agenda-mes.component';
 import { AgendaSemanaComponent } from '../../components/agenda-semana/agenda-semana.component';
 import { AppointmentCardComponent } from '../../components/appointment-card/appointment-card.component';
 import { FaixaDeDiasComponent } from '../../components/faixa-de-dias/faixa-de-dias.component';
@@ -11,13 +12,26 @@ import { AuthService } from '../../services/auth.service';
 import { AppointmentService } from '../../services/appointment.service';
 import { DoctorService } from '../../services/doctor.service';
 import { MENSAGEM_SEM_PRONTUARIO, semProntuario } from '../../services/me.service';
-import { Appointment, StatusPorAcao } from '../../models/appointment.model';
+import { Appointment, CONTAM_NA_AGENDA, StatusPorAcao } from '../../models/appointment.model';
 import { Medico, ROTULO_ESPECIALIDADE } from '../../models/doctor.model';
-import { Papel, StatusAgendamento } from '../../models/enums';
-import { dataLocal, diaDaSemanaCurto, diaEMes, diaLocalDe, diasDaSemana, ehDiaValido, intervaloDaSemana, mesmoDiaLocal, somarDias } from '../../utils/data-local';
+import { Papel } from '../../models/enums';
+import {
+  dataLocal,
+  diaDaSemanaCurto,
+  diaEMes,
+  diaLocalDe,
+  diasDaSemana,
+  diasDoMes,
+  ehDiaValido,
+  intervaloDaSemana,
+  mesEAno,
+  mesmoDiaLocal,
+  somarDias,
+  somarMeses
+} from '../../utils/data-local';
 
 type Estado = 'carregando' | 'pronto' | 'sem-prontuario' | 'sem-medicos' | 'erro';
-export type Visao = 'dia' | 'semana';
+export type Visao = 'dia' | 'semana' | 'mes';
 
 interface OpcaoDeVisao {
   valor: Visao;
@@ -25,19 +39,21 @@ interface OpcaoDeVisao {
 }
 
 interface Navegacao {
-  passo: number;
+  andar: (dia: string, sentido: 1 | -1) => string;
   anterior: string;
   proximo: string;
 }
 
 const VISOES: readonly OpcaoDeVisao[] = [
   { valor: 'dia', rotulo: 'Dia' },
-  { valor: 'semana', rotulo: 'Semana' }
+  { valor: 'semana', rotulo: 'Semana' },
+  { valor: 'mes', rotulo: 'Mês' }
 ];
 
 const NAVEGACAO: Record<Visao, Navegacao> = {
-  dia: { passo: 1, anterior: 'Dia anterior', proximo: 'Próximo dia' },
-  semana: { passo: 7, anterior: 'Semana anterior', proximo: 'Próxima semana' }
+  dia: { andar: (dia, sentido) => somarDias(dia, sentido), anterior: 'Dia anterior', proximo: 'Próximo dia' },
+  semana: { andar: (dia, sentido) => somarDias(dia, 7 * sentido), anterior: 'Semana anterior', proximo: 'Próxima semana' },
+  mes: { andar: (dia, sentido) => somarMeses(dia, sentido), anterior: 'Mês anterior', proximo: 'Próximo mês' }
 };
 
 const TITULO_POR_PAPEL: Record<Papel, string> = {
@@ -46,13 +62,12 @@ const TITULO_POR_PAPEL: Record<Papel, string> = {
   paciente: 'Meus agendamentos'
 };
 
-const CONTAM_NA_FAIXA: readonly StatusAgendamento[] = ['agendado', 'confirmado', 'realizado'];
 const RELOGIO_MS = 60_000;
 
 @Component({
   selector: 'app-agenda',
   standalone: true,
-  imports: [NgFor, RouterLink, AgendaSemanaComponent, AppointmentCardComponent, FaixaDeDiasComponent],
+  imports: [NgFor, RouterLink, AgendaMesComponent, AgendaSemanaComponent, AppointmentCardComponent, FaixaDeDiasComponent],
   templateUrl: './agenda.component.html',
   styleUrls: ['./agenda.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -92,17 +107,31 @@ export class AgendaComponent implements OnInit {
   readonly hoje = computed(() => dataLocal(this.agora()));
   readonly semana = computed(() => diasDaSemana(this.diaSelecionado()));
   readonly rotuloDoDia = computed(() => `${diaDaSemanaCurto(this.diaSelecionado())}, ${diaEMes(this.diaSelecionado())}`);
-  readonly rotuloDoPeriodo = computed(() => (this.visao() === 'semana' ? intervaloDaSemana(this.diaSelecionado()) : this.rotuloDoDia()));
+  readonly periodo = computed<readonly [string, string]>(() => {
+    if (this.visao() === 'mes') {
+      const dias = diasDoMes(this.diaSelecionado());
+      return [dias[0], dias[dias.length - 1]];
+    }
+    const semana = this.semana();
+    return [semana[0], semana[6]];
+  });
+  readonly rotuloDoPeriodo = computed(() => {
+    const visao = this.visao();
+    if (visao === 'mes') return mesEAno(this.diaSelecionado());
+    return visao === 'semana' ? intervaloDaSemana(this.diaSelecionado()) : this.rotuloDoDia();
+  });
   readonly navegacao = computed(() => NAVEGACAO[this.visao()]);
-  readonly mostraHoje = computed(() =>
-    this.visao() === 'semana' ? this.semana().includes(this.hoje()) : this.diaSelecionado() === this.hoje()
-  );
+  readonly mostraHoje = computed(() => {
+    const [inicio, fim] = this.periodo();
+    return this.visao() === 'dia' ? this.diaSelecionado() === this.hoje() : inicio <= this.hoje() && this.hoje() <= fim;
+  });
+  readonly mensagemSemMedicos = computed(() => `Nenhum médico cadastrado para mostrar ${this.visao() === 'mes' ? 'o mês' : 'a semana'}.`);
   // Semana e mês da recepção são de um médico só: somar agendas mostraria horários de pessoas diferentes como se fossem um.
   readonly exigeMedico = computed(() => this.papel() === 'recepcionista' && this.visao() !== 'dia');
 
   readonly contagem = computed(() =>
     this.agendamentos()
-      .filter(agendamento => CONTAM_NA_FAIXA.includes(agendamento.status))
+      .filter(agendamento => CONTAM_NA_AGENDA.includes(agendamento.status))
       .reduce<Record<string, number>>((porDia, agendamento) => {
         const dia = diaLocalDe(agendamento.inicio);
         porDia[dia] = (porDia[dia] ?? 0) + 1;
@@ -128,12 +157,12 @@ export class AgendaComponent implements OnInit {
 
   carregar(): void {
     if (!this.escolherMedicoDaVisao()) return;
-    const semana = this.semana();
+    const [inicio, fim] = this.periodo();
     const periodo = this.chaveDoPeriodo();
     this.carregamento?.unsubscribe();
     this.estado.set('carregando');
     this.aviso.set('');
-    this.carregamento = this.agenda.listar(semana[0], semana[6], this.medicoId())
+    this.carregamento = this.agenda.listar(inicio, fim, this.medicoId())
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: agendamentos => {
@@ -171,11 +200,11 @@ export class AgendaComponent implements OnInit {
   }
 
   anterior(): void {
-    this.escolherDia(somarDias(this.diaSelecionado(), -this.navegacao().passo));
+    this.escolherDia(this.navegacao().andar(this.diaSelecionado(), -1));
   }
 
   proximo(): void {
-    this.escolherDia(somarDias(this.diaSelecionado(), this.navegacao().passo));
+    this.escolherDia(this.navegacao().andar(this.diaSelecionado(), 1));
   }
 
   irParaHoje(): void {
@@ -272,8 +301,8 @@ export class AgendaComponent implements OnInit {
   }
 
   private chaveDoPeriodo(): string {
-    const semana = this.semana();
-    return `${semana[0]}|${semana[6]}|${this.medicoId() ?? ''}`;
+    const [inicio, fim] = this.periodo();
+    return `${inicio}|${fim}|${this.medicoId() ?? ''}`;
   }
 
   private visaoPedida(): Visao {

@@ -48,7 +48,7 @@ describe('AgendaSemanaComponent', () => {
     return Array.from(elemento.querySelectorAll(seletor)).map(item => item.textContent?.trim() ?? '');
   }
 
-  it('mostra os sete dias, de segunda a domingo, com a contagem de cada um', () => {
+  it('mostra os sete dias, de segunda a domingo, contando só o que ocupa ou aconteceu', () => {
     expect(dias().map(dia => dia.querySelector('.semana__titulo')?.textContent)).toEqual([
       'seg, 02/11',
       'ter, 03/11',
@@ -61,15 +61,15 @@ describe('AgendaSemanaComponent', () => {
     expect(dias().map(dia => dia.querySelector('.semana__quantidade')?.textContent)).toEqual([
       '1 agendamento',
       '0 agendamentos',
-      '3 agendamentos',
+      '2 agendamentos',
       '0 agendamentos',
-      '1 agendamento',
+      '0 agendamentos',
       '0 agendamentos',
       '0 agendamentos'
     ]);
   });
 
-  it('lista os agendamentos do dia em ordem de horário, com o status em texto e ícone', () => {
+  it('lista todos os agendamentos do dia em ordem de horário, cancelado e falta inclusive, com o status em texto e ícone', () => {
     const quarta = dias()[2];
 
     expect(textos(quarta, '.semana__hora')).toEqual(['09:00', '11:00', '14:00']);
@@ -86,7 +86,7 @@ describe('AgendaSemanaComponent', () => {
     const botoes = Array.from(tela.querySelectorAll<HTMLButtonElement>('.semana__abrir'));
 
     expect(botoes.map(botao => botao.getAttribute('aria-current'))).toEqual([null, null, 'date', null, null, null, null]);
-    expect(botoes[4].getAttribute('aria-label')).toBe('sex, 06/11: 1 agendamento. Abrir o dia');
+    expect(botoes[2].getAttribute('aria-label')).toBe('qua, 04/11: 2 agendamentos. Abrir o dia');
 
     botoes[4].click();
 

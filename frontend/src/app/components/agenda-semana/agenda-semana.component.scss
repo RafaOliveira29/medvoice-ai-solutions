@@ -1,12 +1,4 @@
-@use 'sass:list';
-
-$cor-do-status: (
-  agendado: (var(--mv-cor-info), var(--mv-cor-info-suave)),
-  confirmado: (var(--mv-cor-primaria), var(--mv-cor-primaria-suave)),
-  realizado: (var(--mv-cor-sucesso), var(--mv-cor-sucesso-suave)),
-  cancelado: (var(--mv-cor-neutro), var(--mv-cor-neutro-suave)),
-  faltou: (var(--mv-cor-alerta), var(--mv-cor-alerta-suave))
-);
+@use '../status-agendamento' as status;
 
 :host {
   display: block;
@@ -92,13 +84,13 @@ $cor-do-status: (
   background: var(--mv-cor-fundo);
   font-size: var(--mv-texto-sm);
 
-  @each $status, $cores in $cor-do-status {
+  @each $status, $cores in status.$cor-do-status {
     &.is-#{$status} {
-      border-left-color: list.nth($cores, 1);
+      border-left-color: status.cor($cores);
 
       .semana__status {
-        background: list.nth($cores, 2);
-        color: list.nth($cores, 1);
+        background: status.fundo($cores);
+        color: status.cor($cores);
       }
     }
   }

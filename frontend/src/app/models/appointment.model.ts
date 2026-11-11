@@ -24,6 +24,13 @@ export const ROTULO_STATUS_AGENDAMENTO: Record<StatusAgendamento, string> = {
   faltou: 'Faltou'
 };
 
+// Cancelado e falta não ocupam o médico: a contagem de qualquer visão da agenda soma só o que ocupa ou aconteceu.
+export const CONTAM_NA_AGENDA: readonly StatusAgendamento[] = ['agendado', 'confirmado', 'realizado'];
+
+export function quantosAgendamentos(quantidade: number): string {
+  return quantidade === 1 ? '1 agendamento' : `${quantidade} agendamentos`;
+}
+
 export const ICONE_STATUS_AGENDAMENTO: Record<StatusAgendamento, string> = {
   agendado: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z',
   confirmado: 'M5 13l4 4L19 7',

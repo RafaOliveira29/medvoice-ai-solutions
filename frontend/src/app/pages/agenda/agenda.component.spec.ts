@@ -357,7 +357,8 @@ describe('AgendaComponent', () => {
 
     expect(visoes().map(item => [item.textContent?.trim(), item.getAttribute('aria-pressed')])).toEqual([
       ['Dia', 'true'],
-      ['Semana', 'false']
+      ['Semana', 'false'],
+      ['Mês', 'false']
     ]);
     await clicar(visoes()[1]);
     controle.expectNone(req => req.url === `${API}/appointments`);
@@ -463,5 +464,85 @@ describe('AgendaComponent', () => {
     expect(tela.querySelector('.agenda__visoes')).toBeNull();
     expect(tela.querySelector('app-faixa-de-dias')).toBeTruthy();
     expect(tela.querySelector('.agenda__dia')?.textContent).toBe('sex, 06/11');
+  });
+
+  function periodoPedido(pedido: TestRequest): [string | null, string | null] {
+    return [pedido.request.params.get('data_inicio'), pedido.request.params.get('data_fim')];
+  }
+
+  it('o médico troca para o Mês, que pede do dia 1 ao último, e as setas andam um mês', async () => {
+    await abrirNaRota('medico', '/agenda');
+    await responder(pedidoDaSemana(`${API}/appointments`), SEMANA);
+
+    await clicar(visoes()[2]);
+    const mes = pedidoDaSemana(`${API}/appointments`);
+
+    expect(periodoPedido(mes)).toEqual(['2026-11-01', '2026-11-30']);
+    await responder(mes, SEMANA);
+    expect(urlAtual()).toBe('/agenda?visao=mes');
+    expect(tela.querySelector('.agenda__dia')?.textContent).toBe('novembro de 2026');
+    expect(tela.querySelectorAll('.mes__grade .mes__dia')).toHaveLength(30);
+    expect(tela.querySelector('app-faixa-de-dias')).toBeNull();
+    expect(botao('Hoje').disabled).toBe(true);
+
+    await clicar(tela.querySelector<HTMLButtonElement>('[aria-label="Próximo mês"]')!);
+    const dezembro = pedidoDaSemana(`${API}/appointments`);
+
+    expect(periodoPedido(dezembro)).toEqual(['2026-12-01', '2026-12-31']);
+    await responder(dezembro, []);
+    expect(tela.querySelector('.agenda__dia')?.textContent).toBe('dezembro de 2026');
+    expect(tela.querySelector('[aria-label="Mês anterior"]')).toBeTruthy();
+    expect(botao('Hoje').disabled).toBe(false);
+  });
+
+  it('aberta no dia 31 com ?visao=mes, o próximo mês para no último dia dele', async () => {
+    await abrirNaRota('medico', '/agenda?dia=2026-10-31&visao=mes');
+    const outubro = pedidoDaSemana(`${API}/appointments`);
+
+    expect(periodoPedido(outubro)).toEqual(['2026-10-01', '2026-10-31']);
+    await responder(outubro, []);
+    await clicar(tela.querySelector<HTMLButtonElement>('[aria-label="Próximo mês"]')!);
+    const novembro = pedidoDaSemana(`${API}/appointments`);
+
+    expect(periodoPedido(novembro)).toEqual(['2026-11-01', '2026-11-30']);
+    await responder(novembro, []);
+    expect(tela.querySelector<HTMLInputElement>('.agenda__data')!.value).toBe('2026-11-30');
+  });
+
+  it('tocar num dia do Mês abre a Dia dele, que pede a semana do dia', async () => {
+    await abrirNaRota('medico', '/agenda?visao=mes');
+    await responder(pedidoDaSemana(`${API}/appointments`), SEMANA);
+
+    await clicar(Array.from(tela.querySelectorAll<HTMLButtonElement>('.mes__grade .mes__dia'))[3]);
+    const semana = pedidoDaSemana(`${API}/appointments`);
+
+    expect(periodoPedido(semana)).toEqual(['2026-11-02', '2026-11-08']);
+    await responder(semana, SEMANA);
+    expect(urlAtual()).toBe('/agenda?visao=dia');
+    expect(tela.querySelector('.agenda__dia')?.textContent).toBe('qua, 04/11');
+    expect(badges()).toEqual(['Realizado']);
+  });
+
+  it('a recepção no Mês vê um médico por vez, e sem médico o aviso fala do mês', async () => {
+    await abrirNaRota('recepcionista', '/agenda?visao=mes');
+    controle.expectOne(`${API}/doctors`).flush(MEDICOS);
+    await fixture.whenStable();
+    const pedido = pedidoDaSemana(`${API}/appointments`);
+
+    expect(periodoPedido(pedido)).toEqual(['2026-11-01', '2026-11-30']);
+    expect(pedido.request.params.get('medico_id')).toBe('3');
+    await responder(pedido, []);
+    expect(opcoesDoMedico()).not.toContain('Todos os médicos');
+    fixture.destroy();
+
+    fixture = TestBed.createComponent(AgendaComponent);
+    tela = fixture.nativeElement as HTMLElement;
+    fixture.componentInstance.visao.set('mes');
+    fixture.detectChanges();
+    controle.expectOne(`${API}/doctors`).flush([]);
+    await fixture.whenStable();
+
+    controle.expectNone(req => req.url === `${API}/appointments`);
+    expect(tela.querySelector('.agenda__estado')?.textContent?.trim()).toBe('Nenhum médico cadastrado para mostrar o mês.');
   });
 });
