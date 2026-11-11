@@ -1,0 +1,31 @@
+<ol class="semana" aria-label="Agendamentos da semana">
+  @for (coluna of colunas(); track coluna.dia) {
+    <li class="semana__dia" [class.is-hoje]="coluna.dia === hoje()" [class.is-vazio]="coluna.agendamentos.length === 0">
+      <button
+        type="button"
+        class="semana__abrir"
+        [attr.aria-current]="coluna.dia === hoje() ? 'date' : null"
+        [attr.aria-label]="coluna.titulo + ': ' + coluna.quantidade + '. Abrir o dia'"
+        (click)="escolher.emit(coluna.dia)">
+        <span class="semana__titulo">{{ coluna.titulo }}</span>
+        <span class="semana__quantidade">{{ coluna.quantidade }}</span>
+      </button>
+      @if (coluna.agendamentos.length > 0) {
+        <ul class="semana__itens">
+          @for (agendamento of coluna.agendamentos; track agendamento.id) {
+            <li class="semana__item" [class]="'is-' + agendamento.status">
+              <span class="semana__hora">{{ agendamento.inicio | date:'HH:mm' }}</span>
+              <span class="semana__paciente" [attr.title]="agendamento.paciente_nome">{{ agendamento.paciente_nome ?? '—' }}</span>
+              <span class="semana__status">
+                <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" [attr.d]="iconeStatus[agendamento.status]"></path>
+                </svg>
+                {{ rotuloStatus[agendamento.status] }}
+              </span>
+            </li>
+          }
+        </ul>
+      }
+    </li>
+  }
+</ol>

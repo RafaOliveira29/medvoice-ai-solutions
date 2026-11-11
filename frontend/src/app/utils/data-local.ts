@@ -37,6 +37,11 @@ export function diaEMes(dia: string): string {
   return `${diaDoMes}/${mes}`;
 }
 
+export function intervaloDaSemana(dia: string): string {
+  const dias = diasDaSemana(dia);
+  return `${diaEMes(dias[0])} a ${diaEMes(dias[6])}`;
+}
+
 export function diaLocalDe(instante: string): string {
   return dataLocal(new Date(instante));
 }

@@ -1,0 +1,43 @@
+import { Component, ChangeDetectionStrategy, computed, input, output } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { Appointment, ICONE_STATUS_AGENDAMENTO, ROTULO_STATUS_AGENDAMENTO } from '../../models/appointment.model';
+import { diaDaSemanaCurto, diaEMes, diaLocalDe } from '../../utils/data-local';
+
+interface DiaDaSemana {
+  dia: string;
+  titulo: string;
+  quantidade: string;
+  agendamentos: Appointment[];
+}
+
+@Component({
+  selector: 'app-agenda-semana',
+  standalone: true,
+  imports: [DatePipe],
+  templateUrl: './agenda-semana.component.html',
+  styleUrls: ['./agenda-semana.component.scss'],
+  changeDetection: ChangeDetectionStrategy.OnPush
+})
+export class AgendaSemanaComponent {
+  readonly dias = input.required<readonly string[]>();
+  readonly agendamentos = input.required<readonly Appointment[]>();
+  readonly hoje = input.required<string>();
+
+  readonly escolher = output<string>();
+
+  readonly rotuloStatus = ROTULO_STATUS_AGENDAMENTO;
+  readonly iconeStatus = ICONE_STATUS_AGENDAMENTO;
+
+  readonly colunas = computed<DiaDaSemana[]>(() => {
+    const ordenados = [...this.agendamentos()].sort((a, b) => new Date(a.inicio).getTime() - new Date(b.inicio).getTime());
+    return this.dias().map(dia => {
+      const agendamentos = ordenados.filter(agendamento => diaLocalDe(agendamento.inicio) === dia);
+      return {
+        dia,
+        titulo: `${diaDaSemanaCurto(dia)}, ${diaEMes(dia)}`,
+        quantidade: agendamentos.length === 1 ? '1 agendamento' : `${agendamentos.length} agendamentos`,
+        agendamentos
+      };
+    });
+  });
+}

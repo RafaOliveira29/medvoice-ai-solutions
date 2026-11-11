@@ -1,8 +1,8 @@
-<section class="agenda">
+<section class="agenda" [class.agenda--larga]="visao() !== 'dia'">
   <header class="agenda__cabecalho">
     <div>
       <h1>{{ titulo() }}</h1>
-      <p class="agenda__dia">{{ rotuloDoDia() }}</p>
+      <p class="agenda__dia">{{ rotuloDoPeriodo() }}</p>
     </div>
     @if (papel() !== 'medico') {
       <a routerLink="/agendar" class="agenda__agendar">Agendar consulta</a>
@@ -11,7 +11,9 @@
       <label class="agenda__medico">
         <span>Médico</span>
         <select (change)="aoEscolherMedico($event)">
-          <option value="" [selected]="medicoId() === null">Todos os médicos</option>
+          @if (!exigeMedico()) {
+            <option value="" [selected]="medicoId() === null">Todos os médicos</option>
+          }
           <option *ngFor="let medico of medicos()" [value]="medico.id" [selected]="medico.id === medicoId()">
             {{ medico.name }} · {{ rotuloEspecialidade[medico.specialty] }}
           </option>
@@ -20,19 +22,33 @@
     }
   </header>
 
+  @if (temVisoes()) {
+    <div class="agenda__visoes" role="group" aria-label="Visão da agenda">
+      @for (opcao of visoes; track opcao.valor) {
+        <button
+          type="button"
+          class="agenda__visao"
+          [attr.aria-pressed]="visao() === opcao.valor"
+          (click)="escolherVisao(opcao.valor)">{{ opcao.rotulo }}</button>
+      }
+    </div>
+  }
+
   <div class="agenda__navegacao">
-    <button type="button" class="agenda__seta" aria-label="Dia anterior" (click)="diaAnterior()">‹</button>
-    <button type="button" class="agenda__hoje" [disabled]="diaSelecionado() === hoje()" (click)="irParaHoje()">Hoje</button>
-    <button type="button" class="agenda__seta" aria-label="Próximo dia" (click)="proximoDia()">›</button>
+    <button type="button" class="agenda__seta" [attr.aria-label]="navegacao().anterior" (click)="anterior()">‹</button>
+    <button type="button" class="agenda__hoje" [disabled]="mostraHoje()" (click)="irParaHoje()">Hoje</button>
+    <button type="button" class="agenda__seta" [attr.aria-label]="navegacao().proximo" (click)="proximo()">›</button>
     <input type="date" class="agenda__data" aria-label="Escolher a data" [value]="diaSelecionado()" (change)="aoEscolherData($event)" />
   </div>
 
-  <app-faixa-de-dias
-    [dias]="semana()"
-    [selecionado]="diaSelecionado()"
-    [hoje]="hoje()"
-    [contagem]="contagem()"
-    (escolher)="escolherDia($event)"></app-faixa-de-dias>
+  @if (visao() === 'dia') {
+    <app-faixa-de-dias
+      [dias]="semana()"
+      [selecionado]="diaSelecionado()"
+      [hoje]="hoje()"
+      [contagem]="contagem()"
+      (escolher)="escolherDia($event)"></app-faixa-de-dias>
+  }
 
   @if (aviso()) {
     <div class="agenda__aviso" role="alert">{{ aviso() }}</div>
@@ -47,16 +63,26 @@
       <p class="agenda__estado" role="alert">{{ mensagemSemProntuario }}</p>
     }
 
+    @case ('sem-medicos') {
+      <p class="agenda__estado" role="status">Nenhum médico cadastrado para mostrar a semana.</p>
+    }
+
     @case ('erro') {
       <div class="agenda__estado" role="alert">
         <p>Não foi possível carregar a agenda.</p>
-        <button type="button" class="agenda__tentar" (click)="carregar()">Tentar novamente</button>
+        <button type="button" class="agenda__tentar" (click)="tentarNovamente()">Tentar novamente</button>
       </div>
     }
 
     @case ('pronto') {
       @if (papel(); as papel) {
-        @if (doDia().length === 0) {
+        @if (visao() === 'semana') {
+          <app-agenda-semana
+            [dias]="semana()"
+            [agendamentos]="agendamentos()"
+            [hoje]="hoje()"
+            (escolher)="abrirDia($event)"></app-agenda-semana>
+        } @else if (doDia().length === 0) {
           <p class="agenda__estado agenda__vazio">Nenhum agendamento em {{ rotuloDoDia() }}.</p>
         } @else {
           <ul class="agenda__lista">

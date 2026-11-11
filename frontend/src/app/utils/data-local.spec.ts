@@ -1,4 +1,4 @@
-import { dataLocal, deDataLocal, diaDaSemanaCurto, diaEMes, diaLocalDe, diasDaSemana, ehDiaValido, mesmoDiaLocal, somarDias } from './data-local';
+import { dataLocal, deDataLocal, diaDaSemanaCurto, diaEMes, diaLocalDe, diasDaSemana, ehDiaValido, intervaloDaSemana, mesmoDiaLocal, somarDias } from './data-local';
 
 describe('data local da agenda', () => {
   it('às 23h30 a data continua sendo a do relógio local, não a do UTC', () => {
@@ -41,6 +41,11 @@ describe('data local da agenda', () => {
   it('nomeia o dia da semana em português e mostra dia/mês', () => {
     expect(diasDaSemana('2026-11-04').map(diaDaSemanaCurto)).toEqual(['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom']);
     expect(diaEMes('2026-11-06')).toBe('06/11');
+  });
+
+  it('o intervalo da semana vai da segunda ao domingo, também quando atravessa o mês', () => {
+    expect(intervaloDaSemana('2026-11-06')).toBe('02/11 a 08/11');
+    expect(intervaloDaSemana('2026-11-01')).toBe('26/10 a 01/11');
   });
 
   it('o dia de um instante com fuso é o do relógio local', () => {

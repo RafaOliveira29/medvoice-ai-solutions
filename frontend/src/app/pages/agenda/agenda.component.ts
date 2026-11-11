@@ -1,9 +1,10 @@
 import { Component, ChangeDetectionStrategy, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { NgFor } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription, interval } from 'rxjs';
+import { AgendaSemanaComponent } from '../../components/agenda-semana/agenda-semana.component';
 import { AppointmentCardComponent } from '../../components/appointment-card/appointment-card.component';
 import { FaixaDeDiasComponent } from '../../components/faixa-de-dias/faixa-de-dias.component';
 import { AuthService } from '../../services/auth.service';
@@ -13,9 +14,31 @@ import { MENSAGEM_SEM_PRONTUARIO, semProntuario } from '../../services/me.servic
 import { Appointment, StatusPorAcao } from '../../models/appointment.model';
 import { Medico, ROTULO_ESPECIALIDADE } from '../../models/doctor.model';
 import { Papel, StatusAgendamento } from '../../models/enums';
-import { dataLocal, diaDaSemanaCurto, diaEMes, diaLocalDe, diasDaSemana, ehDiaValido, mesmoDiaLocal, somarDias } from '../../utils/data-local';
+import { dataLocal, diaDaSemanaCurto, diaEMes, diaLocalDe, diasDaSemana, ehDiaValido, intervaloDaSemana, mesmoDiaLocal, somarDias } from '../../utils/data-local';
 
-type Estado = 'carregando' | 'pronto' | 'sem-prontuario' | 'erro';
+type Estado = 'carregando' | 'pronto' | 'sem-prontuario' | 'sem-medicos' | 'erro';
+export type Visao = 'dia' | 'semana';
+
+interface OpcaoDeVisao {
+  valor: Visao;
+  rotulo: string;
+}
+
+interface Navegacao {
+  passo: number;
+  anterior: string;
+  proximo: string;
+}
+
+const VISOES: readonly OpcaoDeVisao[] = [
+  { valor: 'dia', rotulo: 'Dia' },
+  { valor: 'semana', rotulo: 'Semana' }
+];
+
+const NAVEGACAO: Record<Visao, Navegacao> = {
+  dia: { passo: 1, anterior: 'Dia anterior', proximo: 'Próximo dia' },
+  semana: { passo: 7, anterior: 'Semana anterior', proximo: 'Próxima semana' }
+};
 
 const TITULO_POR_PAPEL: Record<Papel, string> = {
   medico: 'Agenda',
@@ -29,7 +52,7 @@ const RELOGIO_MS = 60_000;
 @Component({
   selector: 'app-agenda',
   standalone: true,
-  imports: [NgFor, RouterLink, AppointmentCardComponent, FaixaDeDiasComponent],
+  imports: [NgFor, RouterLink, AgendaSemanaComponent, AppointmentCardComponent, FaixaDeDiasComponent],
   templateUrl: './agenda.component.html',
   styleUrls: ['./agenda.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -37,11 +60,12 @@ const RELOGIO_MS = 60_000;
 export class AgendaComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly rota = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly agenda = inject(AppointmentService);
   private readonly medicosService = inject(DoctorService);
   private readonly destroyRef = inject(DestroyRef);
   private carregamento: Subscription | null = null;
-  private semanaCarregada: string | null = null;
+  private periodoCarregado: string | null = null;
 
   readonly papel = this.auth.papel;
   readonly titulo = computed(() => {
@@ -50,11 +74,16 @@ export class AgendaComponent implements OnInit {
   });
   readonly mensagemSemProntuario = MENSAGEM_SEM_PRONTUARIO;
   readonly rotuloEspecialidade = ROTULO_ESPECIALIDADE;
+  readonly visoes = VISOES;
+  readonly temVisoes = computed(() => this.papel() === 'medico' || this.papel() === 'recepcionista');
 
   agora = signal<Date>(new Date());
   diaSelecionado = signal<string>(this.diaPedido() ?? dataLocal(new Date()));
+  visao = signal<Visao>(this.visaoPedida());
   medicoId = signal<number | null>(null);
   medicos = signal<Medico[]>([]);
+  medicosProntos = signal<boolean>(false);
+  medicosFalharam = signal<boolean>(false);
   estado = signal<Estado>('carregando');
   agendamentos = signal<Appointment[]>([]);
   emAndamento = signal<ReadonlySet<number>>(new Set());
@@ -63,6 +92,13 @@ export class AgendaComponent implements OnInit {
   readonly hoje = computed(() => dataLocal(this.agora()));
   readonly semana = computed(() => diasDaSemana(this.diaSelecionado()));
   readonly rotuloDoDia = computed(() => `${diaDaSemanaCurto(this.diaSelecionado())}, ${diaEMes(this.diaSelecionado())}`);
+  readonly rotuloDoPeriodo = computed(() => (this.visao() === 'semana' ? intervaloDaSemana(this.diaSelecionado()) : this.rotuloDoDia()));
+  readonly navegacao = computed(() => NAVEGACAO[this.visao()]);
+  readonly mostraHoje = computed(() =>
+    this.visao() === 'semana' ? this.semana().includes(this.hoje()) : this.diaSelecionado() === this.hoje()
+  );
+  // Semana e mês da recepção são de um médico só: somar agendas mostraria horários de pessoas diferentes como se fossem um.
+  readonly exigeMedico = computed(() => this.papel() === 'recepcionista' && this.visao() !== 'dia');
 
   readonly contagem = computed(() =>
     this.agendamentos()
@@ -85,15 +121,15 @@ export class AgendaComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.agora.set(new Date()));
     if (this.papel() === 'recepcionista') {
-      this.medicosService.listar()
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe({ next: medicos => this.medicos.set(medicos), error: () => this.medicos.set([]) });
+      this.carregarMedicos();
     }
     this.carregar();
   }
 
   carregar(): void {
+    if (!this.escolherMedicoDaVisao()) return;
     const semana = this.semana();
+    const periodo = this.chaveDoPeriodo();
     this.carregamento?.unsubscribe();
     this.estado.set('carregando');
     this.aviso.set('');
@@ -102,29 +138,44 @@ export class AgendaComponent implements OnInit {
       .subscribe({
         next: agendamentos => {
           this.agendamentos.set(agendamentos);
-          this.semanaCarregada = semana[0];
+          this.periodoCarregado = periodo;
           this.estado.set('pronto');
         },
         error: (err: unknown) => {
-          this.semanaCarregada = null;
+          this.periodoCarregado = null;
           this.estado.set(this.papel() === 'paciente' && semProntuario(err) ? 'sem-prontuario' : 'erro');
         }
       });
   }
 
+  tentarNovamente(): void {
+    if (this.medicosFalharam()) this.carregarMedicos();
+    this.carregar();
+  }
+
   escolherDia(dia: string): void {
     this.diaSelecionado.set(dia);
-    if (this.semana()[0] !== this.semanaCarregada) {
-      this.carregar();
-    }
+    this.recarregarSeMudou();
   }
 
-  diaAnterior(): void {
-    this.escolherDia(somarDias(this.diaSelecionado(), -1));
+  escolherVisao(visao: Visao): void {
+    if (!this.temVisoes() || visao === this.visao()) return;
+    this.visao.set(visao);
+    void this.router.navigate([], { relativeTo: this.rota, queryParams: { visao }, queryParamsHandling: 'merge', replaceUrl: true });
+    this.recarregarSeMudou();
   }
 
-  proximoDia(): void {
-    this.escolherDia(somarDias(this.diaSelecionado(), 1));
+  abrirDia(dia: string): void {
+    this.diaSelecionado.set(dia);
+    this.escolherVisao('dia');
+  }
+
+  anterior(): void {
+    this.escolherDia(somarDias(this.diaSelecionado(), -this.navegacao().passo));
+  }
+
+  proximo(): void {
+    this.escolherDia(somarDias(this.diaSelecionado(), this.navegacao().passo));
   }
 
   irParaHoje(): void {
@@ -179,6 +230,57 @@ export class AgendaComponent implements OnInit {
           this.aviso.set(mensagemDaRecusa(err));
         }
       });
+  }
+
+  private carregarMedicos(): void {
+    this.medicosFalharam.set(false);
+    this.medicosService.listar()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: medicos => {
+          this.medicos.set(medicos);
+          this.medicosProntos.set(true);
+          if (this.exigeMedico() && this.medicoId() === null) this.carregar();
+        },
+        error: () => {
+          this.medicos.set([]);
+          this.medicosFalharam.set(true);
+          if (this.exigeMedico() && this.medicoId() === null) this.estado.set('erro');
+        }
+      });
+  }
+
+  private escolherMedicoDaVisao(): boolean {
+    if (!this.exigeMedico() || this.medicoId() !== null) return true;
+    const primeiro = this.medicos()[0];
+    if (primeiro !== undefined) {
+      this.medicoId.set(primeiro.id);
+      return true;
+    }
+    this.carregamento?.unsubscribe();
+    this.periodoCarregado = null;
+    this.estado.set(this.medicosFalharam() ? 'erro' : this.medicosProntos() ? 'sem-medicos' : 'carregando');
+    return false;
+  }
+
+  private recarregarSeMudou(): void {
+    if (this.exigeMedico() && this.medicoId() === null) {
+      this.carregar();
+      return;
+    }
+    if (this.chaveDoPeriodo() !== this.periodoCarregado) this.carregar();
+  }
+
+  private chaveDoPeriodo(): string {
+    const semana = this.semana();
+    return `${semana[0]}|${semana[6]}|${this.medicoId() ?? ''}`;
+  }
+
+  private visaoPedida(): Visao {
+    const papel = this.auth.papel();
+    if (papel !== 'medico' && papel !== 'recepcionista') return 'dia';
+    const visao = this.rota.snapshot.queryParamMap.get('visao');
+    return VISOES.find(opcao => opcao.valor === visao)?.valor ?? 'dia';
   }
 
   private diaPedido(): string | null {

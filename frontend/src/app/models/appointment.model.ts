@@ -24,6 +24,14 @@ export const ROTULO_STATUS_AGENDAMENTO: Record<StatusAgendamento, string> = {
   faltou: 'Faltou'
 };
 
+export const ICONE_STATUS_AGENDAMENTO: Record<StatusAgendamento, string> = {
+  agendado: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z',
+  confirmado: 'M5 13l4 4L19 7',
+  realizado: 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z',
+  cancelado: 'M6 18L18 6M6 6l12 12',
+  faltou: 'M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z'
+};
+
 export const ROTULO_ORIGEM_AGENDAMENTO: Record<OrigemAgendamento, string> = {
   paciente: 'Agendado pelo paciente',
   recepcao: 'Agendado pela recepção'

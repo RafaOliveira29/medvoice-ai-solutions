@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AgendaComponent } from './agenda.component';
 import { authInterceptor } from '../../interceptors/auth.interceptor';
@@ -66,6 +66,40 @@ describe('AgendaComponent', () => {
     tela = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
   }
+
+  async function abrirNaRota(role: Papel, url: string): Promise<void> {
+    vi.useFakeTimers({ now: AGORA, toFake: ['Date', 'setInterval', 'clearInterval'] });
+    sessionStorage.setItem('medvoice-sessao', JSON.stringify({ access_token: crypto.randomUUID(), usuario: usuario(role) }));
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'agenda', component: AgendaComponent }]),
+        provideHttpClient(withInterceptors([authInterceptor])),
+        provideHttpClientTesting()
+      ]
+    });
+    controle = TestBed.inject(HttpTestingController);
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl(url, AgendaComponent);
+    fixture = harness.fixture as unknown as ComponentFixture<AgendaComponent>;
+    tela = harness.routeNativeElement as HTMLElement;
+  }
+
+  function urlAtual(): string {
+    return TestBed.inject(Router).url;
+  }
+
+  function visoes(): HTMLButtonElement[] {
+    return Array.from(tela.querySelectorAll<HTMLButtonElement>('.agenda__visao'));
+  }
+
+  function opcoesDoMedico(): string[] {
+    return Array.from(tela.querySelector<HTMLSelectElement>('select')!.options).map(opcao => opcao.textContent?.trim() ?? '');
+  }
+
+  const MEDICOS = [
+    { id: 3, name: 'Dra. Helena Martins', specialty: 'clinica_geral' },
+    { id: 4, name: 'Dr. Paulo Lima', specialty: 'cardiologia' }
+  ];
 
   afterEach(() => {
     controle.verify();
@@ -296,20 +330,7 @@ describe('AgendaComponent', () => {
     ['2026-11-11', '2026-11-09', '2026-11-15', 'qua, 11/11'],
     ['2026-02-30', '2026-11-02', '2026-11-08', 'sex, 06/11']
   ])('aberta com ?dia=%s, carrega a semana de %s e mostra %s', async (dia, inicio, fim, rotulo) => {
-    vi.useFakeTimers({ now: AGORA, toFake: ['Date', 'setInterval', 'clearInterval'] });
-    sessionStorage.setItem('medvoice-sessao', JSON.stringify({ access_token: crypto.randomUUID(), usuario: usuario('medico') }));
-    TestBed.configureTestingModule({
-      providers: [
-        provideRouter([{ path: 'agenda', component: AgendaComponent }]),
-        provideHttpClient(withInterceptors([authInterceptor])),
-        provideHttpClientTesting()
-      ]
-    });
-    controle = TestBed.inject(HttpTestingController);
-    const harness = await RouterTestingHarness.create();
-    await harness.navigateByUrl(`/agenda?dia=${dia}`, AgendaComponent);
-    fixture = harness.fixture as unknown as ComponentFixture<AgendaComponent>;
-    tela = harness.routeNativeElement as HTMLElement;
+    await abrirNaRota('medico', `/agenda?dia=${dia}`);
     const pedido = pedidoDaSemana(`${API}/appointments`);
 
     expect([pedido.request.params.get('data_inicio'), pedido.request.params.get('data_fim')]).toEqual([inicio, fim]);
@@ -328,5 +349,119 @@ describe('AgendaComponent', () => {
     await fixture.whenStable();
 
     expect(botao('Marcar falta').disabled).toBe(false);
+  });
+
+  it('o médico troca para a Semana sem pedir de novo, grava ?visao=semana e as setas andam sete dias', async () => {
+    await abrirNaRota('medico', '/agenda');
+    await responder(pedidoDaSemana(`${API}/appointments`), SEMANA);
+
+    expect(visoes().map(item => [item.textContent?.trim(), item.getAttribute('aria-pressed')])).toEqual([
+      ['Dia', 'true'],
+      ['Semana', 'false']
+    ]);
+    await clicar(visoes()[1]);
+    controle.expectNone(req => req.url === `${API}/appointments`);
+
+    expect(urlAtual()).toBe('/agenda?visao=semana');
+    expect(visoes()[1].getAttribute('aria-pressed')).toBe('true');
+    expect(tela.querySelector('.agenda__dia')?.textContent).toBe('02/11 a 08/11');
+    expect(tela.querySelectorAll('.semana__dia')).toHaveLength(7);
+    expect(tela.querySelector('app-faixa-de-dias')).toBeNull();
+    expect(tela.querySelector('app-appointment-card')).toBeNull();
+    expect(botao('Hoje').disabled).toBe(true);
+
+    await clicar(tela.querySelector<HTMLButtonElement>('[aria-label="Próxima semana"]')!);
+    const seguinte = pedidoDaSemana(`${API}/appointments`);
+
+    expect([seguinte.request.params.get('data_inicio'), seguinte.request.params.get('data_fim')]).toEqual(['2026-11-09', '2026-11-15']);
+    await responder(seguinte, []);
+    expect(tela.querySelector('.agenda__dia')?.textContent).toBe('09/11 a 15/11');
+    expect(tela.querySelector('[aria-label="Semana anterior"]')).toBeTruthy();
+    expect(botao('Hoje').disabled).toBe(false);
+  });
+
+  it('aberta com ?visao=semana, entra na Semana; tocar num dia abre a Dia dele e grava ?visao=dia', async () => {
+    await abrirNaRota('medico', '/agenda?visao=semana');
+    await responder(pedidoDaSemana(`${API}/appointments`), SEMANA);
+
+    expect(tela.querySelectorAll('.semana__dia')).toHaveLength(7);
+    await clicar(Array.from(tela.querySelectorAll<HTMLButtonElement>('.semana__abrir'))[2]);
+    controle.expectNone(req => req.url === `${API}/appointments`);
+
+    expect(urlAtual()).toBe('/agenda?visao=dia');
+    expect(tela.querySelector('.agenda__dia')?.textContent).toBe('qua, 04/11');
+    expect(badges()).toEqual(['Realizado']);
+    expect(tela.querySelector('[aria-label="Dia anterior"]')).toBeTruthy();
+  });
+
+  it.each(['ano', ''])('com ?visao=%s, que não existe, a agenda abre na Dia', async valor => {
+    await abrirNaRota('medico', `/agenda?visao=${valor}`);
+    await responder(pedidoDaSemana(`${API}/appointments`), []);
+
+    expect(visoes()[0].getAttribute('aria-pressed')).toBe('true');
+    expect(tela.querySelector('app-faixa-de-dias')).toBeTruthy();
+  });
+
+  it('a recepção aberta na Semana espera os médicos e entra no primeiro, sem "Todos os médicos"', async () => {
+    await abrirNaRota('recepcionista', '/agenda?visao=semana');
+    controle.expectNone(req => req.url === `${API}/appointments`);
+    expect(tela.querySelector('.agenda__estado')?.textContent?.trim()).toBe('Carregando a agenda...');
+
+    controle.expectOne(`${API}/doctors`).flush(MEDICOS);
+    await fixture.whenStable();
+    const pedido = pedidoDaSemana(`${API}/appointments`);
+
+    expect(pedido.request.params.get('medico_id')).toBe('3');
+    await responder(pedido, SEMANA);
+    expect(opcoesDoMedico()).toEqual(['Dra. Helena Martins · Clínica geral', 'Dr. Paulo Lima · Cardiologia']);
+
+    await clicar(visoes()[0]);
+    controle.expectNone(req => req.url === `${API}/appointments`);
+    expect(opcoesDoMedico()[0]).toBe('Todos os médicos');
+    expect(tela.querySelector<HTMLSelectElement>('select')!.value).toBe('3');
+  });
+
+  it('a recepção com "Todos os médicos" que passa para a Semana carrega a do primeiro médico', async () => {
+    abrir('recepcionista');
+    controle.expectOne(`${API}/doctors`).flush(MEDICOS);
+    await responder(pedidoDaSemana(`${API}/appointments`), SEMANA);
+
+    await clicar(visoes()[1]);
+    const pedido = pedidoDaSemana(`${API}/appointments`);
+
+    expect(pedido.request.params.get('medico_id')).toBe('3');
+    await responder(pedido, []);
+    expect(tela.querySelector('.semana__dia')).toBeTruthy();
+  });
+
+  it('a recepção sem médico cadastrado vê o aviso na Semana, sem pedir a agenda', async () => {
+    await abrirNaRota('recepcionista', '/agenda?visao=semana');
+    controle.expectOne(`${API}/doctors`).flush([]);
+    await fixture.whenStable();
+
+    controle.expectNone(req => req.url === `${API}/appointments`);
+    expect(tela.querySelector('.agenda__estado')?.textContent?.trim()).toBe('Nenhum médico cadastrado para mostrar a semana.');
+  });
+
+  it('se a lista de médicos falha na Semana, Tentar novamente pede os médicos e a semana', async () => {
+    await abrirNaRota('recepcionista', '/agenda?visao=semana');
+    controle.expectOne(`${API}/doctors`).flush({ detail: 'Erro interno' }, { status: 500, statusText: 'Server Error' });
+    await fixture.whenStable();
+
+    expect(tela.querySelector('.agenda__estado p')?.textContent).toBe('Não foi possível carregar a agenda.');
+    await clicar(botao('Tentar novamente'));
+    controle.expectOne(`${API}/doctors`).flush(MEDICOS);
+    await fixture.whenStable();
+
+    expect(pedidoDaSemana(`${API}/appointments`).request.params.get('medico_id')).toBe('3');
+  });
+
+  it('o paciente não tem o seletor de visão e ignora ?visao=semana', async () => {
+    await abrirNaRota('paciente', '/agenda?visao=semana');
+    await responder(pedidoDaSemana(`${API}/me/appointments`), SEMANA);
+
+    expect(tela.querySelector('.agenda__visoes')).toBeNull();
+    expect(tela.querySelector('app-faixa-de-dias')).toBeTruthy();
+    expect(tela.querySelector('.agenda__dia')?.textContent).toBe('sex, 06/11');
   });
 });
