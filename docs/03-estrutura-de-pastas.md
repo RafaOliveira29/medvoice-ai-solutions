@@ -1,6 +1,6 @@
 # 03 — Estrutura de Pastas
 
-**Última atualização:** 2026-11-04
+**Última atualização:** 2026-11-11
 
 ---
 
@@ -56,7 +56,8 @@ Fora de `app/`, na própria pasta `backend/`:
 | Pasta / Arquivo | Papel |
 |-----------------|-------|
 | `main.ts` | Ponto de entrada: "liga" a aplicação Angular |
-| `styles.scss` | Estilos globais, de mais de uma tela: a fonte, o spinner dos botões, a página de status (`.status-page`/`.status-card`, do 404, do sem-acesso e do portal do paciente) e o modal (`.modal-*`) |
+| `../public/fonts/atkinson-hyperlegible-next/` | A fonte da interface, guardada no projeto (normal e itálico, latin e latin-ext, em `woff2`), com a licença `OFL.txt` ao lado: a demonstração roda sem internet |
+| `styles.scss` | Estilos globais, de mais de uma tela: os **tokens do design system** (variáveis CSS `--mv-*` de cor, tipografia, espaçamento, raio, sombra e foco, em `:root`), a fonte local, o spinner dos botões, a página de status (`.status-page`/`.status-card`, do 404, do sem-acesso e do portal do paciente) e o modal (`.modal-*`) |
 | `app.config.ts` | Configuração global (rotas, HttpClient com o interceptor de sessão, máscaras de input) e a revalidação da sessão ao abrir o app |
 | `app.routes.ts` | Tabela de rotas: mapeia URLs para telas e diz quem entra em cada uma (o guard de cada rota). A raiz leva cada perfil à sua tela inicial, e uma URL que não existe cai na página 404. As telas novas (login, sem-acesso, 404, primeiro acesso do paciente e portal do paciente) são carregadas sob demanda (`loadComponent`) |
 | `app.ts` / `app.html` | Componente raiz (shell do app): hospeda a **sidebar** — só com sessão (`@if (auth.logado())`) —, a barra do topo e o fundo escurecido da gaveta do celular (abaixo de 768 px), e o `<router-outlet>` (onde as telas aparecem) |

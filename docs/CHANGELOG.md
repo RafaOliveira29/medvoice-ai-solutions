@@ -5,6 +5,10 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ---
 
+## 2026-11-11
+
+- 🎨 **Design system: tokens e fonte local.** O `styles.scss` passa a definir as variáveis CSS `--mv-*` (cores com o contraste WCAG AA medido, tipografia, espaçamento, raios, sombras e foco), documentadas no [06-stack-tecnologica.md](06-stack-tecnologica.md). A fonte Inter, que vinha do Google Fonts, dá lugar à **Atkinson Hyperlegible Next**, guardada em `public/fonts/` com a licença OFL: a interface não pede nada à internet para abrir. A página de status, o aviso de salvamento e os modais já usam os tokens, com o botão de excluir mais escuro (o vermelho de antes não passava de 4,5:1 com texto branco); o fundo dos modais deixa de ser desfocado, e todo elemento focado pelo teclado ganha um contorno visível.
+
 ## 2026-11-04
 
 - 🛡️ **Controle de acesso provado por execução.** `tests/test_eixos_de_acesso.py` chama as rotas por três eixos, um caso por linha: anônimo (401 em toda rota fora da allowlist, gerada de `app.routes`), papel (403) e propriedade (404 igual ao inexistente). Novos testes conferem a sessão obrigatória nos routers de domínio, o paciente em toda rota do portal e o guard de leitura no service. Treze regras foram desligadas uma de cada vez numa cópia: dez derrubaram testes de primeira, e as outras três, que não mudavam nenhuma resposta de hoje, derrubam desde os testes novos. Nenhuma mostrou falha real de acesso. Resultado e limites no `docs/05`.
