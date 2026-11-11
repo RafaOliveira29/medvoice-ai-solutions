@@ -1,7 +1,7 @@
 from pydantic import AfterValidator, BaseModel, StringConstraints
 from pydantic_core import PydanticCustomError
 from datetime import date, datetime
-from typing import Annotated, Optional, List
+from typing import Annotated, Literal, Optional, List
 from app.models.consultation import LAUDO_MAXIMO
 from app.models.enums import CausaErroProcessamento, OrigemConsulta, StatusConsulta
 from app.utils.datetime import agora, fuso_local
@@ -33,6 +33,13 @@ TextoDoDocumento = Annotated[str, StringConstraints(strip_whitespace=True, min_l
 # o limite fica no str, dentro do Optional: aplicado ao Optional, um null enviado viraria TypeError em vez de valer
 MedicoExterno = Annotated[str, StringConstraints(strip_whitespace=True, max_length=120), AfterValidator(_vazio_vira_nulo)]
 
+SecaoDoLaudo = Literal["identificacao", "queixa_principal", "historia", "conduta"]
+
+class VerificacaoLaudo(BaseModel):
+    apoiado: bool
+    secoes_sem_apoio: List[SecaoDoLaudo]
+    numeros_sem_apoio: List[str]
+
 class ConsultationBase(BaseModel):
     paciente_id: int
     audio_path: Optional[str] = None
@@ -62,6 +69,7 @@ class ConsultationInternalUpdate(BaseModel):
     transcricao: Optional[str] = None
     laudo: Optional[str] = None
     erro_detalhe: Optional[CausaErroProcessamento] = None
+    verificacao_laudo: Optional[VerificacaoLaudo] = None
 
 
 class ConsultationResponse(ConsultationBase):
@@ -70,6 +78,7 @@ class ConsultationResponse(ConsultationBase):
     data: datetime
     liberado_em: Optional[datetime] = None
     erro_detalhe: Optional[CausaErroProcessamento] = None
+    verificacao_laudo: Optional[VerificacaoLaudo] = None
     origem: OrigemConsulta
     titulo: Optional[str] = None
     clinica_origem: Optional[str] = None

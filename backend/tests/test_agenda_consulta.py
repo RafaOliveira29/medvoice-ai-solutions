@@ -31,6 +31,7 @@ CHAVES_DA_RESPOSTA = {
     "status",
     "liberado_em",
     "erro_detalhe",
+    "verificacao_laudo",
     "origem",
     "titulo",
     "clinica_origem",

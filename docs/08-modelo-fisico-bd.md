@@ -3,7 +3,7 @@
 **Última atualização:** 2026-11-11
 **SGBD:** PostgreSQL 16 (container Docker `medvoice-postgres`)
 
-Modelo relacional com **10 tabelas de domínio**, **1 tabela de junção** e **1 tabela de credenciais** (`auth_tokens`), e **22 relacionamentos** (dezenove 1:N, dois 1:1 opcionais e um N:N). Descrito pelos `models/` (SQLAlchemy) e versionado por migrações Alembic em `backend/alembic/versions/`: `0001_baseline` (o schema da parte 1), `0002_integridade` (paciente obrigatório, exclusão em cascata, datas com fuso, `created_at`/`updated_at`), `0003_email_unico` (e-mail de paciente único, sem diferenciar maiúsculas), `0004_status_consulta` (status da consulta restrito ao vocabulário do `enums.py` por CHECK), `0005_users` (as contas de acesso dos três perfis — médico, recepcionista e paciente — e o vínculo opcional entre paciente e conta), `0006_autoria` (o médico dono de cada consulta e de cada receita), `0007_auth_tokens` (os links descartáveis de primeiro acesso e de redefinição de senha, guardados só como hash), `0008_liberado_em` (quando o laudo revisado pelo médico foi liberado ao paciente), `0009_erro_detalhe` (a causa de uma falha do processamento da IA, num vocabulário fechado), `0010_agenda` (os agendamentos, as janelas de atendimento de cada médico e a duração da consulta, com o índice que impede dois agendamentos ativos no mesmo horário), `0011_laudo_importado` (a origem da consulta e os dados do laudo trazido de outra clínica, com a restrição que o mantém fora do processamento da IA) `0012_busca_full_text` (o índice da busca por palavra-chave nos laudos, em português e sem diferenciar acento) `0013_pedidos_de_exame` (os itens da receita, com medicamento e posologia em campos próprios, e os pedidos de exame, com vários exames por pedido) e `0014_resultados_de_exame` (os resultados de exame em PDF, com quem enviou, o vínculo opcional a um exame do pedido e o texto extraído para a busca). Além delas, o banco guarda a tabela técnica `alembic_version`, com uma linha: a revisão aplicada. A DDL abaixo é a do `pg_dump --schema-only` do banco real, e o dicionário de dados separa **o que o banco garante** do **que só a aplicação valida**.
+Modelo relacional com **10 tabelas de domínio**, **1 tabela de junção** e **1 tabela de credenciais** (`auth_tokens`), e **22 relacionamentos** (dezenove 1:N, dois 1:1 opcionais e um N:N). Descrito pelos `models/` (SQLAlchemy) e versionado por migrações Alembic em `backend/alembic/versions/`: `0001_baseline` (o schema da parte 1), `0002_integridade` (paciente obrigatório, exclusão em cascata, datas com fuso, `created_at`/`updated_at`), `0003_email_unico` (e-mail de paciente único, sem diferenciar maiúsculas), `0004_status_consulta` (status da consulta restrito ao vocabulário do `enums.py` por CHECK), `0005_users` (as contas de acesso dos três perfis — médico, recepcionista e paciente — e o vínculo opcional entre paciente e conta), `0006_autoria` (o médico dono de cada consulta e de cada receita), `0007_auth_tokens` (os links descartáveis de primeiro acesso e de redefinição de senha, guardados só como hash), `0008_liberado_em` (quando o laudo revisado pelo médico foi liberado ao paciente), `0009_erro_detalhe` (a causa de uma falha do processamento da IA, num vocabulário fechado), `0010_agenda` (os agendamentos, as janelas de atendimento de cada médico e a duração da consulta, com o índice que impede dois agendamentos ativos no mesmo horário), `0011_laudo_importado` (a origem da consulta e os dados do laudo trazido de outra clínica, com a restrição que o mantém fora do processamento da IA) `0012_busca_full_text` (o índice da busca por palavra-chave nos laudos, em português e sem diferenciar acento) `0013_pedidos_de_exame` (os itens da receita, com medicamento e posologia em campos próprios, e os pedidos de exame, com vários exames por pedido) `0014_resultados_de_exame` (os resultados de exame em PDF, com quem enviou, o vínculo opcional a um exame do pedido e o texto extraído para a busca) e `0015_verificacao_laudo` (o resultado da conferência do laudo da IA contra a transcrição). Além delas, o banco guarda a tabela técnica `alembic_version`, com uma linha: a revisão aplicada. A DDL abaixo é a do `pg_dump --schema-only` do banco real, e o dicionário de dados separa **o que o banco garante** do **que só a aplicação valida**.
 
 ---
 
@@ -81,6 +81,7 @@ erDiagram
         date data_documento
         timestamptz updated_at
         tsvector busca_tsv
+        jsonb verificacao_laudo
     }
     prescriptions {
         integer id PK
@@ -274,6 +275,13 @@ A revisão é **só aditiva**: cria `exam_results`, com as FKs, os índices e a 
 - **Ordenação do prontuário:** `ix_exam_results_paciente_id_created_at` (`paciente_id, created_at DESC`) serve à lista do paciente, do mais recente ao mais antigo.
 - **`downgrade`:** apaga a tabela e, com ela, os resultados gravados (os PDFs ficariam órfãos no disco). Por isso só serve a banco descartável; o banco da demonstração recebeu a revisão depois de um `pg_dump`.
 
+### Como a verificação do laudo entrou (revisão `0015`)
+A revisão é **só aditiva**: uma coluna `consultations.verificacao_laudo`, `jsonb`, que aceita nulo, sem preenchimento das consultas existentes (para elas, a verificação nunca existiu). O código da versão anterior continua lendo e gravando consultas, porque não conhece a coluna.
+
+- **JSON, e não colunas:** o valor é o resultado inteiro da conferência, `{"apoiado": bool, "secoes_sem_apoio": [...], "numeros_sem_apoio": [...]}`, lido e gravado de uma vez pelo DTO `VerificacaoLaudo`. Nenhuma consulta filtra por ele, e por isso não há índice.
+- **Vale para o texto da IA:** só o processamento grava a coluna; o `PUT` que traz o `laudo` e o upload de um áudio novo a voltam a nulo, e no laudo importado ela fica nula. Método e limites da conferência: [09-avaliacao-do-laudo.md](09-avaliacao-do-laudo.md).
+- **`downgrade`:** remove a coluna e, com ela, as verificações gravadas, sem tocar no laudo. O banco da demonstração recebeu a revisão depois de um `pg_dump`.
+
 ### Ciclo de vida do agendamento (revisão `0010`)
 O banco guarda o status e garante o vocabulário e a coerência com o cancelamento; as transições — quem pode mudar o quê, e quando — são aplicadas pelo service da agenda.
 
@@ -300,7 +308,7 @@ stateDiagram-v2
 
 ---
 
-## DDL real (extraída do PostgreSQL via `pg_dump --schema-only`, revisão `0014`)
+## DDL real (extraída do PostgreSQL via `pg_dump --schema-only`, revisão `0015`)
 
 ```sql
 CREATE EXTENSION IF NOT EXISTS unaccent WITH SCHEMA public;
@@ -363,6 +371,7 @@ CREATE TABLE public.consultations (
     medico_externo character varying(120),
     data_documento date,
     busca_tsv tsvector GENERATED ALWAYS AS (((setweight(to_tsvector('public.medvoice_pt'::regconfig, (COALESCE(titulo, ''::character varying))::text), 'A'::"char") || setweight(to_tsvector('public.medvoice_pt'::regconfig, "left"(regexp_replace(COALESCE(laudo, ''::text), '^### .*$'::text, ''::text, 'gn'::text), 100000)), 'B'::"char")) || setweight(to_tsvector('public.medvoice_pt'::regconfig, (COALESCE(clinica_origem, ''::character varying))::text), 'C'::"char"))) STORED,
+    verificacao_laudo jsonb,
     CONSTRAINT ck_consultations_erro_detalhe CHECK (((erro_detalhe)::text = ANY ((ARRAY['audio_ilegivel'::character varying, 'transcricao'::character varying, 'laudo_tempo_esgotado'::character varying, 'laudo_cota'::character varying, 'laudo'::character varying, 'banco'::character varying, 'interrompido'::character varying])::text[]))),
     CONSTRAINT ck_consultations_importado CHECK ((((origem)::text <> 'importado'::text) OR ((audio_path IS NULL) AND (laudo IS NOT NULL) AND (titulo IS NOT NULL) AND (clinica_origem IS NOT NULL) AND (data_documento IS NOT NULL)))),
     CONSTRAINT ck_consultations_origem CHECK (((origem)::text = ANY ((ARRAY['ia_local'::character varying, 'importado'::character varying])::text[]))),
@@ -611,7 +620,7 @@ Cada tabela separa **duas camadas de regra**:
 | `data` | timestamptz | `DEFAULT now()`; pode ser nulo | o ORM grava `agora()`; no laudo importado, a data do documento ao meio-dia local; só aparece na resposta, não é editável; ordena o histórico do paciente (`data DESC, id DESC`) |
 | `audio_path` | varchar | pode ser nulo; **nulo obrigatório no laudo importado** (`ck_consultations_importado`) | preenchido pelo upload do áudio |
 | `transcricao` | text | pode ser nulo | preenchida pelo Whisper; editável |
-| `laudo` | text | pode ser nulo; **obrigatório no laudo importado** (`ck_consultations_importado`); sem limite de tamanho | laudo em Markdown gerado pelo Gemini; editável pelo médico, até 100.000 caracteres (`PUT` acima disso → **422**); o processamento da IA grava inteiro; no importado, o texto colado do documento, somente leitura (`PUT` com `laudo` → **409**) |
+| `laudo` | text | pode ser nulo; **obrigatório no laudo importado** (`ck_consultations_importado`); sem limite de tamanho | laudo com os 4 títulos `### `, montado pelo back a partir da resposta estruturada do Gemini; editável pelo médico, até 100.000 caracteres (`PUT` acima disso → **422**); o processamento da IA grava inteiro; no importado, o texto colado do documento, somente leitura (`PUT` com `laudo` → **409**) |
 | `status` | varchar(20) | **CHECK `ck_consultations_status`**: `pendente`, `processando`, `finalizada`, `erro_processamento`; **sem `DEFAULT` e pode ser nulo** (a CHECK aceita nulo) | enum `StatusConsulta`; valor fora da lista → **422**; o default `pendente` existe **só na aplicação** (schema e ORM) |
 | `liberado_em` | timestamptz | pode ser nulo: **nulo = laudo ainda não liberado ao paciente** (revisão `0008`, sem preenchimento das consultas antigas) | gravado na **primeira** vez que o médico salva um laudo não vazio pelo `PUT /consultations/{id}`, com o processamento já terminado (`finalizada` ou `erro_processamento`); edições seguintes não mudam a data; um áudio novo o volta a nulo; o processamento da IA nunca o grava; no laudo importado fica sempre nulo, e por isso ele não vai ao portal do paciente |
 | `erro_detalhe` | varchar(30) | pode ser nulo; **CHECK `ck_consultations_erro_detalhe`** com as 7 causas (revisão `0009`, sem preenchimento: a causa dos erros anteriores nunca foi registrada) | enum `CausaErroProcessamento`; gravado só pelo processamento da IA quando ele falha (`erro_processamento`) e pela varredura do início do servidor (`interrompido`); o sucesso e um áudio novo o voltam a nulo; sai no `ConsultationResponse`, nunca no `/me` do paciente |
@@ -622,6 +631,7 @@ Cada tabela separa **duas camadas de regra**:
 | `data_documento` | date | pode ser nulo; **obrigatório no laudo importado** (`ck_consultations_importado`) | a data escrita no documento; é dela que sai a coluna `data` do laudo importado |
 | `updated_at` | timestamptz | `NOT NULL`, `DEFAULT now()` **só na inserção** | o ORM a atualiza a cada alteração |
 | `busca_tsv` | tsvector | **gerada** (`GENERATED ALWAYS ... STORED`), nunca gravada por `INSERT` ou `UPDATE`; índice GIN `ix_consultations_busca` | índice da busca: `titulo` (A), `laudo` sem as linhas `### ` e até 100.000 caracteres (B), `clinica_origem` (C); não aparece em nenhuma resposta da API |
+| `verificacao_laudo` | jsonb | pode ser nulo (revisão `0015`, sem preenchimento das consultas antigas) | `{apoiado, secoes_sem_apoio, numeros_sem_apoio}`: a conferência do laudo da IA contra a transcrição; gravada só pelo processamento; volta a nulo quando o `PUT` traz o `laudo` ou chega um áudio novo; nula no laudo importado; sai só para a equipe (`ConsultationResponse`), nunca no portal do paciente |
 
 ### `prescriptions`
 | Coluna | Tipo | Banco (PostgreSQL) | Aplicação (API, serviço, script) |

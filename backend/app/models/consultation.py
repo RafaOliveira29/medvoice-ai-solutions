@@ -1,5 +1,5 @@
 from sqlalchemy import CheckConstraint, Column, Computed, Date, Integer, String, DateTime, Enum, ForeignKey, Index, Text, func
-from sqlalchemy.dialects.postgresql import TSVECTOR
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import deferred, relationship
 from app.database import Base
 from app.models.enums import CausaErroProcessamento, OrigemConsulta, StatusConsulta
@@ -29,6 +29,8 @@ class Consultation(Base):
     audio_path = Column(String, nullable=True)
     transcricao = Column(Text, nullable=True)
     laudo = Column(Text, nullable=True)
+    # resultado da verificação do laudo da IA contra a transcrição; nulo depois que o médico salva ou no importado
+    verificacao_laudo = Column(JSONB, nullable=True)
     status = Column(
         Enum(
             StatusConsulta,
