@@ -12,6 +12,46 @@ $text-muted: #64748b;
   max-width: 760px;
   margin: 0 auto;
   padding: 1.25rem 1rem 2rem;
+
+  &.agenda--larga {
+    max-width: 1200px;
+  }
+}
+
+.agenda__visoes {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: var(--mv-esp-1);
+  border: 1px solid var(--mv-cor-borda);
+  border-radius: var(--mv-raio-md);
+  background: var(--mv-cor-superficie);
+}
+
+.agenda__visao {
+  min-width: 5rem;
+  min-height: 2.75rem;
+  padding: 0 var(--mv-esp-4);
+  border: 0;
+  border-radius: var(--mv-raio-sm);
+  background: transparent;
+  color: var(--mv-cor-texto-suave);
+  font: inherit;
+  font-weight: var(--mv-peso-forte);
+  cursor: pointer;
+
+  &:hover {
+    color: var(--mv-cor-texto);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--mv-foco);
+  }
+
+  &[aria-pressed='true'] {
+    background: var(--mv-cor-primaria);
+    color: var(--mv-cor-superficie);
+  }
 }
 
 .agenda__cabecalho {
@@ -36,6 +76,7 @@ $text-muted: #64748b;
 .agenda__agendar {
   display: inline-flex;
   align-items: center;
+  margin-left: auto;
   min-height: 2.5rem;
   padding: 0 1rem;
   border-radius: 0.5rem;
