@@ -42,3 +42,6 @@ require_paciente = require_role(Papel.PACIENTE)
 require_staff = require_role(Papel.MEDICO, Papel.RECEPCIONISTA)
 require_clinico = require_role(Papel.MEDICO, Papel.PACIENTE)
 require_admin = require_role(Papel.ADMINISTRADOR)
+# o cadastro do paciente (nome, contato) é administrativo; o prontuário dele segue fora do alcance do administrador
+require_cadastro = require_role(Papel.MEDICO, Papel.RECEPCIONISTA, Papel.ADMINISTRADOR)
+require_exclusao_de_ficha = require_role(Papel.MEDICO, Papel.ADMINISTRADOR)

@@ -19,6 +19,7 @@ from app.services.policies import (
     assert_pode_anexar_resultado,
     assert_pode_excluir_resultado,
     assert_pode_liberar_acesso,
+    assert_pode_ver_cadastro,
     assert_pode_ver_consulta,
     assert_pode_ver_paciente,
     assert_pode_ver_pedido,
@@ -228,12 +229,21 @@ POLITICAS_CLINICAS: dict[str, Callable[[], object]] = {
     ),
     "prontuario-do-portal": lambda: prontuario_da_sessao(ADMINISTRADOR),
     "liberar-acesso": lambda: assert_pode_liberar_acesso(ADMINISTRADOR),
+    "ver-paciente-pelo-prontuario": lambda: assert_pode_ver_paciente(ADMINISTRADOR, PRONTUARIO_DO_PACIENTE),
 }
 
 @pytest.mark.parametrize("politica", POLITICAS_CLINICAS.values(), ids=POLITICAS_CLINICAS.keys())
 def test_administrador_recebe_403_em_toda_regra_clinica(politica: Callable[[], object]) -> None:
     with pytest.raises(ForbiddenError):
         politica()
+
+@pytest.mark.parametrize("papel", [Papel.MEDICO, Papel.RECEPCIONISTA, Papel.ADMINISTRADOR])
+def test_equipe_e_administrador_abrem_os_dados_cadastrais(papel: Papel) -> None:
+    assert assert_pode_ver_cadastro(usuario(papel)) is None
+
+def test_paciente_nao_abre_dados_cadastrais_fora_do_portal() -> None:
+    with pytest.raises(ForbiddenError):
+        assert_pode_ver_cadastro(usuario(Papel.PACIENTE, patient_id=PRONTUARIO_DO_PACIENTE))
 
 def test_so_o_administrador_gerencia_contas() -> None:
     assert assert_pode_gerenciar_contas(ADMINISTRADOR) is None

@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Annotated, Optional
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
-from app.models.enums import Especialidade, Papel
+from app.models.enums import Especialidade, Papel, StatusAgendamento, StatusConsulta
 
 Nome = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=100)]
 Email = Annotated[str, StringConstraints(strip_whitespace=True, to_lower=True, max_length=100, pattern=r"^\S+@\S+\.\S+$")]
@@ -38,3 +38,21 @@ class AdminUserResponse(BaseModel):
     is_active: bool
     tem_senha: bool
     created_at: datetime
+
+class ContasDoPapel(BaseModel):
+    role: Papel
+    ativas: int
+    inativas: int
+    sem_senha: int
+
+class FichasDePaciente(BaseModel):
+    total: int
+    com_acesso_ativo: int
+
+# o painel é só de números: nenhum campo leva nome, texto clínico ou id de registro
+class PainelResponse(BaseModel):
+    contas: list[ContasDoPapel]
+    fichas_de_paciente: FichasDePaciente
+    consultas_por_status: dict[StatusConsulta, int]
+    agendamentos_de_hoje_por_status: dict[StatusAgendamento, int]
+    resultados_de_exame: int

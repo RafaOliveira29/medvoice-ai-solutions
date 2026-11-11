@@ -444,6 +444,7 @@ def test_o_service_recusa_quem_nao_e_administrador_mesmo_sem_a_rota(papel: Papel
             lambda: service.inativar(conta, usuario(papel)),
             lambda: service.excluir(conta, "recepcao.x@teste.com", usuario(papel)),
             lambda: service.gerar_link_de_senha(conta, usuario(papel)),
+            lambda: service.painel(usuario(papel)),
         ]
         for chamada in chamadas:
             with pytest.raises(ForbiddenError):

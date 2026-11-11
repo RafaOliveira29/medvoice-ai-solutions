@@ -12,14 +12,16 @@ PACIENTE = frozenset({Papel.PACIENTE})
 RECEPCAO = frozenset({Papel.RECEPCIONISTA})
 ATENDIMENTO = frozenset({Papel.MEDICO, Papel.RECEPCIONISTA, Papel.PACIENTE})
 ADMIN = frozenset({Papel.ADMINISTRADOR})
+CADASTRO = frozenset({Papel.MEDICO, Papel.RECEPCIONISTA, Papel.ADMINISTRADOR})
+EXCLUSAO_DE_FICHA = frozenset({Papel.MEDICO, Papel.ADMINISTRADOR})
 
 # quem passa em cada rota de domínio pelo papel (o dono do registro é conferido depois, nos services);
 # rota nova sem linha aqui faz o teste falhar, e o administrador fora de uma linha tem de receber 403 nela
 MATRIZ = {
-    ("POST", "/patients/"): STAFF,
-    ("GET", "/patients/"): STAFF,
-    ("GET", "/patients/busca"): STAFF,
-    ("GET", "/patients/{patient_id}"): STAFF,
+    ("POST", "/patients/"): CADASTRO,
+    ("GET", "/patients/"): CADASTRO,
+    ("GET", "/patients/busca"): CADASTRO,
+    ("GET", "/patients/{patient_id}"): CADASTRO,
     ("GET", "/patients/{patient_id}/consultations"): MEDICO,
     ("POST", "/patients/{patient_id}/consultations/import"): MEDICO,
     ("GET", "/patients/{patient_id}/prescriptions"): MEDICO,
@@ -27,8 +29,8 @@ MATRIZ = {
     ("POST", "/patients/{patient_id}/exam-results"): MEDICO,
     ("GET", "/patients/{patient_id}/exam-results"): MEDICO,
     ("POST", "/patients/{patient_id}/access-link"): STAFF,
-    ("PUT", "/patients/{patient_id}"): STAFF,
-    ("DELETE", "/patients/{patient_id}"): MEDICO,
+    ("PUT", "/patients/{patient_id}"): CADASTRO,
+    ("DELETE", "/patients/{patient_id}"): EXCLUSAO_DE_FICHA,
     ("POST", "/consultations/"): MEDICO,
     ("GET", "/consultations/"): MEDICO,
     ("GET", "/consultations/busca"): MEDICO,
@@ -74,6 +76,7 @@ MATRIZ = {
     ("POST", "/admin/users/{user_id}/ativar"): ADMIN,
     ("DELETE", "/admin/users/{user_id}"): ADMIN,
     ("POST", "/admin/users/{user_id}/link-de-senha"): ADMIN,
+    ("GET", "/admin/painel"): ADMIN,
 }
 
 PREFIXOS_DE_DOMINIO = (

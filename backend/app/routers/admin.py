@@ -6,7 +6,7 @@ from app.dependencies.auth import require_admin
 from app.dependencies.cache import sem_cache
 from app.models.enums import Papel
 from app.schemas.access import AccessLinkResponse
-from app.schemas.admin import AdminUserCreate, AdminUserResponse, AdminUserUpdate
+from app.schemas.admin import AdminUserCreate, AdminUserResponse, AdminUserUpdate, PainelResponse
 from app.schemas.auth import CurrentUser
 from app.services.admin import AdminService
 
@@ -71,3 +71,7 @@ def create_password_link(
     user_id: int, usuario: CurrentUser = Depends(require_admin), db: Session = Depends(get_db)
 ) -> AccessLinkResponse:
     return AdminService(db).gerar_link_de_senha(user_id, usuario)
+
+@router.get("/painel", response_model=PainelResponse)
+def read_dashboard(usuario: CurrentUser = Depends(require_admin), db: Session = Depends(get_db)) -> PainelResponse:
+    return AdminService(db).painel(usuario)

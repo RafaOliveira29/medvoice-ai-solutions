@@ -7,7 +7,7 @@ from app.models.patient import Patient
 from app.repositories.patient import PatientRepository
 from app.schemas.auth import CurrentUser
 from app.schemas.patient import BuscaPacientesResponse, PatientCreate, PatientListResponse, PatientUpdate
-from app.services.policies import MENSAGEM_PACIENTE_NAO_ENCONTRADO, assert_pode_ver_paciente
+from app.services.policies import MENSAGEM_PACIENTE_NAO_ENCONTRADO, assert_pode_ver_cadastro, assert_pode_ver_paciente
 
 MENSAGEM_PACIENTE_COM_HISTORICO = "Paciente com histórico clínico não pode ser excluído"
 
@@ -33,6 +33,14 @@ class PatientService:
             raise NotFoundError(MENSAGEM_PACIENTE_NAO_ENCONTRADO)
         return patient
 
+    # o guard do cadastro: abre a ficha para nome e contato, sem passar pela regra do prontuário do get_patient_by_id
+    def get_cadastro_by_id(self, patient_id: int, usuario: CurrentUser) -> Patient:
+        assert_pode_ver_cadastro(usuario)
+        patient = self.repository.get_by_id(patient_id)
+        if not patient:
+            raise NotFoundError(MENSAGEM_PACIENTE_NAO_ENCONTRADO)
+        return patient
+
     def create_patient(self, patient: PatientCreate):
         normalized = patient.model_copy(update={"email": self._normalize_email(patient.email)})
         try:
@@ -41,7 +49,7 @@ class PatientService:
             raise self._duplicate_email_error()
 
     def update_patient(self, patient_id: int, patient_update: PatientUpdate, usuario: CurrentUser) -> Patient:
-        db_patient = self.get_patient_by_id(patient_id, usuario)
+        db_patient = self.get_cadastro_by_id(patient_id, usuario)
         update_data = patient_update.model_dump(exclude_unset=True)
         if "email" in update_data:
             update_data["email"] = self._normalize_email(update_data["email"])
@@ -52,7 +60,7 @@ class PatientService:
 
     # a exclusão desfaz um cadastro feito por engano: o histórico clínico, de qualquer médico, a clínica guarda
     def delete_patient(self, patient_id: int, usuario: CurrentUser) -> dict[str, str]:
-        assert_pode_ver_paciente(usuario, patient_id)
+        assert_pode_ver_cadastro(usuario)
         # a ficha travada segura a consulta criada no mesmo instante: sem isso, a cascata a apagaria sem ser vista
         db_patient = self.repository.get_by_id_para_atualizar(patient_id)
         if db_patient is None:

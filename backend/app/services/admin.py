@@ -1,22 +1,23 @@
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, time, timedelta
 from typing import Optional
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.config import settings
 from app.exceptions import BusinessRuleError, InvalidDataError, NotFoundError
-from app.models.enums import Especialidade, Papel, TipoToken
+from app.models.enums import Especialidade, Papel, StatusAgendamento, StatusConsulta, TipoToken
 from app.models.user import User
+from app.repositories.painel import PainelRepository
 from app.repositories.user import UserRepository
 from app.schemas.access import AccessLinkResponse
-from app.schemas.admin import AdminUserCreate, AdminUserUpdate
+from app.schemas.admin import AdminUserCreate, AdminUserUpdate, ContasDoPapel, FichasDePaciente, PainelResponse
 from app.schemas.auth import CurrentUser
 from app.services.access import resultado_do_envio
 from app.services.auth_token import MENSAGEM_USUARIO_NAO_ENCONTRADO, AuthTokenService, LimiteDeLinksAtingido
 from app.services.email import get_email_service
 from app.services.password_reset import LIMITE_DE_LINKS_POR_HORA, link_de_redefinicao
 from app.services.policies import assert_pode_gerenciar_contas
-from app.utils.datetime import fuso_local
+from app.utils.datetime import agora, combinar, fuso_local
 from app.utils.mascara import mascarar_email
 
 PAPEIS_DA_EQUIPE = (Papel.MEDICO, Papel.RECEPCIONISTA)
@@ -142,6 +143,24 @@ class AdminService:
             envio=resultado_do_envio(servico_de_email, entregue),
         )
 
+    def painel(self, usuario: CurrentUser) -> PainelResponse:
+        assert_pode_gerenciar_contas(usuario)
+        painel = PainelRepository(self.users.db)
+        # todo papel e todo status aparecem, com zero quando não há nenhum: a tela não precisa adivinhar a lista
+        por_papel = {role: contagens for role, *contagens in painel.contas_por_papel()}
+        total, com_acesso = painel.fichas_de_paciente()
+        consultas = painel.consultas_por_status()
+        fuso = fuso_local()
+        inicio_de_hoje = combinar(agora().astimezone(fuso).date(), time(0, 0), fuso)
+        agendamentos = painel.agendamentos_por_status(inicio_de_hoje, inicio_de_hoje + timedelta(days=1))
+        return PainelResponse(
+            contas=[_contas_do_papel(role, *por_papel.get(role, (0, 0, 0))) for role in Papel],
+            fichas_de_paciente=FichasDePaciente(total=total, com_acesso_ativo=com_acesso),
+            consultas_por_status={status: consultas.get(status, 0) for status in StatusConsulta},
+            agendamentos_de_hoje_por_status={status: agendamentos.get(status, 0) for status in StatusAgendamento},
+            resultados_de_exame=painel.resultados_de_exame(),
+        )
+
     def _definir_ativo(self, user_id: int, usuario: CurrentUser, ativo: bool) -> User:
         assert_pode_gerenciar_contas(usuario)
         conta = self._conta_gerenciavel(user_id)
@@ -192,6 +211,9 @@ def _exigir_campos_do_papel(role: Papel, specialty: Optional[Especialidade], crm
         raise InvalidDataError(MENSAGEM_MEDICO_SEM_CRM)
     if role is not Papel.MEDICO and (specialty is not None or crm is not None):
         raise InvalidDataError(MENSAGEM_CRM_FORA_DO_MEDICO)
+
+def _contas_do_papel(role: Papel, ativas: int, inativas: int, sem_senha: int) -> ContasDoPapel:
+    return ContasDoPapel(role=role, ativas=ativas, inativas=inativas, sem_senha=sem_senha)
 
 def _mensagem_do_indice(erro: IntegrityError) -> str:
     restricao = getattr(getattr(erro.orig, "diag", None), "constraint_name", None)
