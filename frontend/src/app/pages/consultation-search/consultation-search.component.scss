@@ -161,6 +161,8 @@ $text-muted: #64748b;
 
 .selo--ia { background: var(--mv-cor-primaria-suave); border-color: color-mix(in srgb, var(--mv-cor-primaria) 25%, transparent); color: var(--mv-cor-primaria); }
 .selo--importado { background: #fef3c7; border-color: #fde68a; color: #92400e; }
+.selo--exame { background: var(--mv-cor-neutro-suave); border-color: var(--mv-cor-borda); color: var(--mv-cor-texto-suave); }
+.resultado__enviado { color: $text-muted; font-size: 0.8125rem; }
 
 .resultado__trecho {
   color: $text-muted;

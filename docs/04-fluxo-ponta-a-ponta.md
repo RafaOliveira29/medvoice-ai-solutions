@@ -45,7 +45,7 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 
 ### O portal do paciente (`/me`)
 
-> A tela `/portal` (frontend) usa estas três rotas pelo `MeService` — ver "As telas do portal" logo abaixo.
+> As telas do portal (frontend) usam estas rotas pelo `MeService` — ver "As telas do portal" logo abaixo.
 
 | Rota | Entrada | Resposta |
 |------|---------|----------|
@@ -61,11 +61,12 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 - **As consultas:** só as do próprio prontuário cujo laudo o médico **liberou** (`liberado_em`, ver Passo 8), com o laudo e o nome do médico — sem a transcrição, sem o áudio e sem o status. Um laudo que só a IA escreveu não aparece.
 - **Os pedidos de exame:** todos os do próprio prontuário, de qualquer médico, **assim que criados** — sem liberação, ao contrário do laudo: o pedido é o papel que o paciente leva ao laboratório. A resposta não traz `paciente_id` nem `consultation_id`, porque a consulta pode ter um laudo ainda não liberado. A receita continua fora do portal.
 
-**As telas do portal** — duas telas próprias, só do paciente, carregadas só quando abertas e já no visual do design system:
+**As telas do portal** — três telas próprias, só do paciente, carregadas só quando abertas e já no visual do design system:
 - **Início** (`pages/portal`, rota `/portal`, o item "Início" do menu): "Olá, {nome}", o botão **Sair** e **Minhas consultas**. Pede só `GET /me/consultations`.
 - **Minhas consultas:** cada laudo liberado, do mais recente ao mais antigo, com a data, o nome do médico e o laudo separado nas seções dele ("Queixa principal", "Conduta"…), só como texto — o que vem do servidor nunca vira HTML. Sem laudo liberado: "Seus laudos aparecem aqui depois que o médico os revisar."
 - **Meus dados** (`pages/meus-dados`, rota `/portal/meus-dados`, o item "Meus dados" do menu): pede só `GET /me/patient` e mostra nome e e-mail só para leitura — o e-mail é o login —, e idade, sexo, telefone e observações editáveis em **Editar**, com a régua do servidor (idade inteira de 0 a 150, observações até 1000 caracteres). Como o paciente vê os valores atuais antes de editar, o campo que ele apaga é enviado vazio e limpa o dado.
-- **Conta sem prontuário:** "Sua conta ainda não está ligada a um prontuário. Fale com a recepção." no lugar do conteúdo, nas duas telas, sem derrubar a sessão. Falha de conexão mostra **Tentar novamente**, que busca de novo só o que aquela tela usa.
+- **Meus exames** (`pages/meus-exames`, rota `/portal/exames`, o item "Meus exames" do menu): pede `GET /me/exam-requests` e `GET /me/exam-results` e mostra os **Pedidos de exame**, do mais recente — data, médico e CRM, indicação clínica e os exames numerados, cada um com o estado em texto e ícone (**Com resultado** ou **Aguardando resultado**), o botão **Enviar resultado** e os PDFs já ligados a ele — e os **Outros resultados**, os que não estão ligados a um exame dos pedidos. Cada resultado traz o título (ou o nome do arquivo), a data, a origem ("Enviado por você" ou "Anexado pela clínica") e o tamanho, com **Abrir PDF**, que baixa o arquivo pela sessão (`GET /me/exam-results/{id}/arquivo`) e o abre numa aba nova, como na aba Exames da equipe. **Enviar resultado** num exame já vem com ele escolhido e manda o vínculo (`exam_request_item_id`); o do topo é avulso, sem exame. O formulário tem o exame (ou nenhum), o arquivo e o título opcional, recusa antes do envio o que não é PDF ou passa de 10 MB e mostra o `detail` do 400 e do 413 do servidor (`POST /me/exam-results`); enviado, o exame passa a **Com resultado** na hora. O paciente não exclui resultado: não há botão de excluir.
+- **Conta sem prontuário:** "Sua conta ainda não está ligada a um prontuário. Fale com a recepção." no lugar do conteúdo, nas três telas, sem derrubar a sessão. Falha de conexão mostra **Tentar novamente**, que busca de novo só o que aquela tela usa.
 
 ### A agenda (`/appointments`, `/me/appointments` e `/doctors`)
 
@@ -101,9 +102,10 @@ O médico registra a receita com os medicamentos em lista e pede vários exames 
 
 | Rota | Entrada | Resposta |
 |------|---------|----------|
-| `POST /prescriptions/` | `{"paciente_id", "titulo", "conteudo"?, "itens"?: [{"medicamento", "posologia"}], "consultation_ids"?}` | **201** com `itens: [{"id", "medicamento", "posologia"}]` e `conteudo` (as observações, ou `null`) · **422** |
+| `POST /prescriptions/` | `{"paciente_id", "titulo", "conteudo"?, "itens"?: [{"medicamento", "posologia"}], "consultation_ids"?}` | **201** com `itens: [{"id", "medicamento", "posologia"}]`, `conteudo` (as observações, ou `null`) e o `medico_nome` e o `medico_crm` de quem a criou, para a impressão · **422** |
 | `PUT /prescriptions/{id}` | qualquer um de `titulo`, `conteudo`, `itens`, `consultation_ids` | **200** · **400** · **404** · **422** |
 
+- **Toda resposta de receita traz `medico_nome` e `medico_crm`** (de quem a criou, também quando outro médico a lê), como o pedido de exame: é o que a folha impressa precisa.
 - **Ao menos um item ou observações:** medicamento de 1 a 200 caracteres e posologia de 1 a 500, aparados; até 30 itens. Sem item e sem observação, **422** na criação; uma edição que deixaria a receita vazia, **400** `{"detail": "A receita precisa de ao menos um medicamento ou de observações."}`.
 - **`itens` no `PUT` substitui a lista inteira**, na ordem enviada; ausente, não mexe.
 
@@ -175,28 +177,59 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 | Agendar (`/agendar`) | sem acesso | ✅ para um paciente | ✅ para si |
 | Buscar laudos (`/buscar-laudos`) | ✅ os próprios | sem acesso | sem acesso |
 | Lista, cadastro e edição de paciente (`/patients`, `/patients/new`, `/patients/edit/:id`) | ✅ | ✅ | sem acesso |
-| Perfil do paciente (`/patients/:id`, com histórico clínico) | ✅ | vai para a **edição do cadastro** (`/patients/edit/:id`) | sem acesso |
+| Perfil do paciente (`/patients/:id`, com histórico clínico, receituário e exames) | ✅ | vai para a **edição do cadastro** (`/patients/edit/:id`) | sem acesso |
 | Consulta (iniciar, gravar, processar, importar laudo, laudo) e receita | ✅ | sem acesso | sem acesso |
 | Portal do paciente (`/portal`)¹ | sem acesso | sem acesso | ✅ |
+| Meus exames do paciente (`/portal/exames`)¹ | sem acesso | sem acesso | ✅ |
 | Meus dados do paciente (`/portal/meus-dados`)¹ | sem acesso | sem acesso | ✅ |
 | Primeiro acesso do paciente (`/acesso/:token`), aberto **sem sessão** | vai para `/agenda` | vai para `/agenda` | vai para `/portal` |
 
 - **"Sem acesso"** é a tela `/sem-acesso`: "Seu perfil não tem acesso a esta área", com "Voltar ao início" — em vez de uma tela em branco ou de dados de outro perfil.
 - **A recepcionista** clica num paciente da lista e cai direto no formulário de cadastro: ela edita os dados do paciente, mas não vê laudos nem receitas.
 - **Endereço que não existe** cai na página 404, com "Voltar ao início".
-- ¹ O Início do portal mostra os laudos liberados, e Meus dados, o cadastro do paciente (ver "As telas do portal", acima). Os agendamentos dele ficam na agenda (`/agenda`, "Meus agendamentos" no menu).
+- ¹ O Início do portal mostra os laudos liberados; Meus exames, os pedidos de exame e o envio do PDF do resultado; e Meus dados, o cadastro do paciente (ver "As telas do portal", acima). Os agendamentos dele ficam na agenda (`/agenda`, "Meus agendamentos" no menu).
 
 **O menu lateral também muda com o perfil** (`components/sidebar`), e só aparece com sessão — a tela de login não tem menu:
 
 | Médico | Recepcionista | Paciente |
 |--------|---------------|----------|
-| **Agenda** · **Pacientes** · **Buscar laudos** | **Agenda geral** · **Pacientes** · **Novo paciente** | **Início** · **Meus agendamentos** · **Meus dados** |
+| **Agenda** · **Pacientes** · **Buscar laudos** | **Agenda geral** · **Pacientes** · **Novo paciente** | **Início** · **Meus agendamentos** · **Meus exames** · **Meus dados** |
 
 - Fica aceso o item da tela aberta; dentro do perfil e das consultas de um paciente, "Pacientes" continua aceso.
 - O rodapé mostra o nome e o perfil de quem entrou e o botão **Sair**, que chama o `POST /auth/logout` e, mesmo se ele falhar (sessão já vencida ou servidor fora do ar) ou não responder em 5 segundos, limpa a sessão da aba e vai para `/login` — o botão nunca fica preso em "saindo".
 - Trocar de conta troca o menu na hora, sem recarregar a página: o menu é calculado a partir da sessão.
 - **No celular** (tela com menos de 768 px), o menu sai da lateral e vira uma **gaveta**: o topo da tela ganha uma barra com o botão de menu (☰) e a marca, e o conteúdo usa a largura inteira. O botão abre a gaveta por cima da tela, com o menu completo e o fundo escurecido; ela fecha ao escolher um item (inclusive o da tela aberta), ao tocar no fundo escurecido, ao trocar de tela e com Esc. No computador o menu segue lateral e recolhível pela seta, e a escolha de recolher fica guardada só ali — no celular a gaveta abre sempre inteira.
 - Ao imprimir o laudo ou a receita, a barra do topo, a gaveta e o fundo escurecido não saem na folha — só o documento.
+
+### O receituário (frontend)
+
+A tela `pages/prescription-form` serve a três endereços, todos só do médico:
+
+| Endereço | O que mostra |
+|---|---|
+| `/patients/:id/prescriptions/new` (**Nova Receita** no Receituário, **Novo pedido** na aba Exames) | **Medicamentos** e **Pedido de exame** lado a lado (empilhados em tela estreita) |
+| `/patients/:id/prescriptions/:prescriptionId/edit` | só **Medicamentos** |
+| `/patients/:id/exam-requests/:requestId/edit` (**Editar ou imprimir** / **Ver e imprimir** na aba Exames) | só **Pedido de exame** |
+
+- **Medicamentos:** cada linha tem medicamento e posologia (até 30 linhas, **+ Adicionar medicamento** e **Remover**), mais as **observações** opcionais. A receita antiga, só com texto, abre com o texto nas observações. O título é opcional: vazio, vira o primeiro medicamento; só com observações, "Receita" e a data. Linha com só um dos dois campos não é salva calada: a tela avisa qual linha completar.
+- **Pedido de exame:** de 1 a 20 exames, um por linha, mais a **indicação clínica** opcional. Na edição, o exame que já existia mantém o `id` (o resultado anexado continua ligado a ele).
+- **Laudos vinculados:** a receita fica ligada a todos os marcados; o pedido, só quando houver **exatamente um** marcado.
+- **Salvar no novo** cria o que tiver conteúdo: a receita, o pedido ou os dois, nessa ordem; nada preenchido, a tela avisa. Se a receita salva e o pedido falha, o aviso diz isso e oferece **Tentar de novo**, que manda só o pedido (salvar de novo edita a receita já criada, em vez de criar outra). Salvo, o formulário trava e aparece **Imprimir**.
+- **Na edição**, salvar volta ao prontuário, na aba do documento. O 409 do servidor (exame com resultado retirado do pedido) aparece no aviso. **Excluir pedido** pede confirmação; pedido com resultado responde 409, e o motivo aparece no modal. O documento de outro médico abre só para leitura e impressão.
+- **Impressão:** só a folha sai no papel — o cabeçalho com o médico e o CRM (da resposta do servidor), o paciente e a data; os itens numerados; as observações ou a indicação; e a linha de assinatura. Com receita e pedido, cada um sai numa folha (`break-before: page`).
+- **Sessão vencida ao salvar:** o mesmo login na própria tela da receita antiga, sem perder o que foi digitado.
+
+### O perfil do paciente em abas e a aba Exames (frontend)
+
+O perfil (`pages/patient-profile`) separa o prontuário em três abas: **Histórico clínico**, **Receituário** e **Exames**. A aba aberta fica na URL (`?aba=historico|receituario|exames`, trocada sem empilhar o voltar do navegador), e valor desconhecido abre no histórico. As abas seguem o padrão de abas acessível: setas, Home e End trocam de aba e levam o foco.
+
+A aba **Exames** (`components/exames-do-paciente`) só pede ao servidor quando é aberta (`GET /patients/{id}/exam-requests` e `GET /patients/{id}/exam-results`) e mostra:
+
+- **Pedidos de exame**, do mais recente: data, médico e CRM, indicação clínica e os exames numerados, cada um com o estado em texto e ícone (**Resultado anexado** ou **Aguardando resultado**) e os PDFs ligados a ele.
+- **Resultados sem pedido**: os anexados sem exame (ou de um exame que saiu do pedido).
+- Em cada resultado: título (ou o nome do arquivo), data, quem enviou ("Enviado pelo paciente" ou "Anexado por …"), tamanho e, se o PDF não tem texto, o aviso de que ele não aparece na busca.
+
+**Anexar resultado** (no topo, ou **Anexar** num exame, que já vem escolhido) abre um formulário com o exame do pedido (ou nenhum), o arquivo e o título opcional. A tela recusa antes do envio o que não é PDF ou passa de 10 MB, e mostra o `detail` do 400 e do 413 do servidor. **Abrir PDF** baixa o arquivo pela sessão e o abre numa aba nova (ver [05-padroes-de-projeto.md](05-padroes-de-projeto.md), "PDF autenticado"). **Excluir** só aparece no resultado que a própria conta enviou (`enviado_por_mim`), pede confirmação e, se o servidor responder 404, avisa e recarrega a lista.
 
 ### A agenda (`/agenda`, frontend)
 
@@ -456,3 +489,5 @@ Se algo falhar em qualquer ponto, o `except` primeiro **desfaz a transação** (
 - **Destaque do termo:** o servidor manda o trecho em texto puro, com o termo entre `[[ ]]`. A tela parte o texto nesses marcadores e mostra o termo em `<mark>`, sem `innerHTML`: uma marcação escrita dentro de um laudo aparece como texto e nunca executa.
 - **O termo não vai para o endereço da tela**, para não ficar no histórico de um computador compartilhado. Ele fica só na memória da aba, junto com a conta: ao voltar de um laudo, a mesma conta reencontra a busca, e outra conta começa vazia. Recarregar a página apaga o termo.
 - **Mais de 20 resultados:** a tela diz "Mostrando 20 de N. Refine a busca para ver os outros." Ver `docs/07`.
+- **Laudos | Resultados de exame:** abas no topo da tela (as mesmas `.mv-abas` do perfil, com setas, Home e End) trocam onde a busca procura. Em **Resultados de exame**, o mesmo campo procura no texto dos PDFs de resultado (`GET /exam-results/busca?termo=&limit=20&offset=0`, sem filtrar paciente), com as mesmas regras de espera, mínimo, cancelamento, destaque e paginação. Só aparecem os pacientes com consulta ou pedido de exame do médico, e o PDF sem texto (digitalizado como imagem) nunca aparece; o texto do topo diz isso. Trocar de aba busca na hora o que está digitado (com menos de 3 letras, não busca).
+- **Cada resultado de exame** mostra o paciente, a data, o selo **PDF** com o exame (o título; sem título, a descrição do exame; sem as duas, "Resultado de exame"), "Enviado pelo paciente" quando for o caso e o trecho com o termo destacado; o clique abre o perfil do paciente já na aba **Exames** (`/patients/{id}?aba=exames`). A aba escolhida fica na memória junto com o termo: ao voltar do perfil, a busca reabre na mesma aba.

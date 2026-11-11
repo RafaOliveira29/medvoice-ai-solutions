@@ -1,0 +1,143 @@
+<div class="portal">
+  <header class="portal-header">
+    <div>
+      <h1>Meus exames</h1>
+      <p>Os exames que os seus médicos pediram. Envie aqui o PDF do resultado.</p>
+    </div>
+    @if (estado() === 'pronto') {
+      <button type="button" class="btn-primario exames-enviar" (click)="abrirEnvio(null)">
+        <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+        Enviar resultado
+      </button>
+    }
+  </header>
+
+  @switch (estado()) {
+    @case ('carregando') {
+      <div class="portal-card portal-status" role="status">Carregando os seus exames...</div>
+    }
+
+    @case ('sem-prontuario') {
+      <div class="portal-card portal-aviso" role="alert">{{ mensagemSemProntuario }}</div>
+    }
+
+    @case ('erro') {
+      <div class="portal-card portal-aviso" role="alert">
+        <p>Não foi possível carregar os seus exames.</p>
+        <button type="button" class="btn-primario" (click)="carregar()">Tentar novamente</button>
+      </div>
+    }
+
+    @case ('pronto') {
+      @if (aviso()) {
+        <p class="faixa faixa--erro" role="alert">{{ aviso() }}</p>
+      }
+      @if (confirmacao()) {
+        <p class="faixa faixa--ok" role="status">{{ confirmacao() }}</p>
+      }
+
+      <section class="portal-card" aria-labelledby="titulo-pedidos">
+        <h2 id="titulo-pedidos">Pedidos de exame</h2>
+        @if (pedidos().length === 0) {
+          <p class="vazio">Nenhum pedido de exame por enquanto. Quando o seu médico pedir um exame, ele aparece aqui.</p>
+        }
+        @for (pedido of pedidos(); track pedido.id) {
+          <article class="pedido">
+            <header class="pedido__topo">
+              <h3>Pedido de {{ pedido.data | date: 'dd/MM/yyyy' }}</h3>
+              <span class="pedido__medico">{{ pedido.medico_nome }}@if (pedido.medico_crm) { · CRM {{ pedido.medico_crm }} }</span>
+            </header>
+            @if (pedido.indicacao_clinica) {
+              <p class="pedido__indicacao"><strong>Indicação clínica:</strong> {{ pedido.indicacao_clinica }}</p>
+            }
+            <ol class="pedido__exames">
+              @for (exame of pedido.exames; track exame.id) {
+                <li class="pedido__exame">
+                  <div class="pedido__linha">
+                    <span class="pedido__descricao">{{ exame.descricao }}</span>
+                    @if (resultadosDo(exame).length > 0) {
+                      <span class="estado estado--sucesso">
+                        <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                        Com resultado
+                      </span>
+                    } @else {
+                      <span class="estado estado--alerta">
+                        <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        Aguardando resultado
+                      </span>
+                    }
+                    <button type="button" class="btn-secundario pedido__enviar" (click)="abrirEnvio(exame.id)" [attr.aria-label]="'Enviar resultado de ' + exame.descricao">Enviar resultado</button>
+                  </div>
+                  @if (resultadosDo(exame).length > 0) {
+                    <ul class="resultados">
+                      @for (resultado of resultadosDo(exame); track resultado.id) {
+                        <ng-container *ngTemplateOutlet="linhaDoResultado; context: { $implicit: resultado, avulso: false }" />
+                      }
+                    </ul>
+                  }
+                </li>
+              }
+            </ol>
+          </article>
+        }
+      </section>
+
+      <section class="portal-card" aria-labelledby="titulo-avulsos">
+        <h2 id="titulo-avulsos">Outros resultados</h2>
+        @if (avulsos().length === 0) {
+          <p class="vazio">Nenhum resultado fora de um pedido. Use "Enviar resultado" para mandar um exame feito por conta própria.</p>
+        } @else {
+          <ul class="resultados resultados--avulsos">
+            @for (resultado of avulsos(); track resultado.id) {
+              <ng-container *ngTemplateOutlet="linhaDoResultado; context: { $implicit: resultado, avulso: true }" />
+            }
+          </ul>
+        }
+      </section>
+    }
+  }
+</div>
+
+<ng-template #linhaDoResultado let-resultado let-avulso="avulso">
+  <li class="resultado">
+    <div class="resultado__info">
+      <span class="resultado__nome">{{ nomeDoResultado(resultado, avulso) }}</span>
+      <span class="resultado__meta">{{ resultado.data | date: 'dd/MM/yyyy' }} · {{ origemDoResultado(resultado) }} · {{ tamanho(resultado) }}</span>
+    </div>
+    <button type="button" class="btn-secundario resultado__abrir" (click)="abrir(resultado)" [disabled]="abrindo() === resultado.id" [attr.aria-label]="'Abrir PDF de ' + nomeDoResultado(resultado, avulso)">
+      {{ abrindo() === resultado.id ? 'Abrindo...' : 'Abrir PDF' }}
+    </button>
+  </li>
+</ng-template>
+
+@if (envioAberto()) {
+  <div class="modal-overlay" (click)="fecharEnvio()">
+    <form class="modal-card envio" role="dialog" aria-modal="true" aria-labelledby="envio-titulo" (click)="$event.stopPropagation()" (submit)="$event.preventDefault(); enviar()">
+      <h3 id="envio-titulo" class="envio__titulo">Enviar resultado de exame</h3>
+      <label class="envio__campo">
+        <span>Exame do pedido</span>
+        <select (change)="escolherExame($event)">
+          <option value="" [selected]="exameDoEnvio() === null">Nenhum (exame fora de um pedido)</option>
+          @for (opcao of opcoesDeExame(); track opcao.id) {
+            <option [value]="opcao.id" [selected]="exameDoEnvio() === opcao.id">{{ opcao.rotulo }}</option>
+          }
+        </select>
+      </label>
+      <label class="envio__campo">
+        <span>Arquivo PDF (até 10 MB)</span>
+        <input type="file" accept="application/pdf,.pdf" (change)="escolherArquivo($event)" />
+      </label>
+      <label class="envio__campo">
+        <span>Título (opcional)</span>
+        <input type="text" maxlength="200" [value]="titulo()" (input)="mudarTitulo($event)" placeholder="Ex.: Hemograma de novembro" />
+      </label>
+      @if (erroDoEnvio()) {
+        <p class="envio__erro" role="alert">{{ erroDoEnvio() }}</p>
+      }
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" (click)="fecharEnvio()" [disabled]="enviando()">Cancelar</button>
+        <button type="submit" class="btn-primary" [disabled]="enviando()">{{ enviando() ? 'Enviando...' : 'Enviar' }}</button>
+      </div>
+    </form>
+  </div>
+}

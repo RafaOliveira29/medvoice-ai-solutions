@@ -121,6 +121,19 @@ def test_lista_do_paciente_traz_os_itens(cliente_medico: TestClient) -> None:
 
     assert sem_id(lista[0]["itens"]) == [DIPIRONA]
 
+def test_receita_traz_o_nome_e_o_crm_de_quem_a_criou_inclusive_para_outro_medico(
+    cliente_medico: TestClient, cliente_outro_medico: TestClient
+) -> None:
+    paciente_id = criar_paciente(cliente_medico)
+    receita = criar_receita(cliente_medico, paciente_id, itens=[DIPIRONA])
+
+    lida_pelo_outro = cliente_outro_medico.get(f"{ROTA}{receita['id']}").json()
+    lista_do_outro = cliente_outro_medico.get(f"/patients/{paciente_id}/prescriptions").json()
+    editada = cliente_medico.put(f"{ROTA}{receita['id']}", json={"titulo": "Receita revisada"}).json()
+
+    for resposta in (receita, lida_pelo_outro, lista_do_outro[0], editada):
+        assert (resposta["medico_nome"], resposta["medico_crm"]) == ("Conta medico da suíte", "000001-SP")
+
 def test_excluir_a_receita_leva_os_itens(cliente_medico: TestClient) -> None:
     receita = criar_receita(cliente_medico, criar_paciente(cliente_medico), itens=[DIPIRONA, AMOXICILINA])
 
