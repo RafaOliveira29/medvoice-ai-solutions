@@ -6,15 +6,27 @@ from app.models.consultation import CONFIGURACAO_DA_BUSCA, LAUDO_INDEXADO, Consu
 from app.models.enums import CausaErroProcessamento, OrigemConsulta, StatusConsulta
 from app.models.patient import Patient
 from app.schemas.consultation import ConsultationCreate, ConsultationImport
+from app.utils.busca import separar_prefixo
 
 CONFIGURACAO = literal_column(CONFIGURACAO_DA_BUSCA)
 OPCOES_DO_TRECHO = "StartSel=[[, StopSel=]]"
 
 def _consulta_da_busca(termo: str) -> ColumnElement[Any]:
-    return func.plainto_tsquery(CONFIGURACAO, termo)
+    inicio, prefixo = separar_prefixo(termo)
+    if prefixo is None:
+        return func.plainto_tsquery(CONFIGURACAO, inicio)
+    consulta_do_prefixo = func.to_tsquery(CONFIGURACAO, f"{prefixo}:*")
+    if not inicio:
+        return consulta_do_prefixo
+    return func.plainto_tsquery(CONFIGURACAO, inicio).op("&&")(consulta_do_prefixo)
+
+# o nome entra na consulta, não no índice: assim "helena lombar" casa nome e laudo juntos, ao custo de o GIN não servir
+def _documento_da_busca() -> ColumnElement[Any]:
+    nome = func.setweight(func.to_tsvector(CONFIGURACAO, func.coalesce(Patient.name, "")), literal_column("'A'"))
+    return Consultation.busca_tsv.op("||")(nome)
 
 def _condicoes_da_busca(termo: str, medico_id: int, paciente_id: Optional[int]) -> list[ColumnElement[bool]]:
-    condicoes = [Consultation.medico_id == medico_id, Consultation.busca_tsv.op("@@")(_consulta_da_busca(termo))]
+    condicoes = [Consultation.medico_id == medico_id, _documento_da_busca().op("@@")(_consulta_da_busca(termo))]
     if paciente_id is not None:
         condicoes.append(Consultation.paciente_id == paciente_id)
     return condicoes
@@ -36,7 +48,8 @@ class ConsultationRepository:
     def search(self, termo: str, medico_id: int, paciente_id: Optional[int], limit: int, offset: int) -> list[Row]:
         consulta = _consulta_da_busca(termo)
         pagina = (
-            select(Consultation.id, func.ts_rank(Consultation.busca_tsv, consulta).label("relevancia"))
+            select(Consultation.id, func.ts_rank(_documento_da_busca(), consulta).label("relevancia"))
+            .join(Patient, Patient.id == Consultation.paciente_id)
             .where(*_condicoes_da_busca(termo, medico_id, paciente_id))
             .order_by(literal_column("relevancia").desc(), Consultation.data.desc(), Consultation.id.desc())
             .limit(limit)
@@ -69,7 +82,10 @@ class ConsultationRepository:
 
     def count_search(self, termo: str, medico_id: int, paciente_id: Optional[int]) -> int:
         return self.db.execute(
-            select(func.count()).select_from(Consultation).where(*_condicoes_da_busca(termo, medico_id, paciente_id))
+            select(func.count())
+            .select_from(Consultation)
+            .join(Patient, Patient.id == Consultation.paciente_id)
+            .where(*_condicoes_da_busca(termo, medico_id, paciente_id))
         ).scalar_one()
 
     def get_by_paciente_id(self, paciente_id: int):
