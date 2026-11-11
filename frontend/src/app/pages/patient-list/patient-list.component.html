@@ -11,10 +11,14 @@
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
         </svg>
         <input
+          #campoDeBusca
           type="text"
           placeholder="Buscar paciente por nome..."
-          [ngModel]="searchQuery()"
-          (ngModelChange)="searchQuery.set($event)"
+          aria-label="Buscar paciente por nome"
+          autocomplete="off"
+          [attr.maxlength]="termoMaximo"
+          [value]="termoDigitado()"
+          (input)="aoDigitar(campoDeBusca.value)"
         />
       </div>
       <a routerLink="/patients/new" class="btn-primary">
@@ -26,8 +30,8 @@
     </div>
   </header>
 
-  <div class="content-area">
-    <div class="loading-state" *ngIf="isLoading()">
+  <div class="content-area" #topoDaLista>
+    <div class="loading-state" *ngIf="isLoading() && !hasError()">
       <div class="spinner"></div>
       <p>Carregando prontuários...</p>
     </div>
@@ -41,19 +45,19 @@
       <button class="btn-secondary" (click)="loadPatients()">Tentar novamente</button>
     </div>
 
-    <div class="empty-state" *ngIf="!isLoading() && !hasError() && filteredPatients().length === 0">
+    <div class="empty-state" *ngIf="!isLoading() && !hasError() && total() === 0">
       <div class="empty-icon">
         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path>
         </svg>
       </div>
       <h3>Nenhum paciente encontrado</h3>
-      <p *ngIf="searchQuery()">Não encontramos resultados para "{{searchQuery()}}".</p>
-      <p *ngIf="!searchQuery()">Seu cadastro de pacientes está vazio.</p>
-      <a routerLink="/patients/new" class="btn-primary mt-4" *ngIf="!searchQuery()">Cadastrar Primeiro Paciente</a>
+      <p *ngIf="termoBuscado()">Não encontramos pacientes com "{{ termoBuscado() }}" no nome.</p>
+      <p *ngIf="!termoBuscado()">Seu cadastro de pacientes está vazio.</p>
+      <a routerLink="/patients/new" class="btn-primary mt-4" *ngIf="!termoBuscado()">Cadastrar Primeiro Paciente</a>
     </div>
 
-    <div class="table-container" *ngIf="!isLoading() && !hasError() && filteredPatients().length > 0">
+    <div class="table-container" *ngIf="!isLoading() && !hasError() && patients().length > 0">
       <table class="clinical-table">
         <thead>
           <tr>
@@ -66,7 +70,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let patient of filteredPatients()" [routerLink]="['/patients', patient.id]" class="clickable-row">
+          <tr *ngFor="let patient of patients()" [routerLink]="['/patients', patient.id]" class="clickable-row">
             <td>
               <div class="patient-info">
                 <div class="avatar">{{ patient.name ? patient.name.charAt(0).toUpperCase() : '?' }}</div>
@@ -99,5 +103,13 @@
         </tbody>
       </table>
     </div>
+
+    <nav class="mv-paginacao" aria-label="Páginas da lista de pacientes" *ngIf="!hasError() && total() > 0">
+      <p class="mv-paginacao__resumo" aria-live="polite">{{ resumo() }}</p>
+      <div class="mv-paginacao__botoes" *ngIf="total() > limite">
+        <button type="button" class="mv-paginacao__botao" [disabled]="!temAnterior()" (click)="paginaAnterior()">Anterior</button>
+        <button type="button" class="mv-paginacao__botao" [disabled]="!temProxima()" (click)="proximaPagina()">Próxima</button>
+      </div>
+    </nav>
   </div>
 </div>

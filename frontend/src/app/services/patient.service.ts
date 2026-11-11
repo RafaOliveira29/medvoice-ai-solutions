@@ -1,9 +1,12 @@
 import { Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { BaseService } from './base.service';
-import { Patient } from '../models/patient.model';
+import { PaginaDePacientes, Patient } from '../models/patient.model';
 import { Consultation } from '../models/consultation.model';
 import { Observable } from 'rxjs';
+
+export const LIMITE_DA_LISTA = 20;
+export const TERMO_MAXIMO_DA_LISTA = 100;
 
 @Injectable({
   providedIn: 'root'
@@ -16,6 +19,14 @@ export class PatientService extends BaseService {
 
   getPatients(): Observable<Patient[]> {
     return this.http.get<Patient[]>(`${this.apiUrl}/patients`);
+  }
+
+  buscarPacientes(termo: string, offset: number): Observable<PaginaDePacientes> {
+    let params = new HttpParams().set('limit', LIMITE_DA_LISTA).set('offset', offset);
+    if (termo) {
+      params = params.set('termo', termo);
+    }
+    return this.http.get<PaginaDePacientes>(`${this.apiUrl}/patients/busca`, { params });
   }
 
   getPatient(id: number): Observable<Patient> {

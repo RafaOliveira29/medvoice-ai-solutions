@@ -59,7 +59,7 @@ Fora de `app/`, na própria pasta `backend/`:
 |-----------------|-------|
 | `main.ts` | Ponto de entrada: "liga" a aplicação Angular |
 | `../public/fonts/atkinson-hyperlegible-next/` | A fonte da interface, guardada no projeto (normal e itálico, latin e latin-ext, em `woff2`), com a licença `OFL.txt` ao lado: a demonstração roda sem internet |
-| `styles.scss` | Estilos globais, de mais de uma tela: os **tokens do design system** (variáveis CSS `--mv-*` de cor, tipografia, espaçamento, raio, sombra e foco, em `:root`), a fonte local, o spinner dos botões, a página de status (`.status-page`/`.status-card`, do 404, do sem-acesso e do portal do paciente), o modal (`.modal-*`) e as abas (`.mv-abas`/`.mv-aba`, do perfil do paciente e da busca) |
+| `styles.scss` | Estilos globais, de mais de uma tela: os **tokens do design system** (variáveis CSS `--mv-*` de cor, tipografia, espaçamento, raio, sombra e foco, em `:root`), a fonte local, o spinner dos botões, a página de status (`.status-page`/`.status-card`, do 404, do sem-acesso e do portal do paciente), o modal (`.modal-*`) as abas (`.mv-abas`/`.mv-aba`, do perfil do paciente e da busca) e a paginação (`.mv-paginacao`, da lista de pacientes) |
 | `app.config.ts` | Configuração global (rotas, HttpClient com o interceptor de sessão, máscaras de input) e a revalidação da sessão ao abrir o app |
 | `app.routes.ts` | Tabela de rotas: mapeia URLs para telas e diz quem entra em cada uma (o guard de cada rota). A raiz leva cada perfil à sua tela inicial, e uma URL que não existe cai na página 404. As telas novas (login, sem-acesso, 404, primeiro acesso do paciente, portal do paciente, meus exames e meus dados), o perfil do paciente e o receituário são carregados sob demanda (`loadComponent`) |
 | `app.ts` / `app.html` | Componente raiz (shell do app): hospeda a **sidebar** — só com sessão (`@if (auth.logado())`) —, a barra do topo e o fundo escurecido da gaveta do celular (abaixo de 768 px), e o `<router-outlet>` (onde as telas aparecem) |
@@ -85,7 +85,7 @@ Fora de `app/`, na própria pasta `backend/`:
 | `login` | `/login` | Entrada no sistema (só para quem não está logado); depois do login, volta para a tela de onde a pessoa veio ou vai para a tela inicial do perfil |
 | `access-denied` | `/sem-acesso` | "Seu perfil não tem acesso a esta área", com "Voltar ao início": onde cai quem tenta abrir uma tela de outro perfil |
 | `not-found` | qualquer URL que não existe | Página 404 com "Voltar ao início" |
-| `patient-list` | `/patients` | Lista e busca de pacientes |
+| `patient-list` | `/patients` | Lista de pacientes paginada no servidor (20 por página), com busca por nome |
 | `patient-form` | `/patients/new` e `/patients/edit/:id` | Cadastro e edição (Reactive Forms) |
 | `patient-profile` | `/patients/:id` | Perfil do paciente, em abas: Histórico clínico, Receituário e Exames (`?aba=`) |
 | `consultation-start` | `.../consultations/new` | Tela de início da consulta; vinda do **Atender** da agenda, repassa o `appointment_id` à gravação |
