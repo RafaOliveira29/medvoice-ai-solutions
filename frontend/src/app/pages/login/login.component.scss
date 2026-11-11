@@ -21,8 +21,8 @@ $text-muted: #64748b;
   padding: 2rem;
 
   .login-logo {
-    display: block;
-    height: 2.5rem;
+    display: flex;
+    width: max-content;
     margin-bottom: 1.5rem;
   }
 

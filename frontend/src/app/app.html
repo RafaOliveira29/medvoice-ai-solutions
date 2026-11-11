@@ -13,7 +13,7 @@
         </svg>
       </button>
       <a [routerLink]="auth.rotaInicial()" class="app-shell__brand">
-        <img class="app-shell__logo" src="logo.svg" alt="MedVoice AI Solutions" />
+        <app-marca></app-marca>
       </a>
     </header>
     <app-sidebar [aberta]="menuAberto()" (itemEscolhido)="fecharMenu()"></app-sidebar>

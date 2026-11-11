@@ -9,6 +9,7 @@ import { OnboardingService } from '../../services/onboarding.service';
 import { AuthService } from '../../services/auth.service';
 import { CadastroDoPaciente } from '../../models/onboarding.model';
 import { PASSOS, PassoDoAcesso, indiceDoPasso } from './passos';
+import { MarcaComponent } from '../../components/marca/marca.component';
 import { Andamento, apagarAndamento, guardarAndamento, lerAndamento } from './andamento';
 
 type Estado = 'carregando' | 'pronto' | 'invalido' | 'expirado' | 'sem-conexao';
@@ -32,7 +33,7 @@ const LIMITE_DAS_OBSERVACOES = 1000;
 @Component({
   selector: 'app-primeiro-acesso',
   standalone: true,
-  imports: [DatePipe, NgFor, ReactiveFormsModule, RouterLink, NgxMaskDirective],
+  imports: [DatePipe, NgFor, ReactiveFormsModule, RouterLink, NgxMaskDirective, MarcaComponent],
   templateUrl: './primeiro-acesso.component.html',
   styleUrls: ['./primeiro-acesso.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush

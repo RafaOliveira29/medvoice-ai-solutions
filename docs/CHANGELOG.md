@@ -7,6 +7,7 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ## 2026-11-11
 
+- 🧭 **Design system: marca e menu.** O novo componente `marca` desenha o símbolo das barras de som e escreve "MedVoice" em texto, na fonte da interface, e substitui a imagem `public/logo.svg` (que vinha em Inter e com "AI SOLUTIONS") no menu, no topo do celular, no login e no primeiro acesso. O menu lateral e o topo passam aos tokens: item ativo em teal sobre fundo claro, nome de quem entrou em azul-marinho, áreas de toque de 44 px e a gaveta do celular com no máximo 85% da largura da tela. O comportamento de recolher e da gaveta não muda. Provado em 375 px, 768 px e 1440 px, sem rolagem lateral. 3 testes novos.
 - 🎨 **Design system: tokens e fonte local.** O `styles.scss` passa a definir as variáveis CSS `--mv-*` (cores com o contraste WCAG AA medido, tipografia, espaçamento, raios, sombras e foco), documentadas no [06-stack-tecnologica.md](06-stack-tecnologica.md). A fonte Inter, que vinha do Google Fonts, dá lugar à **Atkinson Hyperlegible Next**, guardada em `public/fonts/` com a licença OFL: a interface não pede nada à internet para abrir. A página de status, o aviso de salvamento e os modais já usam os tokens, com o botão de excluir mais escuro (o vermelho de antes não passava de 4,5:1 com texto branco); o fundo dos modais deixa de ser desfocado, e todo elemento focado pelo teclado ganha um contorno visível.
 
 ## 2026-11-04
