@@ -16,8 +16,13 @@ from app.services.exam_result import (
     ExamResultService,
 )
 from app.services.patient import MENSAGEM_PACIENTE_COM_HISTORICO
-from app.services.policies import MENSAGEM_PACIENTE_NAO_ENCONTRADO, MENSAGEM_RESULTADO_NAO_ENCONTRADO
+from app.services.policies import (
+    MENSAGEM_PACIENTE_NAO_ENCONTRADO,
+    MENSAGEM_RESULTADO_NAO_ENCONTRADO,
+    MENSAGEM_SEM_PRONTUARIO,
+)
 from app.utils.documento import MENSAGEM_DOCUMENTO_NAO_ENCONTRADO, MENSAGEM_NAO_E_PDF, MENSAGEM_PDF_INVALIDO
+from tests.conftest import vincular_conta_do_paciente
 from tests.pdf_sintetico import pdf_com_texto, pdf_corrompido, pdf_sem_texto
 from tests.test_politicas import usuario
 
@@ -357,3 +362,125 @@ def test_service_barra_quem_a_rota_nao_deixaria_chegar(cliente_medico: TestClien
 
     assert lido_pelo_dono_da_ficha.id == resultado_id
     assert len(linhas_de_resultado()) == 1
+
+CHAVES_DO_PORTAL = CHAVES_DA_RESPOSTA - {"paciente_id", "enviado_por_nome"}
+CORPO_SEM_PRONTUARIO = {"detail": MENSAGEM_SEM_PRONTUARIO}
+
+def enviar_pelo_portal(cliente: TestClient, conteudo: bytes = PDF_DO_HEMOGRAMA, **campos: Any) -> Any:
+    return cliente.post(
+        "/me/exam-results",
+        files={"file": ("meu-exame.pdf", conteudo, "application/pdf")},
+        data={chave: str(valor) for chave, valor in campos.items()},
+    )
+
+def test_paciente_envia_e_o_medico_ve_na_hora_com_o_selo(
+    cliente_medico: TestClient, cliente_paciente: TestClient, pasta_de_documentos: Path
+) -> None:
+    proprio = criar_paciente(cliente_medico)
+    vincular_conta_do_paciente(proprio)
+    exame = criar_pedido(cliente_medico, proprio)["exames"][0]
+
+    resposta = enviar_pelo_portal(cliente_paciente, titulo="Hemograma do laboratório", exam_request_item_id=exame["id"])
+    na_ficha = cliente_medico.get(f"/patients/{proprio}/exam-results").json()
+
+    assert resposta.status_code == 201
+    assert set(resposta.json()) == CHAVES_DO_PORTAL
+    assert resposta.json()["enviado_pelo_paciente"] is True
+    assert resposta.json()["exame_descricao"] == "Hemograma completo"
+    assert [item["id"] for item in na_ficha] == [resposta.json()["id"]]
+    assert na_ficha[0]["enviado_pelo_paciente"] is True
+    assert na_ficha[0]["paciente_id"] == proprio
+    assert len(arquivos(pasta_de_documentos)) == 1
+
+def test_paciente_lista_so_os_proprios_resultados_inclusive_os_do_medico(
+    cliente_medico: TestClient, cliente_paciente: TestClient, pasta_de_documentos: Path
+) -> None:
+    proprio = criar_paciente(cliente_medico)
+    alheio = criar_paciente(cliente_medico, "Outro Paciente")
+    vincular_conta_do_paciente(proprio)
+    do_medico = enviar(cliente_medico, proprio).json()["id"]
+    do_paciente = enviar_pelo_portal(cliente_paciente).json()["id"]
+    enviar(cliente_medico, alheio)
+
+    resposta = cliente_paciente.get("/me/exam-results")
+
+    assert resposta.status_code == 200
+    assert [item["id"] for item in resposta.json()] == [do_paciente, do_medico]
+    assert all(set(item) == CHAVES_DO_PORTAL for item in resposta.json())
+    assert [item["enviado_pelo_paciente"] for item in resposta.json()] == [True, False]
+
+def test_paciente_baixa_o_proprio_pdf_e_o_de_outro_e_404_como_o_inexistente(
+    cliente_medico: TestClient, cliente_paciente: TestClient, pasta_de_documentos: Path
+) -> None:
+    proprio = criar_paciente(cliente_medico)
+    vincular_conta_do_paciente(proprio)
+    meu = enviar(cliente_medico, proprio).json()["id"]
+    alheio = enviar(cliente_medico, criar_paciente(cliente_medico, "Outro Paciente"), conteudo=pdf_sem_texto()).json()["id"]
+
+    baixado = cliente_paciente.get(f"/me/exam-results/{meu}/arquivo")
+    de_outro = cliente_paciente.get(f"/me/exam-results/{alheio}/arquivo")
+    inexistente = cliente_paciente.get(f"/me/exam-results/{ID_INEXISTENTE}/arquivo")
+
+    assert baixado.status_code == 200
+    assert baixado.content == PDF_DO_HEMOGRAMA
+    assert baixado.headers["content-disposition"] == f'attachment; filename="resultado-exame-{meu}.pdf"'
+    assert baixado.headers["cache-control"] == "no-store"
+    assert baixado.headers["x-content-type-options"] == "nosniff"
+    assert (de_outro.status_code, de_outro.json()) == (404, {"detail": MENSAGEM_RESULTADO_NAO_ENCONTRADO})
+    assert de_outro.json() == inexistente.json()
+
+@pytest.mark.parametrize("caso", ["inexistente", "de-outro-paciente"])
+def test_paciente_que_liga_exame_alheio_recebe_o_400_do_inexistente_sem_deixar_nada(
+    cliente_medico: TestClient, cliente_paciente: TestClient, pasta_de_documentos: Path, caso: str
+) -> None:
+    vincular_conta_do_paciente(criar_paciente(cliente_medico))
+    if caso == "inexistente":
+        exame_id = ID_INEXISTENTE
+    else:
+        exame_id = criar_pedido(cliente_medico, criar_paciente(cliente_medico, "Outro Paciente"))["exames"][0]["id"]
+
+    resposta = enviar_pelo_portal(cliente_paciente, exam_request_item_id=exame_id)
+
+    assert (resposta.status_code, resposta.json()) == (400, {"detail": MENSAGEM_EXAME_INEXISTENTE})
+    assert arquivos(pasta_de_documentos) == []
+    assert linhas_de_resultado() == []
+
+def test_paciente_que_envia_o_que_nao_e_pdf_ou_grande_demais_nao_deixa_nada(
+    cliente_medico: TestClient, cliente_paciente: TestClient, pasta_de_documentos: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    vincular_conta_do_paciente(criar_paciente(cliente_medico))
+
+    nao_e_pdf = enviar_pelo_portal(cliente_paciente, conteudo=b"<html>nao e pdf</html>")
+    monkeypatch.setattr(settings, "MAX_UPLOAD_DOCUMENTO_BYTES", len(PDF_DO_HEMOGRAMA) - 1)
+    grande = enviar_pelo_portal(cliente_paciente)
+
+    assert (nao_e_pdf.status_code, nao_e_pdf.json()) == (400, {"detail": MENSAGEM_NAO_E_PDF})
+    assert grande.status_code == 413
+    assert arquivos(pasta_de_documentos) == []
+    assert linhas_de_resultado() == []
+
+def test_conta_de_paciente_sem_ficha_recebe_403_nas_tres_rotas_sem_deixar_nada(
+    cliente_paciente: TestClient, pasta_de_documentos: Path
+) -> None:
+    respostas = [
+        cliente_paciente.get("/me/exam-results"),
+        enviar_pelo_portal(cliente_paciente),
+        cliente_paciente.get(f"/me/exam-results/{ID_INEXISTENTE}/arquivo"),
+    ]
+
+    assert [(resposta.status_code, resposta.json()) for resposta in respostas] == [(403, CORPO_SEM_PRONTUARIO)] * 3
+    assert arquivos(pasta_de_documentos) == []
+
+def test_o_que_o_paciente_enviou_nenhum_medico_exclui_e_ele_tambem_nao(
+    cliente_medico: TestClient, cliente_paciente: TestClient, pasta_de_documentos: Path
+) -> None:
+    vincular_conta_do_paciente(criar_paciente(cliente_medico))
+    resultado_id = enviar_pelo_portal(cliente_paciente).json()["id"]
+
+    pelo_medico = cliente_medico.delete(f"/exam-results/{resultado_id}")
+    pelo_paciente = cliente_paciente.delete(f"/exam-results/{resultado_id}")
+
+    assert (pelo_medico.status_code, pelo_medico.json()) == (404, {"detail": MENSAGEM_RESULTADO_NAO_ENCONTRADO})
+    assert (pelo_paciente.status_code, pelo_paciente.json()) == (403, {"detail": str(ForbiddenError())})
+    assert len(linhas_de_resultado()) == 1
+    assert len(arquivos(pasta_de_documentos)) == 1

@@ -14,6 +14,7 @@ from app.services.policies import (
     assert_pode_anexar_resultado,
     assert_pode_excluir_resultado,
     assert_pode_ver_resultado,
+    prontuario_da_sessao,
 )
 from app.utils.documento import (
     MENSAGEM_DOCUMENTO_NAO_ENCONTRADO,
@@ -61,7 +62,7 @@ class ExamResultService:
     def anexar(self, patient_id: int, envio: EnvioDeResultado, usuario: CurrentUser) -> ExamResult:
         assert_pode_anexar_resultado(usuario, patient_id)
         self.patient_service.get_patient_by_id(patient_id, usuario)
-        self._conferir_exame(patient_id, envio.exam_request_item_id)
+        self._conferir_exame(patient_id, envio.exam_request_item_id, usuario)
 
         texto = validar_pdf(envio.arquivo, envio.tamanho)
         nome_do_arquivo = gravar_pdf(envio.arquivo)
@@ -83,6 +84,17 @@ class ExamResultService:
             apagar_documento(nome_do_arquivo)
             raise
 
+    def resultados_da_sessao(self, usuario: CurrentUser) -> list[ExamResult]:
+        return self.repository.get_by_paciente_id(prontuario_da_sessao(usuario))
+
+    def anexar_pela_sessao(self, envio: EnvioDeResultado, usuario: CurrentUser) -> ExamResult:
+        return self.anexar(prontuario_da_sessao(usuario), envio, usuario)
+
+    # a conta sem ficha leva o 403 do portal antes de tudo; o id de outro prontuário cai no 404 do guard de leitura
+    def arquivo_da_sessao(self, exam_result_id: int, usuario: CurrentUser) -> Path:
+        prontuario_da_sessao(usuario)
+        return self.arquivo_do_resultado(exam_result_id, usuario)
+
     def arquivo_do_resultado(self, exam_result_id: int, usuario: CurrentUser) -> Path:
         resultado = self.get_exam_result_by_id(exam_result_id, usuario)
         caminho = caminho_do_documento(resultado.arquivo)
@@ -96,13 +108,16 @@ class ExamResultService:
         self.repository.delete(resultado)
         apagar_documento(nome_do_arquivo)
 
-    def _conferir_exame(self, patient_id: int, exam_request_item_id: Optional[int]) -> None:
+    def _conferir_exame(self, patient_id: int, exam_request_item_id: Optional[int], usuario: CurrentUser) -> None:
         if exam_request_item_id is None:
             return
         exame = self.repository.get_exame(exam_request_item_id)
         if exame is None:
             raise InvalidDataError(MENSAGEM_EXAME_INEXISTENTE)
         if exame.pedido.paciente_id != patient_id:
+            # o paciente não pode descobrir que o exame de outro prontuário existe: a mesma resposta do inexistente
+            if usuario.role is Papel.PACIENTE:
+                raise InvalidDataError(MENSAGEM_EXAME_INEXISTENTE)
             raise InvalidDataError(MENSAGEM_EXAME_DE_OUTRO_PACIENTE)
 
     @staticmethod

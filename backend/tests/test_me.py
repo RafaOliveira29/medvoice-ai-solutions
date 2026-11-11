@@ -79,19 +79,23 @@ def test_as_consultas_vem_da_mais_recente_para_a_mais_antiga(
 
     assert [item["id"] for item in resposta.json()] == [recente, antiga]
 
-# a única rota do portal com id é a de cancelar o próprio agendamento, e o service confere a posse antes de tudo
-ROTAS_DO_PORTAL_COM_ID = {("PATCH", "/me/appointments/{appointment_id}/status")}
+# as rotas do portal com id são a de cancelar o próprio agendamento e a de baixar o próprio resultado de exame:
+# o service confere a posse antes de tudo
+ROTAS_DO_PORTAL_COM_ID = {
+    ("PATCH", "/me/appointments/{appointment_id}/status"),
+    ("GET", "/me/exam-results/{exam_result_id}/arquivo"),
+}
 
-def test_nenhuma_rota_de_leitura_do_portal_recebe_id_e_a_unica_com_id_e_a_de_cancelamento() -> None:
+def test_as_listas_do_portal_nao_recebem_id_e_so_o_cancelamento_e_o_download_recebem() -> None:
     rotas_do_portal = {
         (metodo, rota.path)
         for rota in app.routes
         if isinstance(rota, APIRoute) and rota.path.startswith("/me")
         for metodo in rota.methods
     }
-    leituras = {caminho for metodo, caminho in rotas_do_portal if metodo == "GET"}
+    leituras = {caminho for metodo, caminho in rotas_do_portal if metodo == "GET" and "{" not in caminho}
 
-    assert leituras == {"/me/patient", "/me/consultations", "/me/exam-requests", "/me/appointments"}
+    assert leituras == {"/me/patient", "/me/consultations", "/me/exam-requests", "/me/exam-results", "/me/appointments"}
     assert {(metodo, caminho) for metodo, caminho in rotas_do_portal if "{" in caminho} == ROTAS_DO_PORTAL_COM_ID
 
 def test_conta_de_paciente_sem_prontuario_recebe_403_e_nunca_lista_vazia(cliente_paciente: TestClient) -> None:
