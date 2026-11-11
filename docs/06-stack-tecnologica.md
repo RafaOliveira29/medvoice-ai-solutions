@@ -16,7 +16,8 @@
 | **PostgreSQL 16** | Banco de dados relacional (roda em container Docker — ver `docker-compose.yml`), publicado **só em `127.0.0.1:5440`**: a porta não disputa a 5432 com outro PostgreSQL da máquina, e nenhuma outra máquina da rede alcança o banco. A senha vem do `POSTGRES_PASSWORD` do `.env` da raiz (ignorado pelo git; modelo em `.env.example`) |
 | **psycopg2** | Driver de conexão Python ↔ PostgreSQL |
 | **Pydantic 2** + **pydantic-settings** | Validação de dados (schemas) e configuração (`.env`) |
-| **python-multipart** | Upload de arquivos (áudio via form-data) |
+| **python-multipart** | Upload de arquivos (áudio e PDF de resultado de exame via form-data) |
+| **pypdf** (`>=7.0.1`) | Abre o PDF de resultado de exame para conferir que é um PDF de verdade e extrai o texto, quando houver, para a busca (`utils/documento.py`). Puro Python, sem dependência de sistema, licença BSD-3. PDF só com imagem não tem texto: não há OCR |
 | **OpenAI Whisper** (modelo `base`) | Transcrição de áudio — roda **localmente** |
 | **Google Generative AI / Gemini** (`gemini-2.5-flash`) | Geração do laudo clínico |
 | **ffmpeg** (binário de sistema) | Pré-requisito do Whisper para ler o áudio — instalado **fora** do `pip` |
@@ -53,7 +54,8 @@ O `config.py` (pydantic-settings) lê o `backend/.env` pelo **caminho absoluto**
 | `FRONTEND_URL` | — | `http://localhost:4200` | Endereço do frontend, para links enviados ao usuário |
 | `EXPOR_LINK_ACESSO` | — | `false` | Com `true`, a resposta da geração do link de primeiro acesso traz o próprio link, para a demonstração funcionar sem e-mail. Fora do desenvolvimento fica `false`: o link sai só no e-mail do paciente |
 | `UPLOAD_DIR` | — | `backend/uploads/audios` | Pasta dos áudios das consultas |
-| `UPLOAD_DIR_DOCUMENTOS` | — | `backend/uploads/documentos` | Pasta dos documentos importados |
+| `UPLOAD_DIR_DOCUMENTOS` | — | `backend/uploads/documentos` | Pasta dos PDFs de resultado de exame, com nome aleatório; não é servida diretamente, só pela rota de download com sessão |
+| `MAX_UPLOAD_DOCUMENTO_BYTES` | — | `10485760` (10 MB) | Tamanho máximo do PDF de resultado de exame; acima dele, 413 sem gravar |
 | `MAX_UPLOAD_BYTES` | — | `104857600` (100 MB) | Tamanho máximo do áudio enviado; acima dele, 413 sem gravar. **100 MB é uma estimativa, não uma medida:** a tela de gravação não fixa a taxa de bits, e o valor folga sobre uma consulta longa; uma gravação real ainda não foi medida |
 | `TIMEZONE` | — | `America/Sao_Paulo` | Fuso horário de referência |
 | `AGENDA_ANTECEDENCIA_MIN` | — | `60` | Antecedência mínima, em minutos, para o **paciente** agendar: um horário que começa antes de agora + antecedência não é oferecido a ele (a recepção encaixa qualquer horário da grade que ainda não começou) |

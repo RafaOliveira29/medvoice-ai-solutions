@@ -16,7 +16,8 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 |------|:------:|:-------------:|:--------:|
 | `POST /patients/` · `GET /patients/` · `PUT /patients/{id}` (cadastro) | ✅ | ✅ | — |
 | `GET /patients/{id}` (dados cadastrais, sem histórico clínico) | ✅ | ✅ | — |
-| `GET /patients/{id}/consultations` · `GET /patients/{id}/prescriptions` · `GET /patients/{id}/exam-requests` (histórico clínico) | ✅ | **403** | — |
+| `GET /patients/{id}/consultations` · `GET /patients/{id}/prescriptions` · `GET /patients/{id}/exam-requests` · `GET /patients/{id}/exam-results` (histórico clínico) | ✅ | **403** | — |
+| `POST /patients/{id}/exam-results` (anexar o PDF do resultado de exame) | ✅ | **403** | — |
 | `POST /patients/{id}/consultations/import` (importar o laudo de outra clínica) | ✅ | **403** | — |
 | `POST /patients/{id}/access-link` (liberar o acesso do paciente ao portal) | ✅ | ✅ | — |
 | `DELETE /patients/{id}` (só o cadastro sem histórico clínico) | ✅ | — | — |
@@ -26,7 +27,8 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 | `GET /consultations/{id}/audio` (ouvir a gravação) | ✅ de qualquer médico | — | — |
 | `/prescriptions/…` — ler / alterar (`PUT`, `DELETE`) | ✅ lê de qualquer médico; altera só as suas | — | — |
 | `/exam-requests/…` — criar, ler / alterar (`PUT`, `DELETE`) | ✅ lê de qualquer médico; altera só os seus | — | — |
-| `GET /me/patient` · `PUT /me/patient` · `GET /me/consultations` · `GET /me/exam-requests` (portal do paciente) | — | — | ✅ só o próprio |
+| `/exam-results/…` — ler, baixar o PDF / excluir · `GET /exam-results/busca` | ✅ lê de qualquer médico; exclui só os que enviou; busca nos pacientes que atende | — | — |
+| `GET /me/patient` · `PUT /me/patient` · `GET /me/consultations` · `GET /me/exam-requests` · `GET /me/exam-results` · `POST /me/exam-results` · `GET /me/exam-results/{id}/arquivo` (portal do paciente) | — | — | ✅ só o próprio |
 | `GET /appointments` (agenda por período) | ✅ só a própria | ✅ de qualquer médico | — |
 | `POST /appointments` · `PATCH /appointments/{id}/status` (agendar, confirmar, cancelar, marcar falta) | — | ✅ | — |
 | `GET /me/appointments` · `POST /me/appointments` · `PATCH /me/appointments/{id}/status` (a própria agenda, só cancelar) | — | — | ✅ só o próprio |
@@ -34,7 +36,7 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 
 - **Duas checagens, nesta ordem:** o **papel** é conferido na rota (quem está fora da coluna recebe 403); o **dono** do registro, depois, no service. O que um médico não pode alterar — a consulta ou a receita de outro médico — devolve **404**, com a **mesma** resposta de um id que não existe (`{"detail": "Consulta não encontrada"}`, `"Receita não encontrada"`, `"Pedido de exame não encontrado"`, `"Paciente não encontrado"`): a resposta não revela que o registro existe. A regra de produto por trás está no [02-arquitetura.md](02-arquitetura.md#quem-vê-e-quem-altera-o-prontuário).
 - **A recepcionista** cadastra, lista e edita pacientes, mas não lê conteúdo clínico: o histórico de um paciente devolve 403 para ela — a função dela não exige laudo nem receita. Excluir um paciente também não é dela.
-- **Excluir paciente desfaz um cadastro feito por engano, e não apaga histórico:** se o paciente tem qualquer consulta, receita ou pedido de exame — de qualquer médico —, o `DELETE /patients/{id}` devolve **409** `{"detail": "Paciente com histórico clínico não pode ser excluído"}` e nada é apagado, nem as gravações no disco. Sem consulta e sem receita, a exclusão segue (**204**); a conta de acesso ligada à ficha, se houver, continua existindo — só o vínculo some. **Na tela** (o botão Excluir do perfil do paciente), o 409 aparece no próprio modal — "Não é possível excluir", com a explicação do servidor e o aviso de que o histórico continua guardado —, sem o botão de excluir, que não adiantaria; outra falha (sem conexão, erro do servidor) também aparece no modal, que deixa tentar de novo; o 204 leva de volta à lista.
+- **Excluir paciente desfaz um cadastro feito por engano, e não apaga histórico:** se o paciente tem qualquer consulta, receita, pedido ou resultado de exame — de qualquer médico —, o `DELETE /patients/{id}` devolve **409** `{"detail": "Paciente com histórico clínico não pode ser excluído"}` e nada é apagado, nem as gravações no disco. Sem consulta e sem receita, a exclusão segue (**204**); a conta de acesso ligada à ficha, se houver, continua existindo — só o vínculo some. **Na tela** (o botão Excluir do perfil do paciente), o 409 aparece no próprio modal — "Não é possível excluir", com a explicação do servidor e o aviso de que o histórico continua guardado —, sem o botão de excluir, que não adiantaria; outra falha (sem conexão, erro do servidor) também aparece no modal, que deixa tentar de novo; o 204 leva de volta à lista.
 - **O paciente** não usa nenhuma rota por id — nem a do próprio prontuário (403): lê o que é dele só pelo portal (`/me`, abaixo). A conta dele é ligada a uma ficha (`patients.user_id`); ela nasce quando a equipe gera o link de primeiro acesso, e a senha, quando ele abre o link (Passo 1).
 - **Médico com médico:** qualquer médico **lê** consultas, laudos, receitas e áudio de qualquer paciente — o prontuário é da clínica —, mas só **altera** o que ele mesmo criou: editar o laudo, excluir, enviar o áudio, editar ou excluir a receita de outro médico devolve 404. Um upload recusado não chega a gravar o arquivo no disco.
 - **Listagens gerais:** `GET /consultations/` e `GET /prescriptions/` devolvem **só os registros do médico logado**, do mais recente ao mais antigo, em páginas: `?limit=` (padrão 50, de 1 a 100) e `?offset=` (a partir de 0); fora dessas faixas, **422**. O histórico de um paciente, com os registros de todos os médicos, continua em `GET /patients/{id}/consultations` e `/prescriptions`.
@@ -51,8 +53,9 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 | `PUT /me/patient` | JSON com qualquer um de `age`, `gender`, `phone`, `observations` | **200** no mesmo formato · **422** |
 | `GET /me/consultations` | — | **200** `[{"id", "data", "liberado_em", "laudo", "medico_nome"}]`, da mais recente à mais antiga |
 | `GET /me/exam-requests` | — | **200** `[{"id", "medico_nome", "medico_crm", "data", "indicacao_clinica", "exames": [{"id", "descricao"}]}]`, do mais recente ao mais antigo |
+| `GET /me/exam-results` · `POST /me/exam-results` · `GET /me/exam-results/{id}/arquivo` | ver "O resultado de exame em PDF" | listar, enviar e baixar os próprios resultados de exame |
 
-- **Sem id na URL:** o portal acha a ficha pela sessão (`patient_id` do usuário logado). Não há id para trocar: a classe inteira de "mudar o número na URL e ler o de outra pessoa" não existe aqui.
+- **Sem id na URL:** o portal acha a ficha pela sessão (`patient_id` do usuário logado). Não há id para trocar nas listas: a classe inteira de "mudar o número na URL e ler o de outra pessoa" não existe aqui. As duas rotas com id — cancelar o próprio agendamento e baixar o próprio resultado de exame — conferem o id contra a ficha da sessão, e o de outro paciente dá **404**, igual ao inexistente.
 - **Só o paciente, e só com ficha:** médico e recepcionista recebem 403; conta de paciente sem ficha ligada recebe **403** `{"detail": "Sua conta ainda não está ligada a um prontuário."}` — nunca uma lista vazia, que esconderia o problema.
 - **O cadastro:** o paciente altera só telefone, idade, gênero e observações (parcial: o que não vier fica como estava); `name` e `email` enviados são ignorados — o e-mail é o login, e o nome é o do prontuário.
 - **As consultas:** só as do próprio prontuário cujo laudo o médico **liberou** (`liberado_em`, ver Passo 8), com o laudo e o nome do médico — sem a transcrição, sem o áudio e sem o status. Um laudo que só a IA escreveu não aparece.
@@ -111,14 +114,38 @@ O médico registra a receita com os medicamentos em lista e pede vários exames 
 | `POST /exam-requests` | `{"paciente_id", "consultation_id"?, "indicacao_clinica"?, "exames": [{"descricao"}]}` | **201** `{"id", "paciente_id", "medico_id", "medico_nome", "medico_crm", "consultation_id", "data", "indicacao_clinica", "exames": [{"id", "descricao"}]}` · **400** · **404** · **422** |
 | `GET /exam-requests/{id}` | — | **200** no mesmo formato · **404** |
 | `PUT /exam-requests/{id}` | qualquer um de `consultation_id`, `indicacao_clinica`, `exames: [{"id"?, "descricao"}]` | **200** · **400** · **404** · **422** |
-| `DELETE /exam-requests/{id}` | — | **204** · **404** |
+| `DELETE /exam-requests/{id}` | — | **204** · **404** · **409** com resultado de exame ligado |
 | `GET /patients/{id}/exam-requests` | — | **200** a lista, do mais recente ao mais antigo, de todos os médicos · **404** |
 
 - **Um a vinte exames:** a descrição tem de 1 a 200 caracteres, aparada; a indicação clínica é opcional, até 1000 caracteres, e vazia vira `null`. Fora disso, **422**.
 - **Médico e CRM na resposta:** o pedido traz o nome e o CRM de quem pediu e a data, o que a impressão precisa.
 - **A consulta é opcional, mas do mesmo paciente:** consulta inexistente ou de outro paciente, **400** (`"A consulta informada não existe."`, `"A consulta informada é de outro paciente."`). `consultation_id: null` no `PUT` desliga. Excluir a consulta mantém o pedido, sem a ligação.
-- **O `id` do exame é estável no `PUT`:** exame enviado com o `id` é o mesmo registro, com a descrição e a posição atualizadas; sem `id`, é exame novo; o que não vem, sai. `id` de outro pedido, inexistente ou repetido, **400**, e nada muda. `exames` ausente não mexe; lista vazia, **422**. A diferença para a receita é de propósito: o resultado do exame vai se pendurar nesse `id`.
+- **O `id` do exame é estável no `PUT`:** exame enviado com o `id` é o mesmo registro, com a descrição e a posição atualizadas; sem `id`, é exame novo; o que não vem, sai. `id` de outro pedido, inexistente ou repetido, **400**, e nada muda. `exames` ausente não mexe; lista vazia, **422**. A diferença para a receita é de propósito: o resultado do exame se pendura nesse `id`, e o exame com resultado não sai do pedido (**409** `"Um exame com resultado anexado não pode sair do pedido."`).
 - **Só o dono altera:** outro médico lê o pedido, mas o `PUT` e o `DELETE` dele recebem **404** `{"detail": "Pedido de exame não encontrado"}`, a mesma resposta de um id que não existe. A recepção recebe **403** em todas as rotas, e o paciente também, fora do portal.
+
+### O resultado de exame em PDF (`/patients/{id}/exam-results`, `/exam-results` e `/me/exam-results`)
+
+Feito o exame, o resultado volta ao prontuário em PDF: o médico anexa, ou o paciente envia pelo portal. Qualquer médico o lê, na hora; o texto do PDF, quando há, entra na busca do médico.
+
+| Rota | Quem | Entrada | Resposta |
+|------|------|---------|----------|
+| `POST /patients/{id}/exam-results` | médico | multipart: `file` (PDF), `titulo`?, `exam_request_item_id`? | **201** `{"id", "paciente_id", "exam_request_item_id", "exame_descricao", "titulo", "nome_original", "tamanho_bytes", "enviado_pelo_paciente", "enviado_por_nome", "enviado_por_mim", "data", "tem_texto"}` · **400** · **404** · **413** · **422** |
+| `GET /patients/{id}/exam-results` | médico | — | **200** a lista, do mais recente ao mais antigo, de quem quer que tenha enviado · **404** |
+| `GET /exam-results/{id}` | médico | — | **200** no mesmo formato · **404** |
+| `GET /exam-results/{id}/arquivo` | médico | — | **200** o PDF · **404** |
+| `DELETE /exam-results/{id}` | médico que enviou | — | **204** · **404** |
+| `GET /exam-results/busca` | médico | `termo`, `paciente_id`?, `limit`?, `offset`? | **200** `{"total", "resultados": [{"exam_result_id", "paciente_id", "paciente_nome", "data", "titulo", "exame_descricao", "enviado_pelo_paciente", "trecho"}]}` · **422** |
+| `GET /me/exam-results` | paciente | — | **200** os do próprio prontuário, sem `paciente_id`, `enviado_por_nome` e `enviado_por_mim` |
+| `POST /me/exam-results` | paciente | multipart, como o do médico | **201** no formato do portal · **400** · **413** · **422** |
+| `GET /me/exam-results/{id}/arquivo` | paciente | — | **200** o PDF · **404** |
+
+- **PDF conferido pelos bytes, antes de tocar o disco:** primeiro o tamanho (acima de `MAX_UPLOAD_DOCUMENTO_BYTES`, 10 MB por padrão, **413**), depois a assinatura `%PDF-` (senão **400** `"O arquivo não é um PDF."`) e por fim a leitura do arquivo (ilegível, **400** `"O arquivo não é um PDF válido."`). O nome e o tipo declarados não contam. Só então o arquivo é gravado, com nome sorteado, em `UPLOAD_DIR_DOCUMENTOS`; se a gravação no banco falhar, o arquivo é apagado. Recusa nenhuma deixa arquivo no disco.
+- **O texto do PDF:** extraído na hora do envio (até 50 páginas e 100.000 caracteres) e guardado para a busca; ele nunca sai em resposta nenhuma. `tem_texto: false` é o PDF só com imagem (exame escaneado): ele fica no prontuário e baixa normalmente, mas não aparece na busca.
+- **Ligado a um exame do pedido, se quiser:** `exam_request_item_id` aponta um exame de um pedido do **mesmo** paciente; inexistente ou de outro paciente, **400** (`"O exame informado não existe."`, `"O exame informado é de outro paciente."` — para o paciente, as duas situações dão a primeira mensagem, para ele não descobrir exame de outro prontuário). Um exame pode ter vários resultados. Com resultado ligado, o exame não sai do pedido no `PUT` e o pedido não é excluído (**409**).
+- **Enviado pelo paciente:** aparece na hora para todos os médicos, com `enviado_pelo_paciente: true` (o selo da tela). O paciente não exclui o que enviou, e nenhum médico o exclui: fica no prontuário.
+- **Quem exclui:** só o médico que enviou; outro médico recebe **404** `{"detail": "Resultado de exame não encontrado"}`, a mesma resposta de um id que não existe. `enviado_por_mim` (só na resposta da equipe) diz à tela quando mostrar o botão. A exclusão apaga a linha e o arquivo.
+- **Download só com sessão:** o PDF não tem endereço público; sai só por estas rotas, com `Content-Disposition: attachment; filename="resultado-exame-{id}.pdf"`, `Cache-Control: no-store` e `X-Content-Type-Options: nosniff`. O paciente baixa só os do próprio prontuário: o id de outro dá **404**, igual ao inexistente; a conta sem ficha recebe **403** nas três rotas do portal.
+- **A busca:** os mesmos limites e a mesma consulta de `GET /consultations/busca` (a última palavra vale como começo, o nome do paciente casa junto, o trecho vem com `[[ ]]`), no título e no texto dos resultados dos pacientes que o médico **atende** — com consulta ou pedido dele —, por relevância. A recepção e o paciente recebem **403**.
 
 ### O laudo de outra clínica (`POST /patients/{id}/consultations/import`)
 

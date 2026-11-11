@@ -117,6 +117,20 @@ def pasta_de_audios(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator
     yield pasta
     assert arquivos_na_pasta_real_de_audios() == antes
 
+PASTA_REAL_DE_DOCUMENTOS = BACKEND_DIR / "uploads" / "documentos"
+
+def arquivos_na_pasta_real_de_documentos() -> set[str]:
+    return {arquivo.name for arquivo in PASTA_REAL_DE_DOCUMENTOS.iterdir()} if PASTA_REAL_DE_DOCUMENTOS.exists() else set()
+
+# a pasta real guarda resultados de exame de pacientes: mesma regra da pasta de áudios
+@pytest.fixture
+def pasta_de_documentos(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Path]:
+    antes = arquivos_na_pasta_real_de_documentos()
+    pasta = tmp_path / "documentos"
+    monkeypatch.setattr(settings, "UPLOAD_DIR_DOCUMENTOS", pasta)
+    yield pasta
+    assert arquivos_na_pasta_real_de_documentos() == antes
+
 MIGRATION_TEST_DATABASE_URL = (
     make_url(TEST_DATABASE_URL).set(database="medvoice_migracao_test").render_as_string(hide_password=False)
 )

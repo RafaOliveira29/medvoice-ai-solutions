@@ -1,9 +1,10 @@
 from typing import Optional
 from sqlalchemy.orm import Session
-from app.exceptions import InvalidDataError, NotFoundError
+from app.exceptions import BusinessRuleError, InvalidDataError, NotFoundError
 from app.models.exam_request import ExamRequest, ExamRequestItem
 from app.repositories.consultation import ConsultationRepository
 from app.repositories.exam_request import ExamRequestRepository
+from app.repositories.exam_result import ExamResultRepository
 from app.schemas.auth import CurrentUser
 from app.schemas.exam_request import ExamRequestCreate, ExamRequestItemUpdate, ExamRequestUpdate
 from app.services.patient import PatientService
@@ -11,11 +12,14 @@ from app.services.policies import MENSAGEM_PEDIDO_NAO_ENCONTRADO, assert_pode_ed
 
 MENSAGEM_CONSULTA_INEXISTENTE = "A consulta informada não existe."
 MENSAGEM_CONSULTA_DE_OUTRO_PACIENTE = "A consulta informada é de outro paciente."
+MENSAGEM_EXAME_COM_RESULTADO = "Um exame com resultado anexado não pode sair do pedido."
+MENSAGEM_PEDIDO_COM_RESULTADO = "Pedido com resultado de exame anexado não pode ser excluído."
 
 class ExamRequestService:
     def __init__(self, db: Session):
         self.repository = ExamRequestRepository(db)
         self.consultation_repository = ConsultationRepository(db)
+        self.result_repository = ExamResultRepository(db)
         self.patient_service = PatientService(db)
 
     def get_exam_request_by_id(self, exam_request_id: int, usuario: CurrentUser) -> ExamRequest:
@@ -56,12 +60,19 @@ class ExamRequestService:
         if "indicacao_clinica" in enviados:
             pedido.indicacao_clinica = dados.indicacao_clinica
         if dados.exames is not None:
-            pedido.exames = self._exames_com_ids_estaveis(pedido, dados.exames)
+            exames = self._exames_com_ids_estaveis(pedido, dados.exames)
+            # o resultado sobreviveria sem o vínculo (SET NULL): o médico perderia de vista a qual exame ele responde
+            retirados = {exame.id for exame in pedido.exames} - {exame.id for exame in exames}
+            if self.result_repository.existe_para_exames(retirados):
+                raise BusinessRuleError(MENSAGEM_EXAME_COM_RESULTADO)
+            pedido.exames = exames
 
         return self.repository.save(pedido)
 
     def delete_exam_request(self, exam_request_id: int, usuario: CurrentUser) -> None:
         pedido = self.get_exam_request_to_edit(exam_request_id, usuario)
+        if self.result_repository.existe_para_pedido(pedido.id):
+            raise BusinessRuleError(MENSAGEM_PEDIDO_COM_RESULTADO)
         self.repository.delete(pedido)
 
     def _conferir_consulta(self, paciente_id: int, consultation_id: Optional[int]) -> None:

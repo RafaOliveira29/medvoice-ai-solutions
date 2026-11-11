@@ -484,3 +484,50 @@ def test_0013_cria_os_pedidos_e_os_itens_sem_tocar_a_receita_existente_e_desce_e
 
     banco_de_migracao.subir("0013")
     assert tabelas_dos_pedidos(banco_de_migracao.engine) == TABELAS_DOS_PEDIDOS
+
+def existe_tabela_de_resultados(engine: Engine) -> bool:
+    with engine.connect() as conexao:
+        return conexao.execute(text("SELECT to_regclass('public.exam_results') IS NOT NULL")).scalar_one()
+
+def inserir_resultado(conexao: Connection, paciente_id: int, medico_id: int, **colunas: object) -> int:
+    padrao = {"origem": "medico", "nome_original": "hemograma.pdf", "arquivo": gerar_token()[:32], "tamanho_bytes": 1024}
+    return inserir(
+        conexao, "exam_results", paciente_id=paciente_id, enviado_por_user_id=medico_id, **(padrao | colunas)
+    )
+
+def test_0014_cria_os_resultados_com_busca_no_texto_sem_tocar_os_pedidos_e_desce_e_sobe(
+    banco_de_migracao: BancoDeMigracao,
+) -> None:
+    banco_de_migracao.subir("0013")
+    with banco_de_migracao.engine.begin() as conexao:
+        medico_id = inserir_medico(conexao, "medica@teste.com", "000071-SP", ativo=True)
+        paciente_id = inserir(conexao, "patients", name="Paciente")
+        pedido_id = inserir(conexao, "exam_requests", paciente_id=paciente_id, medico_id=medico_id)
+        exame_id = inserir(conexao, "exam_request_items", exam_request_id=pedido_id, ordem=0, descricao="Hemograma")
+
+    banco_de_migracao.subir("0014")
+    with banco_de_migracao.engine.begin() as conexao:
+        resultado_id = inserir_resultado(
+            conexao, paciente_id, medico_id, exam_request_item_id=exame_id, texto="Hemoglobina 13,8 g/dL"
+        )
+        achado = conexao.execute(
+            text("SELECT busca_tsv @@ plainto_tsquery('public.medvoice_pt', 'hemoglobina') FROM exam_results WHERE id = :id"),
+            {"id": resultado_id},
+        ).scalar_one()
+        conexao.execute(text("DELETE FROM exam_request_items WHERE id = :id"), {"id": exame_id})
+        vinculo = conexao.execute(
+            text("SELECT exam_request_item_id FROM exam_results WHERE id = :id"), {"id": resultado_id}
+        ).scalar_one()
+    assert (achado, vinculo) == (True, None)
+    for colunas in ({"origem": "outro"}, {"tamanho_bytes": 0}):
+        with pytest.raises(IntegrityError), banco_de_migracao.engine.begin() as conexao:
+            inserir_resultado(conexao, paciente_id, medico_id, **colunas)
+    with banco_de_migracao.engine.connect() as conexao:
+        pedido = conexao.execute(text("SELECT count(*) FROM exam_requests WHERE id = :id"), {"id": pedido_id}).scalar_one()
+    assert pedido == 1
+
+    banco_de_migracao.descer("0013")
+    assert not existe_tabela_de_resultados(banco_de_migracao.engine)
+
+    banco_de_migracao.subir("0014")
+    assert existe_tabela_de_resultados(banco_de_migracao.engine)
