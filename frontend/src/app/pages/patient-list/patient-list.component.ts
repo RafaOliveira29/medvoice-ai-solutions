@@ -1,54 +1,121 @@
-import { Component, OnInit, signal, computed, ChangeDetectionStrategy, DestroyRef, inject } from '@angular/core';
+import { Component, OnInit, signal, computed, ChangeDetectionStrategy, DestroyRef, ElementRef, inject, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
-import { FormsModule } from '@angular/forms';
-import { PatientService } from '../../services/patient.service';
-import { Patient } from '../../models/patient.model';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { EMPTY, Observable, Subject, catchError, debounceTime, filter, map, merge, startWith, switchMap, tap } from 'rxjs';
+import { LIMITE_DA_LISTA, PatientService, TERMO_MAXIMO_DA_LISTA } from '../../services/patient.service';
+import { PaginaDePacientes } from '../../models/patient.model';
+
+const ESPERA_AO_DIGITAR_MS = 400;
+
+interface PedidoDaLista {
+  termo: string;
+  offset: number;
+  rolarAoTopo?: boolean;
+}
 
 @Component({
   selector: 'app-patient-list',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule],
+  imports: [CommonModule, RouterModule],
   templateUrl: './patient-list.component.html',
   styleUrls: ['./patient-list.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class PatientListComponent implements OnInit {
-  patients = signal<Patient[]>([]);
-  searchQuery = signal<string>('');
-  isLoading = signal<boolean>(true);
-  hasError = signal<boolean>(false);
+  private patientService = inject(PatientService);
+  private destroyRef = inject(DestroyRef);
+  private digitado$ = new Subject<string>();
+  private pedido$ = new Subject<PedidoDaLista>();
+  private topoDaLista = viewChild<ElementRef<HTMLElement>>('topoDaLista');
 
-  filteredPatients = computed(() => {
-    const query = this.searchQuery().toLowerCase().trim();
-    if (!query) return this.patients();
-    return this.patients().filter(p => p.name.toLowerCase().includes(query));
+  readonly limite = LIMITE_DA_LISTA;
+  readonly termoMaximo = TERMO_MAXIMO_DA_LISTA;
+  readonly termoDigitado = signal<string>('');
+  readonly termoBuscado = signal<string>('');
+  readonly offset = signal<number>(0);
+  readonly pagina = signal<PaginaDePacientes | null>(null);
+  readonly isLoading = signal<boolean>(true);
+  readonly hasError = signal<boolean>(false);
+
+  readonly patients = computed(() => this.pagina()?.resultados ?? []);
+  readonly total = computed(() => this.pagina()?.total ?? 0);
+  readonly temAnterior = computed(() => this.offset() > 0);
+  readonly temProxima = computed(() => this.offset() + LIMITE_DA_LISTA < this.total());
+  readonly resumo = computed(() => {
+    const primeiro = this.offset() + 1;
+    const ultimo = this.offset() + this.patients().length;
+    const faixa = ultimo > primeiro ? `${primeiro}–${ultimo}` : `${primeiro}`;
+    return `${faixa} de ${this.total()} ${this.total() === 1 ? 'paciente' : 'pacientes'}`;
   });
 
-  private destroyRef = inject(DestroyRef);
-
-  constructor(private patientService: PatientService) {}
-
   ngOnInit(): void {
-    this.loadPatients();
+    merge(
+      this.digitado$.pipe(
+        debounceTime(ESPERA_AO_DIGITAR_MS),
+        map(texto => texto.trim()),
+        filter(termo => termo !== this.termoBuscado()),
+        map((termo): PedidoDaLista => ({ termo, offset: 0 }))
+      ),
+      this.pedido$
+    )
+      .pipe(
+        startWith<PedidoDaLista>({ termo: '', offset: 0 }),
+        switchMap(pedido => this.carregar(pedido)),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe();
   }
 
-  loadPatients() {
+  aoDigitar(texto: string): void {
+    this.termoDigitado.set(texto);
+    this.digitado$.next(texto);
+  }
+
+  paginaAnterior(): void {
+    if (!this.temAnterior()) return;
+    this.pedido$.next({ termo: this.termoBuscado(), offset: Math.max(0, this.offset() - LIMITE_DA_LISTA), rolarAoTopo: true });
+  }
+
+  proximaPagina(): void {
+    if (!this.temProxima()) return;
+    this.pedido$.next({ termo: this.termoBuscado(), offset: this.offset() + LIMITE_DA_LISTA, rolarAoTopo: true });
+  }
+
+  loadPatients(): void {
+    this.pedido$.next({ termo: this.termoBuscado(), offset: this.offset() });
+  }
+
+  private carregar(pedido: PedidoDaLista): Observable<unknown> {
+    // a página anterior continua na tela enquanto a próxima chega, para o foco não sair do botão; um termo novo começa do zero
+    if (pedido.termo !== this.termoBuscado()) {
+      this.pagina.set(null);
+    }
+    this.termoBuscado.set(pedido.termo);
+    this.offset.set(pedido.offset);
     this.isLoading.set(true);
     this.hasError.set(false);
-    this.patientService.getPatients()
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (data) => {
-        this.patients.set(Array.isArray(data) ? data : []);
-        this.isLoading.set(false);
-      },
-      error: (err) => {
-        console.error('Erro ao carregar pacientes', err);
+    return this.patientService.buscarPacientes(pedido.termo, pedido.offset).pipe(
+      tap(pagina => this.aoReceber(pedido, pagina)),
+      catchError(() => {
         this.hasError.set(true);
         this.isLoading.set(false);
-      }
-    });
+        return EMPTY;
+      })
+    );
+  }
+
+  private aoReceber(pedido: PedidoDaLista, pagina: PaginaDePacientes): void {
+    // a lista encolheu entre uma página e outra (cadastro excluído): volta para a última página que ainda existe
+    if (pagina.resultados.length === 0 && pedido.offset > 0 && pagina.total > 0) {
+      const ultimaPagina = Math.floor((pagina.total - 1) / LIMITE_DA_LISTA) * LIMITE_DA_LISTA;
+      this.pedido$.next({ termo: pedido.termo, offset: ultimaPagina, rolarAoTopo: pedido.rolarAoTopo });
+      return;
+    }
+    this.pagina.set(pagina);
+    this.isLoading.set(false);
+    if (pedido.rolarAoTopo) {
+      this.topoDaLista()?.nativeElement.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+    }
   }
 }

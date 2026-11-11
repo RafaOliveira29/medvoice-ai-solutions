@@ -1,6 +1,5 @@
 import { inject } from '@angular/core';
 import { Routes } from '@angular/router';
-import { PatientListComponent } from './pages/patient-list/patient-list.component';
 import { PatientFormComponent } from './pages/patient-form/patient-form.component';
 import { ConsultationStartComponent } from './pages/consultation-start/consultation-start.component';
 import { ConsultationRecordingComponent } from './pages/consultation-recording/consultation-recording.component';
@@ -59,7 +58,11 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/access-denied/access-denied.component').then(m => m.AccessDeniedComponent),
     canActivate: [authGuard]
   },
-  { path: 'patients', component: PatientListComponent, canActivate: [staff] },
+  {
+    path: 'patients',
+    loadComponent: () => import('./pages/patient-list/patient-list.component').then(m => m.PatientListComponent),
+    canActivate: [staff]
+  },
   { path: 'patients/new', component: PatientFormComponent, canActivate: [staff] },
   { path: 'patients/edit/:id', component: PatientFormComponent, canActivate: [staff] },
   {

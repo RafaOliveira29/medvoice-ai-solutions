@@ -39,3 +39,7 @@ class PatientResponse(PatientBase):
 class PatientListResponse(PatientResponse):
     consultation_count: int = 0
     last_consultation_date: Optional[datetime] = None
+
+class BuscaPacientesResponse(BaseModel):
+    total: int
+    resultados: list[PatientListResponse]
