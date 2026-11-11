@@ -65,9 +65,6 @@ export class SidebarComponent {
       .reduce<string | null>((maisLonga, rota) => (maisLonga === null || rota.length > maisLonga.length ? rota : maisLonga), null);
   });
 
-  // Dois itens na mesma tela (Início e Meus dados, no portal) se separam pelo fragmento da URL.
-  private readonly fragmentoAtivo = computed(() => this.url().split('#')[1] ?? null);
-
   constructor() {
     if (typeof window.matchMedia !== 'function') return;
     const gaveta = window.matchMedia(SidebarComponent.LARGURA_DA_GAVETA);
@@ -78,7 +75,7 @@ export class SidebarComponent {
   }
 
   ativo(item: ItemMenu): boolean {
-    return item.rota === this.rotaAtiva() && (item.fragmento ?? null) === this.fragmentoAtivo();
+    return item.rota === this.rotaAtiva();
   }
 
   toggle(): void {

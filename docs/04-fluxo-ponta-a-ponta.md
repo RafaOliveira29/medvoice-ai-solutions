@@ -42,7 +42,7 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 
 ### O portal do paciente (`/me`)
 
-> A tela `/portal` (frontend) usa estas três rotas pelo `MeService` — ver "A tela do portal" logo abaixo.
+> A tela `/portal` (frontend) usa estas três rotas pelo `MeService` — ver "As telas do portal" logo abaixo.
 
 | Rota | Entrada | Resposta |
 |------|---------|----------|
@@ -55,10 +55,11 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 - **O cadastro:** o paciente altera só telefone, idade, gênero e observações (parcial: o que não vier fica como estava); `name` e `email` enviados são ignorados — o e-mail é o login, e o nome é o do prontuário.
 - **As consultas:** só as do próprio prontuário cujo laudo o médico **liberou** (`liberado_em`, ver Passo 8), com o laudo e o nome do médico — sem a transcrição, sem o áudio e sem o status. Um laudo que só a IA escreveu não aparece.
 
-**A tela do portal** (`pages/portal`, rota `/portal`, só do paciente, carregada só quando aberta):
+**As telas do portal** — duas telas próprias, só do paciente, carregadas só quando abertas e já no visual do design system:
+- **Início** (`pages/portal`, rota `/portal`, o item "Início" do menu): "Olá, {nome}", o botão **Sair** e **Minhas consultas**. Pede só `GET /me/consultations`.
 - **Minhas consultas:** cada laudo liberado, do mais recente ao mais antigo, com a data, o nome do médico e o laudo separado nas seções dele ("Queixa principal", "Conduta"…), só como texto — o que vem do servidor nunca vira HTML. Sem laudo liberado: "Seus laudos aparecem aqui depois que o médico os revisar."
-- **Meus dados** (`/portal#meus-dados`, o item do menu): nome e e-mail só para leitura — o e-mail é o login —, e idade, sexo, telefone e observações editáveis em **Editar**, com a régua do servidor (idade inteira de 0 a 150, observações até 1000 caracteres). Como o paciente vê os valores atuais antes de editar, o campo que ele apaga é enviado vazio e limpa o dado.
-- **Conta sem prontuário:** "Sua conta ainda não está ligada a um prontuário. Fale com a recepção." no lugar das duas seções, sem derrubar a sessão. Falha de conexão mostra **Tentar novamente**.
+- **Meus dados** (`pages/meus-dados`, rota `/portal/meus-dados`, o item "Meus dados" do menu): pede só `GET /me/patient` e mostra nome e e-mail só para leitura — o e-mail é o login —, e idade, sexo, telefone e observações editáveis em **Editar**, com a régua do servidor (idade inteira de 0 a 150, observações até 1000 caracteres). Como o paciente vê os valores atuais antes de editar, o campo que ele apaga é enviado vazio e limpa o dado.
+- **Conta sem prontuário:** "Sua conta ainda não está ligada a um prontuário. Fale com a recepção." no lugar do conteúdo, nas duas telas, sem derrubar a sessão. Falha de conexão mostra **Tentar novamente**, que busca de novo só o que aquela tela usa.
 
 ### A agenda (`/appointments`, `/me/appointments` e `/doctors`)
 
@@ -117,12 +118,13 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 | Perfil do paciente (`/patients/:id`, com histórico clínico) | ✅ | vai para a **edição do cadastro** (`/patients/edit/:id`) | sem acesso |
 | Consulta (iniciar, gravar, processar, importar laudo, laudo) e receita | ✅ | sem acesso | sem acesso |
 | Portal do paciente (`/portal`)¹ | sem acesso | sem acesso | ✅ |
+| Meus dados do paciente (`/portal/meus-dados`)¹ | sem acesso | sem acesso | ✅ |
 | Primeiro acesso do paciente (`/acesso/:token`), aberto **sem sessão** | vai para `/agenda` | vai para `/agenda` | vai para `/portal` |
 
 - **"Sem acesso"** é a tela `/sem-acesso`: "Seu perfil não tem acesso a esta área", com "Voltar ao início" — em vez de uma tela em branco ou de dados de outro perfil.
 - **A recepcionista** clica num paciente da lista e cai direto no formulário de cadastro: ela edita os dados do paciente, mas não vê laudos nem receitas.
 - **Endereço que não existe** cai na página 404, com "Voltar ao início".
-- ¹ O portal do paciente mostra os laudos liberados e os dados dele (ver "A tela do portal", acima). Os agendamentos dele ficam na agenda (`/agenda`, "Meus agendamentos" no menu).
+- ¹ O Início do portal mostra os laudos liberados, e Meus dados, o cadastro do paciente (ver "As telas do portal", acima). Os agendamentos dele ficam na agenda (`/agenda`, "Meus agendamentos" no menu).
 
 **O menu lateral também muda com o perfil** (`components/sidebar`), e só aparece com sessão — a tela de login não tem menu:
 
@@ -197,7 +199,7 @@ Uma tela só (`pages/agendar`) para o paciente e para a recepcionista (o médico
 
 O caminho completo, do cadastro feito pela recepção até o paciente no portal. Cada passo tem o detalhe na seção indicada.
 
-1. **A recepção gera o link** — na edição do cadastro, o botão **Gerar acesso** chama `POST /patients/{id}/access-link`: a conta do paciente nasce sem senha, ligada à ficha, e o link de 48 horas é gravado (só o hash) — ver "Liberar o acesso do paciente ao portal".
+1. **A recepção gera o link** — na edição do cadastro (que mostra **Acesso ativo** no lugar do botão quando o paciente já criou a senha), o botão **Gerar acesso** chama `POST /patients/{id}/access-link`: a conta do paciente nasce sem senha, ligada à ficha, e o link de 48 horas é gravado (só o hash) — ver "Liberar o acesso do paciente ao portal".
 2. **O link chega ao paciente** — por e-mail, quando o SMTP está configurado; no modo console da demonstração (`EMAIL_PROVIDER=console`), o e-mail só é impresso no terminal do backend, a resposta traz `envio: "console"` e o modal diz "Modo de demonstração: o e-mail não saiu desta máquina. Use o link abaixo." — com o link para copiar quando `EXPOR_LINK_ACESSO=true`, ou, sem ele, avisando que o link está no terminal do servidor — ver "Cadastrar / selecionar o paciente".
 3. **O paciente abre o link** — a tela `/acesso/<token>` confere o link **sem gastá-lo** (recarregar a página não o perde) e mostra o nome e o e-mail com que ele vai entrar.
 4. **Começa e completa os dados** — o clique em **Começar** troca o link por uma sessão de primeiro acesso de 30 minutos, que só abre as duas rotas do cadastro inicial; idade, sexo, telefone e observações são opcionais.
@@ -241,6 +243,7 @@ A conta do paciente nasce de um link de primeiro acesso enviado pela clínica. O
 
 - **No backend:** `routers/patient.py` → `AccessService.liberar_acesso()` → `PatientRepository` + `UserRepository` + `AuthTokenService.gerar()` → o e-mail por `get_email_service()`.
 - **A conta:** na primeira vez, nasce a conta do paciente — sem senha, com o nome e o e-mail da ficha — e fica ligada à ficha (`patients.user_id`). Pedir de novo reaproveita a conta e **invalida o link anterior**: só o mais novo funciona. Se a equipe corrigiu o e-mail da ficha, o e-mail da conta acompanha.
+- **A ficha diz se o acesso já está ativo:** as respostas de paciente da equipe (`GET /patients/`, `GET /patients/{id}`, `POST /patients/` e `PUT /patients/{id}`) trazem `acesso_ativo`: `true` quando a ficha tem conta ligada e o paciente já criou a senha, que é o mesmo caso do **409** abaixo; `false` sem conta ou com o link ainda pendente, quando gerar de novo continua valendo. Nenhum dado da conta sai na resposta (nem o id, nem o e-mail de login, nem o estado). Na edição do cadastro, com `true`, o lugar do botão **Gerar acesso** mostra o selo **Acesso ativo** (ícone e texto, nas cores de sucesso do design system) e "O paciente já criou a senha e entra pelo login."; com `false`, o botão segue como antes. Depois de gerar o link, o selo só aparece quando o paciente cria a senha e a ficha é aberta de novo.
 - **Os "nãos":** ficha sem e-mail → **400** "O paciente precisa de e-mail cadastrado para receber o link"; e-mail que já é de **outra** conta do sistema → **409** "Este e-mail já pertence a outra conta do sistema. Confira o e-mail cadastrado do paciente.", e a ficha continua sem conta; paciente que já criou a senha → **409** "Este paciente já criou a senha e entra pela tela de login com o e-mail e a senha dele."; ficha inexistente → **404**.
 - **O e-mail:** sai dentro do próprio pedido, depois de gravado o link, com o endereço `FRONTEND_URL/acesso/<token>` e a validade (48 horas). A resposta diz o resultado: `envio` = `"enviado"` ou `"falhou"` quando o provider é o SMTP — a falha não desfaz o link, e a equipe pode pedir de novo —, e `"console"` no modo console (`EMAIL_PROVIDER=console`, o padrão sem SMTP configurado): ali o e-mail **não sai da máquina**, só é impresso no terminal do backend, e a resposta não afirma um envio que não aconteceu. O link continua valendo do mesmo jeito. Com o SMTP lento, o pedido espera até 10 segundos.
 - **A resposta:** traz o e-mail mascarado (`p***@exemplo.com`) e a validade (`expira_em`). O `link` só vem preenchido com `EXPOR_LINK_ACESSO=true` no `.env` (para a demonstração funcionar sem e-mail); com `false`, o padrão, ele vem `null`, e o token não aparece em nenhum campo nem cabeçalho. A resposta sai sempre com `Cache-Control: no-store`.

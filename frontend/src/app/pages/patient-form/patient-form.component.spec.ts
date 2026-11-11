@@ -94,6 +94,27 @@ describe('PatientFormComponent', () => {
     expect(tela()).toContain('Cadastre e salve o e-mail para gerar o acesso');
   });
 
+  it('paciente que já criou a senha: Acesso ativo com ícone e texto, sem o Gerar acesso', () => {
+    abrir('42');
+    carregar({ ...MARIA, acesso_ativo: true });
+
+    const selo = elemento('.selo-acesso-ativo');
+    expect(selo?.textContent?.trim()).toBe('Acesso ativo');
+    expect(selo?.querySelector('svg')).not.toBeNull();
+    expect(tela()).toContain('O paciente já criou a senha e entra pelo login.');
+    expect(elemento('.btn-acesso')).toBeNull();
+    expect(tela()).not.toContain('Gerar acesso');
+  });
+
+  it('paciente com link pendente ou sem conta: Gerar acesso segue valendo, sem o selo', () => {
+    abrir('42');
+    carregar({ ...MARIA, acesso_ativo: false });
+
+    expect(elemento<HTMLButtonElement>('.btn-acesso')?.disabled).toBe(false);
+    expect(elemento('.selo-acesso-ativo')).toBeNull();
+    expect(tela()).not.toContain('Acesso ativo');
+  });
+
   it('Gerar acesso abre o modal, que gera o link do paciente; Fechar o tira da tela', () => {
     abrir('42');
     carregar(MARIA);
