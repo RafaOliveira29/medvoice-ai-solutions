@@ -148,7 +148,7 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 | Agendar (`/agendar`) | sem acesso | ✅ para um paciente | ✅ para si |
 | Buscar laudos (`/buscar-laudos`) | ✅ os próprios | sem acesso | sem acesso |
 | Lista, cadastro e edição de paciente (`/patients`, `/patients/new`, `/patients/edit/:id`) | ✅ | ✅ | sem acesso |
-| Perfil do paciente (`/patients/:id`, com histórico clínico) | ✅ | vai para a **edição do cadastro** (`/patients/edit/:id`) | sem acesso |
+| Perfil do paciente (`/patients/:id`, com histórico clínico, receituário e exames) | ✅ | vai para a **edição do cadastro** (`/patients/edit/:id`) | sem acesso |
 | Consulta (iniciar, gravar, processar, importar laudo, laudo) e receita | ✅ | sem acesso | sem acesso |
 | Portal do paciente (`/portal`)¹ | sem acesso | sem acesso | ✅ |
 | Meus dados do paciente (`/portal/meus-dados`)¹ | sem acesso | sem acesso | ✅ |
@@ -170,6 +170,18 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 - Trocar de conta troca o menu na hora, sem recarregar a página: o menu é calculado a partir da sessão.
 - **No celular** (tela com menos de 768 px), o menu sai da lateral e vira uma **gaveta**: o topo da tela ganha uma barra com o botão de menu (☰) e a marca, e o conteúdo usa a largura inteira. O botão abre a gaveta por cima da tela, com o menu completo e o fundo escurecido; ela fecha ao escolher um item (inclusive o da tela aberta), ao tocar no fundo escurecido, ao trocar de tela e com Esc. No computador o menu segue lateral e recolhível pela seta, e a escolha de recolher fica guardada só ali — no celular a gaveta abre sempre inteira.
 - Ao imprimir o laudo ou a receita, a barra do topo, a gaveta e o fundo escurecido não saem na folha — só o documento.
+
+### O perfil do paciente em abas e a aba Exames (frontend)
+
+O perfil (`pages/patient-profile`) separa o prontuário em três abas: **Histórico clínico**, **Receituário** e **Exames**. A aba aberta fica na URL (`?aba=historico|receituario|exames`, trocada sem empilhar o voltar do navegador), e valor desconhecido abre no histórico. As abas seguem o padrão de abas acessível: setas, Home e End trocam de aba e levam o foco.
+
+A aba **Exames** (`components/exames-do-paciente`) só pede ao servidor quando é aberta (`GET /patients/{id}/exam-requests` e `GET /patients/{id}/exam-results`) e mostra:
+
+- **Pedidos de exame**, do mais recente: data, médico e CRM, indicação clínica e os exames numerados, cada um com o estado em texto e ícone (**Resultado anexado** ou **Aguardando resultado**) e os PDFs ligados a ele.
+- **Resultados sem pedido**: os anexados sem exame (ou de um exame que saiu do pedido).
+- Em cada resultado: título (ou o nome do arquivo), data, quem enviou ("Enviado pelo paciente" ou "Anexado por …"), tamanho e, se o PDF não tem texto, o aviso de que ele não aparece na busca.
+
+**Anexar resultado** (no topo, ou **Anexar** num exame, que já vem escolhido) abre um formulário com o exame do pedido (ou nenhum), o arquivo e o título opcional. A tela recusa antes do envio o que não é PDF ou passa de 10 MB, e mostra o `detail` do 400 e do 413 do servidor. **Abrir PDF** baixa o arquivo pela sessão e o abre numa aba nova (ver [05-padroes-de-projeto.md](05-padroes-de-projeto.md), "PDF autenticado"). **Excluir** só aparece no resultado que a própria conta enviou (`enviado_por_mim`), pede confirmação e, se o servidor responder 404, avisa e recarrega a lista.
 
 ### A agenda (`/agenda`, frontend)
 

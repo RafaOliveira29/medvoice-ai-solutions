@@ -7,6 +7,10 @@ import { environment } from '../../../environments/environment';
 
 const API = environment.apiUrl;
 
+function rotaFalsa(query: Record<string, string>): Partial<ActivatedRoute> {
+  return { snapshot: { paramMap: convertToParamMap({ id: '5' }), queryParamMap: convertToParamMap(query) } as ActivatedRoute['snapshot'] };
+}
+
 describe('PatientProfileComponent — excluir', () => {
   let fixture: ComponentFixture<PatientProfileComponent>;
   let controle: HttpTestingController;
@@ -19,7 +23,7 @@ describe('PatientProfileComponent — excluir', () => {
         provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
-        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: '5' }) } } }
+        { provide: ActivatedRoute, useValue: rotaFalsa({}) }
       ]
     });
     controle = TestBed.inject(HttpTestingController);
@@ -111,5 +115,105 @@ describe('PatientProfileComponent — excluir', () => {
 
     expect(elemento('.modal-aviso')).toBeNull();
     expect(elemento('.modal-actions .btn-primary.danger')).not.toBeNull();
+  });
+});
+
+describe('PatientProfileComponent — abas', () => {
+  let fixture: ComponentFixture<PatientProfileComponent>;
+  let controle: HttpTestingController;
+  let router: Router;
+
+  function montar(query: Record<string, string> = {}): void {
+    TestBed.configureTestingModule({
+      imports: [PatientProfileComponent],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: ActivatedRoute, useValue: rotaFalsa(query) }
+      ]
+    });
+    controle = TestBed.inject(HttpTestingController);
+    router = TestBed.inject(Router);
+    vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    fixture = TestBed.createComponent(PatientProfileComponent);
+    fixture.detectChanges();
+    controle.expectOne(`${API}/patients/5`).flush({ id: 5, name: 'Maria Conceição' });
+    controle.expectOne(`${API}/patients/5/consultations`).flush([]);
+    controle.expectOne(`${API}/patients/5/prescriptions`).flush([]);
+    fixture.detectChanges();
+  }
+
+  afterEach(() => controle.verify());
+
+  function raiz(): HTMLElement {
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  function abas(): HTMLButtonElement[] {
+    return Array.from(raiz().querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+  }
+
+  function selecionada(): string {
+    return abas().find(aba => aba.getAttribute('aria-selected') === 'true')?.textContent?.trim() ?? '';
+  }
+
+  it('abre no histórico, com as três abas e só o painel do histórico', () => {
+    montar();
+
+    expect(abas().map(aba => aba.textContent?.trim())).toEqual(['Histórico clínico', 'Receituário', 'Exames']);
+    expect(selecionada()).toBe('Histórico clínico');
+    expect(abas().map(aba => aba.tabIndex)).toEqual([0, -1, -1]);
+    expect(raiz().querySelector('#painel-historico')).not.toBeNull();
+    expect(raiz().querySelector('#painel-receituario')).toBeNull();
+    expect(raiz().querySelector('app-exames-do-paciente')).toBeNull();
+  });
+
+  it('?aba=exames abre direto nos exames e carrega pedidos e resultados', () => {
+    montar({ aba: 'exames' });
+
+    expect(selecionada()).toBe('Exames');
+    expect(raiz().querySelector('#painel-exames')?.getAttribute('aria-labelledby')).toBe('aba-exames');
+    controle.expectOne(`${API}/patients/5/exam-requests`).flush([]);
+    controle.expectOne(`${API}/patients/5/exam-results`).flush([]);
+  });
+
+  it('?aba desconhecida cai no histórico', () => {
+    montar({ aba: 'qualquer' });
+
+    expect(selecionada()).toBe('Histórico clínico');
+  });
+
+  it('o clique troca o painel e grava a aba na URL sem empilhar histórico', () => {
+    montar();
+
+    abas()[1].click();
+    fixture.detectChanges();
+
+    expect(selecionada()).toBe('Receituário');
+    expect(raiz().querySelector('#painel-receituario')?.textContent).toContain('Nova Receita');
+    expect(router.navigate).toHaveBeenCalledWith([], expect.objectContaining({ queryParams: { aba: 'receituario' }, replaceUrl: true }));
+  });
+
+  it('as setas, Home e End andam pelas abas e levam o foco', () => {
+    montar();
+    const lista = raiz().querySelector<HTMLElement>('[role="tablist"]')!;
+    const teclar = (key: string) => {
+      lista.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      fixture.detectChanges();
+    };
+
+    teclar('ArrowLeft');
+    expect(selecionada()).toBe('Exames');
+    expect(document.activeElement?.id).toBe('aba-exames');
+    controle.expectOne(`${API}/patients/5/exam-requests`).flush([]);
+    controle.expectOne(`${API}/patients/5/exam-results`).flush([]);
+
+    teclar('Home');
+    expect(selecionada()).toBe('Histórico clínico');
+    teclar('ArrowRight');
+    expect(selecionada()).toBe('Receituário');
+    teclar('Enter');
+    expect(selecionada()).toBe('Receituário');
   });
 });

@@ -314,6 +314,40 @@ button {
   }
 }
 
+.mv-abas {
+  display: flex;
+  gap: var(--mv-esp-1);
+  margin-bottom: var(--mv-esp-4);
+  padding: var(--mv-esp-1);
+  border: 1px solid var(--mv-cor-borda);
+  border-radius: var(--mv-raio-md);
+  background: var(--mv-cor-superficie);
+  overflow-x: auto;
+}
+
+.mv-aba {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: var(--mv-esp-1) var(--mv-esp-3);
+  border-radius: var(--mv-raio-sm);
+  background: transparent;
+  color: var(--mv-cor-texto-suave);
+  font: inherit;
+  line-height: 1.2;
+  font-weight: var(--mv-peso-forte);
+  cursor: pointer;
+
+  &:hover {
+    color: var(--mv-cor-texto);
+  }
+
+  &[aria-selected='true'] {
+    background: var(--mv-cor-primaria);
+    color: #fff;
+  }
+}
+
 :focus-visible {
   outline: 2px solid var(--mv-cor-primaria);
   outline-offset: 2px;

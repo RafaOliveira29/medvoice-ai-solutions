@@ -269,7 +269,7 @@ $danger: #ef4444;
     }
 
     .history-main {
-      .rx-card { margin-top: 1.5rem; }
+      min-width: 0;
 
       .history-card {
         padding: 2rem;
