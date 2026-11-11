@@ -12,6 +12,7 @@ import { forkJoin, catchError, of } from 'rxjs';
 import { ConsultationCardComponent } from '../../components/consultation-card/consultation-card.component';
 import { ExamesDoPacienteComponent } from '../../components/exames-do-paciente/exames-do-paciente.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { indiceDestino } from '../../utils/abas';
 
 export type Aba = 'historico' | 'receituario' | 'exames';
 
@@ -156,16 +157,6 @@ export class PatientProfileComponent implements OnInit {
           this.deleteError.set(mensagemDaExclusao(err));
         }
       });
-  }
-}
-
-function indiceDestino(tecla: string, atual: number, total: number): number | null {
-  switch (tecla) {
-    case 'ArrowRight': return (atual + 1) % total;
-    case 'ArrowLeft': return (atual - 1 + total) % total;
-    case 'Home': return 0;
-    case 'End': return total - 1;
-    default: return null;
   }
 }
 
