@@ -90,7 +90,7 @@ describe('rotas por papel', () => {
 
     it('/url-invalida mostra o 404 com o botão de voltar ao início', async () => {
       const chegada = await navegar('/url-invalida', 'medico');
-      const voltar = chegada.harness.routeNativeElement?.querySelector('a.btn-primary');
+      const voltar = chegada.harness.routeNativeElement?.querySelector('a.mv-botao');
 
       expect(chegada.tela).toContain('Página não encontrada');
       expect(voltar?.textContent).toContain('Voltar ao início');

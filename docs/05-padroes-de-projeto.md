@@ -308,6 +308,14 @@ O PDF de resultado de exame é rota protegida: um link comum (`<a href>`) iria s
 
 - **Agendar como passos derivados:** na `agendar`, cada escolha (paciente, especialidade, médico, dia, horário) é um `signal`; as listas de cada passo (especialidades com médico, médicos da especialidade, semana) são `computed`, e escolher um passo zera os seguintes. O 409 do agendamento não é tratado como falha: a tela mostra o `detail` do servidor e recarrega os horários livres, porque a resposta certa a "alguém pegou esse horário" é a lista atualizada.
 
+### Classes compartilhadas do design system (`mv-*`)
+O que aparece em mais de uma tela vive no `styles.scss` como classe global com o prefixo `mv-`, escrita só com os tokens `--mv-*`. A tela usa a classe no template e não repete a regra no próprio SCSS. Isso mantém o visual igual entre as telas e cada componente abaixo do teto de 8 kB de CSS que o `npm run build` aplica.
+- **`mv-botao`** com a variante: `--primario` (ação principal), `--secundario` (contorno teal), `--contorno` (neutro, como Cancelar), `--perigo` (contorno vermelho) e `--texto` (sem borda). Altura mínima de 44 px, a área de toque recomendada.
+- **`mv-voltar`** (link ou botão de voltar), **`mv-cabecalho-pagina`** (título, `__subtitulo` e `__acoes` que quebram de linha em tela estreita) e **`mv-cartao`** (superfície com borda e sombra leve).
+- **`mv-selo`** com `--primario`, `--sucesso`, `--alerta`, `--perigo` e `--info`; o selo sempre traz texto, a cor nunca é a única pista.
+- **`mv-aviso`** (alerta por padrão; `--sucesso`, `--info` e `--perigo`), **`mv-icone-circulo`** (`--alerta`, `--perigo`), **`mv-estado`** (carregando, erro e vazio) com o **`mv-carregador`**, e as já existentes `mv-abas`/`mv-aba` e `mv-paginacao`.
+- As páginas de status (`/sem-acesso` e a de rota inexistente) usam só `status-page`/`status-card` e essas classes, sem SCSS próprio.
+
 ### Outros padrões observados
 - **Container/Presentational** (Smart vs Dumb Components).
 - **Reactive Forms** (validação declarativa no `patient-form` e no `login-form`).
