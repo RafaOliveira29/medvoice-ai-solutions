@@ -31,6 +31,7 @@ class PatientUpdate(BaseModel):
 class PatientResponse(PatientBase):
     id: int
     created_at: datetime
+    acesso_ativo: bool
 
     class Config:
         from_attributes = True
