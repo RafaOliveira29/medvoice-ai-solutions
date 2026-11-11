@@ -1,19 +1,22 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, File, Form, UploadFile, status
 from sqlalchemy.orm import Session
-from typing import List
+from typing import Annotated, List, Optional
 
 from app.database import get_db
 from app.dependencies.auth import require_medico, require_staff
 from app.dependencies.cache import sem_cache
+from app.models.exam_result import ExamResult
 from app.schemas.access import AccessLinkResponse
 from app.schemas.auth import CurrentUser
 from app.schemas.patient import PatientResponse, PatientCreate, PatientUpdate, PatientListResponse
 from app.schemas.consultation import ConsultationImport, ConsultationResponse
 from app.schemas.exam_request import ExamRequestResponse
+from app.schemas.exam_result import ExamResultResponse, TituloDoResultado
 from app.schemas.prescription import PrescriptionResponse
 from app.services.access import AccessService
 from app.services.consultation import ConsultationService
 from app.services.exam_request import ExamRequestService
+from app.services.exam_result import EnvioDeResultado, ExamResultService
 from app.services.patient import PatientService
 from app.services.prescription import PrescriptionService
 
@@ -69,6 +72,24 @@ def read_patient_exam_requests(
     patient_id: int, usuario: CurrentUser = Depends(require_medico), db: Session = Depends(get_db)
 ):
     return ExamRequestService(db).get_exam_requests_by_patient(patient_id, usuario)
+
+@router.post("/{patient_id}/exam-results", response_model=ExamResultResponse, status_code=status.HTTP_201_CREATED)
+def create_patient_exam_result(
+    patient_id: int,
+    file: UploadFile = File(...),
+    titulo: Annotated[Optional[TituloDoResultado], Form()] = None,
+    exam_request_item_id: Annotated[Optional[int], Form()] = None,
+    usuario: CurrentUser = Depends(require_medico),
+    db: Session = Depends(get_db),
+) -> ExamResult:
+    envio = EnvioDeResultado(file.file, file.size, file.filename, titulo, exam_request_item_id)
+    return ExamResultService(db).anexar(patient_id, envio, usuario)
+
+@router.get("/{patient_id}/exam-results", response_model=List[ExamResultResponse])
+def read_patient_exam_results(
+    patient_id: int, usuario: CurrentUser = Depends(require_medico), db: Session = Depends(get_db)
+) -> list[ExamResult]:
+    return ExamResultService(db).get_exam_results_by_patient(patient_id, usuario)
 
 @router.post(
     "/{patient_id}/access-link",

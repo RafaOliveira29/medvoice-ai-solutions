@@ -1,0 +1,110 @@
+from dataclasses import dataclass
+from pathlib import Path
+from typing import BinaryIO, Optional
+from sqlalchemy.orm import Session
+from app.exceptions import InvalidDataError, NotFoundError
+from app.models.enums import OrigemResultado, Papel
+from app.models.exam_result import ExamResult
+from app.repositories.exam_result import ExamResultRepository
+from app.schemas.auth import CurrentUser
+from app.schemas.exam_result import NOME_ORIGINAL_MAXIMO
+from app.services.patient import PatientService
+from app.services.policies import (
+    MENSAGEM_RESULTADO_NAO_ENCONTRADO,
+    assert_pode_anexar_resultado,
+    assert_pode_excluir_resultado,
+    assert_pode_ver_resultado,
+)
+from app.utils.documento import (
+    MENSAGEM_DOCUMENTO_NAO_ENCONTRADO,
+    apagar_documento,
+    caminho_do_documento,
+    gravar_pdf,
+    validar_pdf,
+)
+
+MENSAGEM_EXAME_INEXISTENTE = "O exame informado não existe."
+MENSAGEM_EXAME_DE_OUTRO_PACIENTE = "O exame informado é de outro paciente."
+NOME_PADRAO = "resultado.pdf"
+
+ORIGEM_POR_PAPEL = {Papel.MEDICO: OrigemResultado.MEDICO, Papel.PACIENTE: OrigemResultado.PACIENTE}
+
+@dataclass(frozen=True)
+class EnvioDeResultado:
+    arquivo: BinaryIO
+    tamanho: Optional[int]
+    nome_original: Optional[str]
+    titulo: Optional[str] = None
+    exam_request_item_id: Optional[int] = None
+
+class ExamResultService:
+    def __init__(self, db: Session):
+        self.repository = ExamResultRepository(db)
+        self.patient_service = PatientService(db)
+
+    def get_exam_result_by_id(self, exam_result_id: int, usuario: CurrentUser) -> ExamResult:
+        resultado = self.repository.get_by_id(exam_result_id)
+        if not resultado:
+            raise NotFoundError(MENSAGEM_RESULTADO_NAO_ENCONTRADO)
+        assert_pode_ver_resultado(usuario, resultado)
+        return resultado
+
+    def get_exam_result_to_delete(self, exam_result_id: int, usuario: CurrentUser) -> ExamResult:
+        resultado = self.get_exam_result_by_id(exam_result_id, usuario)
+        assert_pode_excluir_resultado(usuario, resultado)
+        return resultado
+
+    def get_exam_results_by_patient(self, patient_id: int, usuario: CurrentUser) -> list[ExamResult]:
+        self.patient_service.get_patient_by_id(patient_id, usuario)
+        return self.repository.get_by_paciente_id(patient_id)
+
+    def anexar(self, patient_id: int, envio: EnvioDeResultado, usuario: CurrentUser) -> ExamResult:
+        assert_pode_anexar_resultado(usuario, patient_id)
+        self.patient_service.get_patient_by_id(patient_id, usuario)
+        self._conferir_exame(patient_id, envio.exam_request_item_id)
+
+        texto = validar_pdf(envio.arquivo, envio.tamanho)
+        nome_do_arquivo = gravar_pdf(envio.arquivo)
+        resultado = ExamResult(
+            paciente_id=patient_id,
+            exam_request_item_id=envio.exam_request_item_id,
+            origem=ORIGEM_POR_PAPEL[usuario.role],
+            enviado_por_user_id=usuario.id,
+            titulo=envio.titulo or None,
+            nome_original=self._nome_original(envio.nome_original),
+            arquivo=nome_do_arquivo,
+            tamanho_bytes=envio.tamanho,
+            texto=texto,
+        )
+        # o arquivo só fica se a linha ficar: sem ela, ninguém mais o alcançaria
+        try:
+            return self.repository.create(resultado)
+        except BaseException:
+            apagar_documento(nome_do_arquivo)
+            raise
+
+    def arquivo_do_resultado(self, exam_result_id: int, usuario: CurrentUser) -> Path:
+        resultado = self.get_exam_result_by_id(exam_result_id, usuario)
+        caminho = caminho_do_documento(resultado.arquivo)
+        if not caminho.is_file():
+            raise NotFoundError(MENSAGEM_DOCUMENTO_NAO_ENCONTRADO)
+        return caminho
+
+    def excluir(self, exam_result_id: int, usuario: CurrentUser) -> None:
+        resultado = self.get_exam_result_to_delete(exam_result_id, usuario)
+        nome_do_arquivo = resultado.arquivo
+        self.repository.delete(resultado)
+        apagar_documento(nome_do_arquivo)
+
+    def _conferir_exame(self, patient_id: int, exam_request_item_id: Optional[int]) -> None:
+        if exam_request_item_id is None:
+            return
+        exame = self.repository.get_exame(exam_request_item_id)
+        if exame is None:
+            raise InvalidDataError(MENSAGEM_EXAME_INEXISTENTE)
+        if exame.pedido.paciente_id != patient_id:
+            raise InvalidDataError(MENSAGEM_EXAME_DE_OUTRO_PACIENTE)
+
+    @staticmethod
+    def _nome_original(nome: Optional[str]) -> str:
+        return (Path(nome or "").name.strip() or NOME_PADRAO)[:NOME_ORIGINAL_MAXIMO]

@@ -8,17 +8,21 @@ from app.exceptions import ForbiddenError, NotFoundError
 from app.models.consultation import Consultation
 from app.models.enums import Especialidade, Papel
 from app.models.exam_request import ExamRequest
+from app.models.exam_result import ExamResult
 from app.models.prescription import Prescription
 from app.schemas.auth import CurrentUser
 from app.services.policies import (
     assert_pode_editar_consulta,
     assert_pode_editar_pedido,
     assert_pode_editar_receita,
+    assert_pode_anexar_resultado,
+    assert_pode_excluir_resultado,
     assert_pode_liberar_acesso,
     assert_pode_ver_consulta,
     assert_pode_ver_paciente,
     assert_pode_ver_pedido,
     assert_pode_ver_receita,
+    assert_pode_ver_resultado,
     prontuario_da_sessao,
 )
 
@@ -84,6 +88,41 @@ def test_pedido_de_exame_segue_a_regra_de_leitura_da_consulta() -> None:
             assert_pode_ver_pedido(usuario(Papel.PACIENTE, patient_id=patient_id), pedido)
     with pytest.raises(ForbiddenError):
         assert_pode_ver_pedido(usuario(Papel.RECEPCIONISTA), pedido)
+
+def resultado_do_prontuario(enviado_por_user_id: int = MEDICO_DONO) -> ExamResult:
+    return ExamResult(paciente_id=PRONTUARIO_DO_PACIENTE, enviado_por_user_id=enviado_por_user_id)
+
+def test_resultado_de_exame_segue_a_regra_de_leitura_da_consulta() -> None:
+    resultado = resultado_do_prontuario()
+
+    assert assert_pode_ver_resultado(usuario(Papel.MEDICO, user_id=OUTRO_MEDICO), resultado) is None
+    assert assert_pode_ver_resultado(usuario(Papel.PACIENTE, patient_id=PRONTUARIO_DO_PACIENTE), resultado) is None
+    for patient_id in (OUTRO_PRONTUARIO, None):
+        with pytest.raises(NotFoundError, match="Resultado de exame não encontrado"):
+            assert_pode_ver_resultado(usuario(Papel.PACIENTE, patient_id=patient_id), resultado)
+    with pytest.raises(ForbiddenError):
+        assert_pode_ver_resultado(usuario(Papel.RECEPCIONISTA), resultado)
+
+def test_medico_anexa_em_qualquer_ficha_e_o_paciente_so_na_dele() -> None:
+    assert assert_pode_anexar_resultado(usuario(Papel.MEDICO), OUTRO_PRONTUARIO) is None
+    assert assert_pode_anexar_resultado(usuario(Papel.PACIENTE, patient_id=PRONTUARIO_DO_PACIENTE), PRONTUARIO_DO_PACIENTE) is None
+    for patient_id in (OUTRO_PRONTUARIO, None):
+        with pytest.raises(NotFoundError, match="Paciente não encontrado"):
+            assert_pode_anexar_resultado(usuario(Papel.PACIENTE, patient_id=patient_id), PRONTUARIO_DO_PACIENTE)
+    with pytest.raises(ForbiddenError):
+        assert_pode_anexar_resultado(usuario(Papel.RECEPCIONISTA), PRONTUARIO_DO_PACIENTE)
+
+def test_so_o_medico_que_enviou_exclui_o_resultado() -> None:
+    assert assert_pode_excluir_resultado(usuario(Papel.MEDICO, user_id=MEDICO_DONO), resultado_do_prontuario()) is None
+    with pytest.raises(NotFoundError, match="Resultado de exame não encontrado"):
+        assert_pode_excluir_resultado(usuario(Papel.MEDICO, user_id=OUTRO_MEDICO), resultado_do_prontuario())
+
+@pytest.mark.parametrize("papel", [Papel.RECEPCIONISTA, Papel.PACIENTE])
+def test_quem_nao_e_medico_nunca_exclui_resultado_nem_o_que_enviou(papel: Papel) -> None:
+    with pytest.raises(ForbiddenError):
+        assert_pode_excluir_resultado(
+            usuario(papel, patient_id=PRONTUARIO_DO_PACIENTE, user_id=MEDICO_DONO), resultado_do_prontuario()
+        )
 
 REGISTROS_EDITAVEIS = pytest.mark.parametrize(
     ("assert_pode_editar", "registro", "mensagem"),
