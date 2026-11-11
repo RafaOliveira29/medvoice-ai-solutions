@@ -105,12 +105,12 @@ describe('ConsultationCardComponent', () => {
       expect((await card(LAUDO_IMPORTADO)).querySelector('.content-actions button')?.textContent).toContain('Abrir Detalhes do Laudo');
     });
 
-    it('o laudo de IA segue roxo, com o resumo, a data e a hora, e sem o badge', async () => {
+    it('o laudo de IA leva o selo na cor primária, sem roxo, com o resumo, a data e a hora, e sem o badge', async () => {
       const tela = await card(LAUDO_DE_IA);
       const selo = tela.querySelector('.laudo-preview')!;
 
       expect(selo.textContent).toContain('Laudo Estruturado por IA Disponível');
-      expect(getComputedStyle(selo).color).toBe('rgb(109, 40, 217)');
+      expect(getComputedStyle(selo).color).toBe('var(--mv-cor-primaria)');
       expect(tela.querySelector('.summary')?.textContent).toContain('Paciente relata dor de cabeça.');
       expect(tela.querySelector('.date')?.textContent?.trim()).toMatch(/^15\/10\/2026 \d{2}:\d{2}$/);
       expect(tela.querySelector('.badge-importado')).toBeNull();

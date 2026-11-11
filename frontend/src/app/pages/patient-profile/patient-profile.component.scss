@@ -109,7 +109,7 @@ $danger: #ef4444;
         width: 4rem;
         height: 4rem;
         border-radius: 50%;
-        background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
+        background: $primary;
         color: white;
         display: flex;
         align-items: center;
@@ -408,7 +408,7 @@ $danger: #ef4444;
     }
 
     .profile-grid {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 }

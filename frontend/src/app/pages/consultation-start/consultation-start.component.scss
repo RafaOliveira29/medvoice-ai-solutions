@@ -6,7 +6,6 @@ $text-main: #0f172a;
 $text-muted: #64748b;
 $bg-hover: #f8fafc;
 $danger: #ef4444;
-$ai-color: #8b5cf6;
 
 .consultation-start-dashboard {
   max-width: 800px;
@@ -112,7 +111,7 @@ $ai-color: #8b5cf6;
         width: 2.5rem;
         height: 2.5rem;
         border-radius: 50%;
-        background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
+        background: $primary;
         color: white;
         display: flex;
         align-items: center;
@@ -191,8 +190,8 @@ $ai-color: #8b5cf6;
             }
 
             &.ai {
-              background: #ede9fe;
-              color: $ai-color;
+              background: var(--mv-cor-primaria-suave);
+              color: var(--mv-cor-primaria);
             }
           }
 
