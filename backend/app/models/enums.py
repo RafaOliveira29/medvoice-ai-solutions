@@ -38,6 +38,10 @@ class OrigemConsulta(str, Enum):
     IA_LOCAL = "ia_local"
     IMPORTADO = "importado"
 
+class OrigemResultado(str, Enum):
+    MEDICO = "medico"
+    PACIENTE = "paciente"
+
 class StatusAgendamento(str, Enum):
     AGENDADO = "agendado"
     CONFIRMADO = "confirmado"
