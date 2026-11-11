@@ -424,3 +424,63 @@ def test_0012_sobe_com_a_extensao_ja_instalada(banco_de_migracao: BancoDeMigraca
     banco_de_migracao.subir("0012")
 
     assert objetos_da_busca(banco_de_migracao.engine)["configuracao"]
+
+TABELAS_DOS_PEDIDOS = ["exam_request_items", "exam_requests", "prescription_items"]
+
+def tabelas_dos_pedidos(engine: Engine) -> list[str]:
+    with engine.connect() as conexao:
+        return list(
+            conexao.execute(
+                text(
+                    "SELECT table_name FROM information_schema.tables WHERE table_name IN "
+                    "('exam_request_items', 'exam_requests', 'prescription_items') ORDER BY 1"
+                )
+            ).scalars()
+        )
+
+def regras_de_exclusao(engine: Engine) -> dict[str, str]:
+    with engine.connect() as conexao:
+        return dict(
+            conexao.execute(
+                text(
+                    "SELECT tc.table_name || '.' || kcu.column_name, rc.delete_rule "
+                    "FROM information_schema.table_constraints tc "
+                    "JOIN information_schema.key_column_usage kcu ON kcu.constraint_name = tc.constraint_name "
+                    "JOIN information_schema.referential_constraints rc ON rc.constraint_name = tc.constraint_name "
+                    "WHERE tc.constraint_type = 'FOREIGN KEY' AND tc.table_name IN "
+                    "('exam_request_items', 'exam_requests', 'prescription_items')"
+                )
+            ).all()
+        )
+
+def test_0013_cria_os_pedidos_e_os_itens_sem_tocar_a_receita_existente_e_desce_e_sobe(
+    banco_de_migracao: BancoDeMigracao,
+) -> None:
+    banco_de_migracao.subir("0012")
+    with banco_de_migracao.engine.begin() as conexao:
+        medico_id = inserir_medico(conexao, "medica@teste.com", "000070-SP", ativo=True)
+        paciente_id = inserir(conexao, "patients", name="Paciente")
+        receita_id = inserir(
+            conexao, "prescriptions", paciente_id=paciente_id, medico_id=medico_id, titulo="Receita", conteudo="Uso oral"
+        )
+
+    banco_de_migracao.subir("0013")
+    assert tabelas_dos_pedidos(banco_de_migracao.engine) == TABELAS_DOS_PEDIDOS
+    assert regras_de_exclusao(banco_de_migracao.engine) == {
+        "exam_request_items.exam_request_id": "CASCADE",
+        "exam_requests.consultation_id": "SET NULL",
+        "exam_requests.medico_id": "RESTRICT",
+        "exam_requests.paciente_id": "CASCADE",
+        "prescription_items.prescription_id": "CASCADE",
+    }
+    with banco_de_migracao.engine.connect() as conexao:
+        receita = conexao.execute(
+            text("SELECT titulo, conteudo FROM prescriptions WHERE id = :id"), {"id": receita_id}
+        ).one()
+    assert tuple(receita) == ("Receita", "Uso oral")
+
+    banco_de_migracao.descer("0012")
+    assert tabelas_dos_pedidos(banco_de_migracao.engine) == []
+
+    banco_de_migracao.subir("0013")
+    assert tabelas_dos_pedidos(banco_de_migracao.engine) == TABELAS_DOS_PEDIDOS
