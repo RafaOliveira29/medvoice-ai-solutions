@@ -5,7 +5,7 @@ from app.database import get_db
 from app.dependencies.auth import require_paciente
 from app.schemas.appointment import AppointmentResponse, AppointmentStatusUpdate, MeAppointmentCreate
 from app.schemas.auth import CurrentUser
-from app.schemas.me import MeConsultationResponse, MePatientResponse, MePatientUpdate
+from app.schemas.me import MeConsultationResponse, MeExamRequestResponse, MePatientResponse, MePatientUpdate
 from app.services.appointment import AppointmentService
 from app.services.me import MeService
 
@@ -29,6 +29,12 @@ def read_my_consultations(
     usuario: CurrentUser = Depends(require_paciente), db: Session = Depends(get_db)
 ) -> list[MeConsultationResponse]:
     return MeService(db).consultas_liberadas(usuario)
+
+@router.get("/exam-requests", response_model=list[MeExamRequestResponse])
+def read_my_exam_requests(
+    usuario: CurrentUser = Depends(require_paciente), db: Session = Depends(get_db)
+) -> list[MeExamRequestResponse]:
+    return MeService(db).pedidos_de_exame(usuario)
 
 @router.get("/appointments", response_model=list[AppointmentResponse])
 def read_my_appointments(

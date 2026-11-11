@@ -7,14 +7,17 @@ import pytest
 from app.exceptions import ForbiddenError, NotFoundError
 from app.models.consultation import Consultation
 from app.models.enums import Especialidade, Papel
+from app.models.exam_request import ExamRequest
 from app.models.prescription import Prescription
 from app.schemas.auth import CurrentUser
 from app.services.policies import (
     assert_pode_editar_consulta,
+    assert_pode_editar_pedido,
     assert_pode_editar_receita,
     assert_pode_liberar_acesso,
     assert_pode_ver_consulta,
     assert_pode_ver_paciente,
+    assert_pode_ver_pedido,
     assert_pode_ver_receita,
     prontuario_da_sessao,
 )
@@ -71,37 +74,61 @@ def test_receita_segue_a_regra_de_leitura_da_consulta() -> None:
     with pytest.raises(ForbiddenError):
         assert_pode_ver_receita(usuario(Papel.RECEPCIONISTA), receita)
 
+def test_pedido_de_exame_segue_a_regra_de_leitura_da_consulta() -> None:
+    pedido = ExamRequest(paciente_id=PRONTUARIO_DO_PACIENTE, medico_id=MEDICO_DONO)
+
+    assert assert_pode_ver_pedido(usuario(Papel.MEDICO, user_id=OUTRO_MEDICO), pedido) is None
+    assert assert_pode_ver_pedido(usuario(Papel.PACIENTE, patient_id=PRONTUARIO_DO_PACIENTE), pedido) is None
+    for patient_id in (OUTRO_PRONTUARIO, None):
+        with pytest.raises(NotFoundError, match="Pedido de exame não encontrado"):
+            assert_pode_ver_pedido(usuario(Papel.PACIENTE, patient_id=patient_id), pedido)
+    with pytest.raises(ForbiddenError):
+        assert_pode_ver_pedido(usuario(Papel.RECEPCIONISTA), pedido)
+
 REGISTROS_EDITAVEIS = pytest.mark.parametrize(
     ("assert_pode_editar", "registro", "mensagem"),
     [
-        (assert_pode_editar_consulta, Consultation(paciente_id=PRONTUARIO_DO_PACIENTE, medico_id=MEDICO_DONO), "Consulta"),
-        (assert_pode_editar_receita, Prescription(paciente_id=PRONTUARIO_DO_PACIENTE, medico_id=MEDICO_DONO), "Receita"),
+        (
+            assert_pode_editar_consulta,
+            Consultation(paciente_id=PRONTUARIO_DO_PACIENTE, medico_id=MEDICO_DONO),
+            "Consulta não encontrada",
+        ),
+        (
+            assert_pode_editar_receita,
+            Prescription(paciente_id=PRONTUARIO_DO_PACIENTE, medico_id=MEDICO_DONO),
+            "Receita não encontrada",
+        ),
+        (
+            assert_pode_editar_pedido,
+            ExamRequest(paciente_id=PRONTUARIO_DO_PACIENTE, medico_id=MEDICO_DONO),
+            "Pedido de exame não encontrado",
+        ),
     ],
-    ids=["consulta", "receita"],
+    ids=["consulta", "receita", "pedido"],
 )
 
 @REGISTROS_EDITAVEIS
 def test_so_o_medico_dono_edita(
-    assert_pode_editar: Callable[[CurrentUser, Union[Consultation, Prescription]], None],
-    registro: Union[Consultation, Prescription],
+    assert_pode_editar: Callable[[CurrentUser, Union[Consultation, Prescription, ExamRequest]], None],
+    registro: Union[Consultation, Prescription, ExamRequest],
     mensagem: str,
 ) -> None:
     assert assert_pode_editar(usuario(Papel.MEDICO, user_id=MEDICO_DONO), registro) is None
 
 @REGISTROS_EDITAVEIS
 def test_outro_medico_recebe_404_para_editar_o_que_nao_e_dele(
-    assert_pode_editar: Callable[[CurrentUser, Union[Consultation, Prescription]], None],
-    registro: Union[Consultation, Prescription],
+    assert_pode_editar: Callable[[CurrentUser, Union[Consultation, Prescription, ExamRequest]], None],
+    registro: Union[Consultation, Prescription, ExamRequest],
     mensagem: str,
 ) -> None:
-    with pytest.raises(NotFoundError, match=f"{mensagem} não encontrada"):
+    with pytest.raises(NotFoundError, match=mensagem):
         assert_pode_editar(usuario(Papel.MEDICO, user_id=OUTRO_MEDICO), registro)
 
 @REGISTROS_EDITAVEIS
 @pytest.mark.parametrize("papel", [Papel.RECEPCIONISTA, Papel.PACIENTE])
 def test_quem_nao_e_medico_nunca_edita_registro_clinico(
-    assert_pode_editar: Callable[[CurrentUser, Union[Consultation, Prescription]], None],
-    registro: Union[Consultation, Prescription],
+    assert_pode_editar: Callable[[CurrentUser, Union[Consultation, Prescription, ExamRequest]], None],
+    registro: Union[Consultation, Prescription, ExamRequest],
     mensagem: str,
     papel: Papel,
 ) -> None:

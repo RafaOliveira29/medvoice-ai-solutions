@@ -9,9 +9,11 @@ from app.schemas.access import AccessLinkResponse
 from app.schemas.auth import CurrentUser
 from app.schemas.patient import PatientResponse, PatientCreate, PatientUpdate, PatientListResponse
 from app.schemas.consultation import ConsultationImport, ConsultationResponse
+from app.schemas.exam_request import ExamRequestResponse
 from app.schemas.prescription import PrescriptionResponse
 from app.services.access import AccessService
 from app.services.consultation import ConsultationService
+from app.services.exam_request import ExamRequestService
 from app.services.patient import PatientService
 from app.services.prescription import PrescriptionService
 
@@ -61,6 +63,12 @@ def read_patient_prescriptions(
 ):
     service = PrescriptionService(db)
     return service.get_prescriptions_by_patient(patient_id, usuario)
+
+@router.get("/{patient_id}/exam-requests", response_model=List[ExamRequestResponse])
+def read_patient_exam_requests(
+    patient_id: int, usuario: CurrentUser = Depends(require_medico), db: Session = Depends(get_db)
+):
+    return ExamRequestService(db).get_exam_requests_by_patient(patient_id, usuario)
 
 @router.post(
     "/{patient_id}/access-link",

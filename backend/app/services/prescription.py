@@ -1,11 +1,11 @@
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
-from app.exceptions import NotFoundError
+from app.exceptions import InvalidDataError, NotFoundError
 from app.models.prescription import Prescription
-from app.repositories.prescription import PrescriptionRepository
+from app.repositories.prescription import PrescriptionRepository, montar_itens
 from app.repositories.consultation import ConsultationRepository
 from app.schemas.auth import CurrentUser
-from app.schemas.prescription import PrescriptionCreate, PrescriptionUpdate
+from app.schemas.prescription import MENSAGEM_RECEITA_VAZIA, PrescriptionCreate, PrescriptionUpdate, tem_observacoes
 from app.services.policies import MENSAGEM_RECEITA_NAO_ENCONTRADA, assert_pode_editar_receita, assert_pode_ver_receita
 
 class PrescriptionService:
@@ -58,6 +58,14 @@ class PrescriptionService:
 
         update_data = prescription_update.model_dump(exclude_unset=True)
         consultation_ids = update_data.pop("consultation_ids", None)
+        update_data.pop("itens", None)
+        if prescription_update.itens is not None:
+            update_data["itens"] = montar_itens(prescription_update.itens)
+        # a regra vale para o resultado da edição: tirar os itens de uma receita sem observações a deixaria vazia
+        itens_finais = update_data.get("itens", db_prescription.itens)
+        conteudo_final = update_data.get("conteudo", db_prescription.conteudo)
+        if not itens_finais and not tem_observacoes(conteudo_final):
+            raise InvalidDataError(MENSAGEM_RECEITA_VAZIA)
 
         if update_data:
             self.repository.update(db_prescription, update_data)
