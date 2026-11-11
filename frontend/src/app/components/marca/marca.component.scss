@@ -1,0 +1,41 @@
+:host {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mv-esp-3);
+  min-width: 0;
+  color: var(--mv-cor-marinho);
+}
+
+.marca__simbolo {
+  display: block;
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+.marca__fundo {
+  fill: var(--mv-cor-primaria);
+}
+
+.marca__barras {
+  stroke: var(--mv-cor-superficie);
+}
+
+.marca__nome {
+  font-size: var(--mv-texto-lg);
+  font-weight: var(--mv-peso-titulo);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+:host(.marca--clara) {
+  color: var(--mv-cor-superficie);
+
+  .marca__fundo {
+    fill: var(--mv-cor-superficie);
+  }
+
+  .marca__barras {
+    stroke: var(--mv-cor-primaria);
+  }
+}

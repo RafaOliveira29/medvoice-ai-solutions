@@ -1,6 +1,6 @@
 $primary: #0284c7;
 $primary-hover: #0369a1;
-$ai-color: #8b5cf6;
+$ai-color: #0f6e6e;
 $success: #10b981;
 $surface: #ffffff;
 $border: #e2e8f0;
@@ -10,7 +10,7 @@ $danger: #ef4444;
 $warning: #d97706;
 
 .processing-dashboard {
-  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+  background: var(--mv-cor-fundo);
   min-height: 100vh;
   display: flex;
   flex-direction: column;
@@ -129,13 +129,12 @@ $warning: #d97706;
       .core-icon {
         width: 60px;
         height: 60px;
-        background: linear-gradient(135deg, $primary 0%, $ai-color 100%);
+        background: $ai-color;
         border-radius: 50%;
         display: flex;
         align-items: center;
         justify-content: center;
         color: white;
-        box-shadow: 0 0 20px rgba($ai-color, 0.4);
         animation: pulse 2s ease-in-out infinite;
 
         svg {
@@ -253,9 +252,9 @@ $warning: #d97706;
 }
 
 @keyframes pulse {
-  0% { transform: scale(1); box-shadow: 0 0 20px rgba($ai-color, 0.4); }
-  50% { transform: scale(1.05); box-shadow: 0 0 35px rgba($ai-color, 0.6); }
-  100% { transform: scale(1); box-shadow: 0 0 20px rgba($ai-color, 0.4); }
+  0% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+  100% { transform: scale(1); }
 }
 
 :host {
