@@ -41,7 +41,10 @@ def prontuario(cliente_medico: TestClient) -> dict[str, int]:
     receita = cliente_medico.post(
         "/prescriptions/", json={"paciente_id": paciente, "titulo": "Receita", "conteudo": "Uso oral"}
     ).json()["id"]
-    return {"paciente": paciente, "consulta": consulta, "receita": receita}
+    pedido = cliente_medico.post(
+        "/exam-requests", json={"paciente_id": paciente, "exames": [{"descricao": "Hemograma"}]}
+    ).json()["id"]
+    return {"paciente": paciente, "consulta": consulta, "receita": receita, "pedido": pedido}
 
 @pytest.fixture
 def sem_pipeline(pasta_de_audios: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
@@ -55,7 +58,9 @@ def estado_do_prontuario() -> list[tuple[object, ...]]:
     with engine.connect() as conexao:
         consultas = conexao.execute(text("SELECT id, laudo, status, audio_path FROM consultations ORDER BY id")).all()
         receitas = conexao.execute(text("SELECT id, titulo, conteudo FROM prescriptions ORDER BY id")).all()
-    return [tuple(linha) for linha in (*consultas, *receitas)]
+        pedidos = conexao.execute(text("SELECT id, indicacao_clinica FROM exam_requests ORDER BY id")).all()
+        exames = conexao.execute(text("SELECT id, descricao FROM exam_request_items ORDER BY id")).all()
+    return [tuple(linha) for linha in (*consultas, *receitas, *pedidos, *exames)]
 
 def criar_agendamento(medico_id: int, paciente_id: int) -> int:
     with engine.begin() as conexao:
@@ -89,6 +94,10 @@ def test_anonimo_recebe_401(client: TestClient, metodo: str, path: str) -> None:
     [
         ("recepcionista", "GET", "/patients/{paciente}/consultations"),
         ("recepcionista", "GET", "/patients/{paciente}/prescriptions"),
+        ("recepcionista", "GET", "/patients/{paciente}/exam-requests"),
+        ("recepcionista", "GET", "/exam-requests/{pedido}"),
+        ("paciente", "GET", "/exam-requests/{pedido}"),
+        ("paciente", "GET", "/patients/{paciente}/exam-requests"),
         ("recepcionista", "POST", "/patients/{paciente}/consultations/import"),
         ("recepcionista", "GET", "/consultations/{consulta}"),
         ("recepcionista", "GET", "/consultations/{consulta}/audio"),
@@ -124,8 +133,13 @@ def test_papel_errado_recebe_403(
         ("POST", "/consultations/{consulta}/audio", {"files": {"file": ("gravacao.webm", BLOB_SINTETICO, "audio/webm")}}),
         ("PUT", "/prescriptions/{receita}", {"json": {"titulo": "Alterada por outro medico"}}),
         ("DELETE", "/prescriptions/{receita}", {}),
+        ("PUT", "/exam-requests/{pedido}", {"json": {"indicacao_clinica": "Alterada por outro medico"}}),
+        ("DELETE", "/exam-requests/{pedido}", {}),
     ],
-    ids=["editar-consulta", "excluir-consulta", "enviar-audio", "editar-receita", "excluir-receita"],
+    ids=[
+        "editar-consulta", "excluir-consulta", "enviar-audio", "editar-receita", "excluir-receita",
+        "editar-pedido", "excluir-pedido",
+    ],
 )
 def test_medico_nao_dono_recebe_o_404_do_inexistente(
     cliente_outro_medico: TestClient,
@@ -139,7 +153,7 @@ def test_medico_nao_dono_recebe_o_404_do_inexistente(
 
     resposta = cliente_outro_medico.request(metodo, path.format(**prontuario), **argumentos)
     inexistente = cliente_outro_medico.request(
-        metodo, path.format(consulta=ID_INEXISTENTE, receita=ID_INEXISTENTE), **argumentos
+        metodo, path.format(consulta=ID_INEXISTENTE, receita=ID_INEXISTENTE, pedido=ID_INEXISTENTE), **argumentos
     )
 
     assert resposta.status_code == 404
@@ -149,8 +163,14 @@ def test_medico_nao_dono_recebe_o_404_do_inexistente(
 
 @pytest.mark.parametrize(
     "path",
-    ["/consultations/{consulta}", "/prescriptions/{receita}", "/patients/{paciente}/consultations"],
-    ids=["consulta", "receita", "historico"],
+    [
+        "/consultations/{consulta}",
+        "/prescriptions/{receita}",
+        "/exam-requests/{pedido}",
+        "/patients/{paciente}/consultations",
+        "/patients/{paciente}/exam-requests",
+    ],
+    ids=["consulta", "receita", "pedido", "historico", "pedidos-do-paciente"],
 )
 def test_medico_nao_dono_le_o_prontuario_da_clinica(
     cliente_outro_medico: TestClient, prontuario: dict[str, int], path: str
