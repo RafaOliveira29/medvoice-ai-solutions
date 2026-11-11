@@ -3,7 +3,8 @@ import unicodedata
 from app.schemas.consultation import SecaoDoLaudo, VerificacaoLaudo
 from app.services.report.laudo_gerado import NAO_INFORMADO, LaudoGerado, texto_da_secao
 
-NUMERO = re.compile(r"\d+(?:[.,]\d+)?")
+# dígito colado em letra é sigla (HbA1c, B12, D3), não número dito; barrar também o dígito anterior impede que o 2 de B12 escape
+NUMERO = re.compile(r"(?<![^\W_])\d+(?:[.,]\d+)?")
 
 def normalizar(texto: str) -> str:
     sem_acento = "".join(letra for letra in unicodedata.normalize("NFKD", texto) if not unicodedata.combining(letra))

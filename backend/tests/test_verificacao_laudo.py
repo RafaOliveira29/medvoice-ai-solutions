@@ -89,6 +89,24 @@ def test_pressao_convertida_para_outra_escrita_e_um_falso_alarme_conhecido() -> 
 def test_numeros_comparam_virgula_ponto_e_zero_a_esquerda() -> None:
     assert numeros("38,5 graus no dia 07, 38.5 de novo e 0 mg") == ["38.5", "7", "0"]
 
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [("HbA1c de 7,2", ["7.2"]), ("vitamina B12", []), ("vitamina D3", [])],
+    ids=["hba1c", "b12", "d3"],
+)
+def test_digito_dentro_de_sigla_nao_e_numero(texto: str, esperado: list[str]) -> None:
+    assert numeros(texto) == esperado
+
+def test_numero_seguido_de_unidade_continua_sendo_numero() -> None:
+    assert numeros("500mg 2x ao dia") == ["500", "2"]
+
+def test_sigla_com_digito_nao_vira_numero_sem_apoio() -> None:
+    exames = {"texto": "Hemograma, HbA1c, vitamina B12 e vitamina D3.", "evidencias": ["pedir um hemograma"]}
+
+    verificacao = verificar(laudo(conduta=exames), TRANSCRICAO, NOME)
+
+    assert verificacao.numeros_sem_apoio == []
+
 def test_secoes_sem_apoio_seguem_a_ordem_do_laudo() -> None:
     sem_trecho = {"texto": "Algo dito.", "evidencias": []}
 
