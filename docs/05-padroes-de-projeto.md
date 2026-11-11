@@ -1,6 +1,6 @@
 # 05 — Padrões de Projeto e Arquitetura
 
-**Última atualização:** 2026-11-04
+**Última atualização:** 2026-11-11
 
 Os padrões abaixo foram **verificados no código-fonte** (não apenas na documentação).
 
@@ -130,6 +130,7 @@ O índice da busca por palavra-chave (`consultations.busca_tsv`) é uma coluna *
 - **Analogia:** o **índice remissivo do seu próprio caderno**: mostra a linha com a palavra grifada, e não o caderno, e não lista o caderno do colega, mesmo que você possa pedi-lo emprestado.
 - **O escopo fica no `WHERE`:** o `medico_id` vem da sessão e entra na própria consulta, nunca num filtro em Python depois. Assim o `total` e a paginação já nascem dentro do escopo, e nenhum parâmetro da URL consegue ampliá-lo. A leitura do prontuário é da clínica, mas a busca é só do próprio médico.
 - **O trecho é texto puro:** o laudo é saída de um modelo ou documento de terceiro, e o `ts_headline` não sanitiza: uma `<img onerror=...>` atravessa inteira. A limpeza tem duas etapas. No SQL, `translate` tira `[` e `]` do texto de origem, para que os únicos `[[ ]]` do trecho sejam os marcadores. Em Python, a função pura `limpar_trecho` (`utils/trecho.py`) tira tags, o `<` antes de letra, `/` ou `!`, o markdown e as quebras de linha. O `<` seguido de número ou espaço fica, porque é conteúdo clínico (`Pressão < 120`). Os colchetes somem só no trecho: o laudo gravado não muda. **Limitação conhecida:** o parser do `ts_headline` pode perder um `>7` no fim do trecho; o laudo aberto continua completo.
+- **Nome do paciente e começo de palavra:** o nome entra na consulta, concatenado ao índice com o maior peso (`busca_tsv || setweight(to_tsvector(nome), 'A')`), e não no índice, para que nome e conteúdo casem juntos (`helena lombar`). A última palavra vira prefixo (`to_tsquery(... 'prescri:*')`) só se tiver 3 ou mais caracteres, todos letras ou dígitos (`utils/busca.py`): assim nenhum operador do `to_tsquery` (`&`, `|`, `!`, `:`, parênteses, aspas) chega ao banco, e o resto do termo segue no `plainto_tsquery`, que não interpreta operador nenhum. O prefixo passa pelo mesmo radical do índice: `prescri` vira `prescr` e acha "prescrição". Os limites estão no `docs/07`.
 - **O trecho sai do mesmo texto do índice:** título, clínica e laudo sem as linhas `### `. Um termo que só existe no título ou na clínica vem marcado, e um cabeçalho nunca aparece.
 - **Custo sob controle:** a página é escolhida num subselect (relevância, data e id, para as páginas não repetirem nem embaralharem), e o `ts_headline`, que é o passo caro, roda só nas linhas dela.
 - **`COUNT` separado:** com `count(*) OVER()`, um `offset` além do fim não devolve linha nenhuma, e o `total` viraria 0.
