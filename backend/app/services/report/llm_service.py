@@ -6,9 +6,10 @@ from pydantic import ValidationError
 from app.config import settings
 from app.exceptions import FalhaNaIA
 from app.models.enums import CausaErroProcessamento
-from app.services.report.base import BaseReportService
+from app.services.report.base import BaseReportService, LaudoComVerificacao
 from app.services.report.laudo_gerado import ESQUEMA_DO_LAUDO, LaudoGerado, montar_texto
 from app.services.report.prompt import INSTRUCOES_CLINICAS, TEMPERATURA, conteudo_da_consulta
+from app.services.report.verificacao import verificar
 
 MODELO = "gemini-2.5-flash"
 
@@ -22,16 +23,20 @@ CONFIGURACAO_DA_GERACAO: dict[str, Any] = {
     "response_schema": ESQUEMA_DO_LAUDO,
 }
 
+def _nome_do_paciente(patient_info: Optional[dict]) -> str:
+    return patient_info.get("name", "Paciente") if patient_info else "Paciente"
+
 class LLMReportService(BaseReportService):
     def __init__(self) -> None:
         genai.configure(api_key=settings.GEMINI_API_KEY)
         self.model = genai.GenerativeModel(MODELO, system_instruction=INSTRUCOES_CLINICAS)
 
-    def generate_report(self, transcription: str, patient_info: Optional[dict] = None) -> str:
-        return montar_texto(self.gerar_estruturado(transcription, patient_info))
+    def generate_report(self, transcription: str, patient_info: Optional[dict] = None) -> LaudoComVerificacao:
+        laudo = self.gerar_estruturado(transcription, patient_info)
+        verificacao = verificar(laudo, transcription, _nome_do_paciente(patient_info))
+        return LaudoComVerificacao(texto=montar_texto(laudo), verificacao=verificacao)
 
     def gerar_estruturado(self, transcription: str, patient_info: Optional[dict] = None) -> LaudoGerado:
-        nome = patient_info.get("name", "Paciente") if patient_info else "Paciente"
         opcoes = {
             "timeout": TEMPO_POR_TENTATIVA_SEGUNDOS,
             "retry": Retry(
@@ -40,7 +45,7 @@ class LLMReportService(BaseReportService):
         }
         try:
             response = self.model.generate_content(
-                conteudo_da_consulta(transcription, nome),
+                conteudo_da_consulta(transcription, _nome_do_paciente(patient_info)),
                 generation_config=CONFIGURACAO_DA_GERACAO,
                 request_options=opcoes,
             )

@@ -137,6 +137,9 @@ class ConsultationService:
         if db_consultation.origem is OrigemConsulta.IMPORTADO and "laudo" in update_data:
             raise BusinessRuleError(MENSAGEM_LAUDO_IMPORTADO_SOMENTE_LEITURA)
         prescription_ids = update_data.pop("prescription_ids", None)
+        if "laudo" in update_data or "audio_path" in update_data:
+            # a verificação descreve o texto da IA: depois que o médico salva, ou com áudio novo, ela não vale mais
+            update_data["verificacao_laudo"] = None
         if "audio_path" in update_data:
             # áudio novo, laudo novo da IA: o paciente deixa de ver a consulta até o médico salvar de novo
             update_data["liberado_em"] = None
@@ -232,7 +235,8 @@ class ConsultationService:
             etapa = CausaErroProcessamento.BANCO
             update_data = ConsultationInternalUpdate(
                 transcricao=texto_transcrito,
-                laudo=laudo_gerado,
+                laudo=laudo_gerado.texto,
+                verificacao_laudo=laudo_gerado.verificacao,
                 status=StatusConsulta.FINALIZADA,
                 erro_detalhe=None,
             )

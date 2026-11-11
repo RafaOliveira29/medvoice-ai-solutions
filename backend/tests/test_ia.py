@@ -194,7 +194,7 @@ def test_laudo_valido_vira_texto_com_os_quatro_titulos_na_ordem(monkeypatch: pyt
     gemini_falso(monkeypatch, texto=texto)
     modulo = carregar_isolado("app/services/report/llm_service.py")
 
-    laudo = modulo.LLMReportService().generate_report("transcrição")
+    laudo = modulo.LLMReportService().generate_report("transcrição").texto
 
     assert laudo == (
         "### Identificação\nTexto de identificacao.\n\n"
@@ -207,7 +207,7 @@ def test_secao_vazia_sai_como_nao_informado(monkeypatch: pytest.MonkeyPatch) -> 
     gemini_falso(monkeypatch, texto=resposta_do_gemini(historia={"texto": "  \n ", "evidencias": []}))
     modulo = carregar_isolado("app/services/report/llm_service.py")
 
-    laudo = modulo.LLMReportService().generate_report("transcrição")
+    laudo = modulo.LLMReportService().generate_report("transcrição").texto
 
     assert "### História\nNão informado.\n\n### Conduta" in laudo
 
@@ -216,7 +216,7 @@ def test_titulo_vindo_do_modelo_nao_abre_secao_falsa(monkeypatch: pytest.MonkeyP
     gemini_falso(monkeypatch, texto=texto)
     modulo = carregar_isolado("app/services/report/llm_service.py")
 
-    laudo = modulo.LLMReportService().generate_report("transcrição")
+    laudo = modulo.LLMReportService().generate_report("transcrição").texto
 
     assert laudo.count("### ") == 4
     assert "### História\nConduta\nDor há 2 dias. Outra\n\n" in laudo
@@ -265,3 +265,21 @@ def test_outra_falha_do_gemini_segue_sem_causa_propria(monkeypatch: pytest.Monke
 
     with pytest.raises(erros_do_google.PermissionDenied):
         modulo.LLMReportService().generate_report("transcrição")
+
+def test_laudo_do_gemini_sai_com_a_verificacao_contra_a_transcricao(monkeypatch: pytest.MonkeyPatch) -> None:
+    texto = resposta_do_gemini(
+        identificacao={"texto": "Maria Lima.", "evidencias": []},
+        queixa_principal={"texto": "Febre.", "evidencias": ["estou com febre"]},
+        historia={"texto": "Não informado.", "evidencias": []},
+        conduta={"texto": "Dipirona 500 mg.", "evidencias": ["vou passar dipirona"]},
+    )
+    gemini_falso(monkeypatch, texto=texto)
+    modulo = carregar_isolado("app/services/report/llm_service.py")
+
+    resultado = modulo.LLMReportService().generate_report("Doutor, estou com febre.", {"name": "Maria Lima"})
+
+    assert resultado.verificacao.model_dump() == {
+        "apoiado": False,
+        "secoes_sem_apoio": ["conduta"],
+        "numeros_sem_apoio": ["500"],
+    }

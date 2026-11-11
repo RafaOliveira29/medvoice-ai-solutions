@@ -531,3 +531,50 @@ def test_0014_cria_os_resultados_com_busca_no_texto_sem_tocar_os_pedidos_e_desce
 
     banco_de_migracao.subir("0014")
     assert existe_tabela_de_resultados(banco_de_migracao.engine)
+
+def coluna_verificacao_laudo(engine: Engine) -> Optional[tuple[str, str]]:
+    with engine.connect() as conexao:
+        linha = conexao.execute(
+            text(
+                "SELECT data_type, is_nullable FROM information_schema.columns "
+                "WHERE table_name = 'consultations' AND column_name = 'verificacao_laudo'"
+            )
+        ).first()
+    return tuple(linha) if linha else None
+
+def test_0015_cria_a_verificacao_do_laudo_nula_sem_tocar_os_laudos_existentes_e_desce_e_sobe(
+    banco_de_migracao: BancoDeMigracao,
+) -> None:
+    banco_de_migracao.subir("0014")
+    with banco_de_migracao.engine.begin() as conexao:
+        medico_id = inserir_medico(conexao, "medica@teste.com", "000076-SP", ativo=True)
+        paciente_id = inserir(conexao, "patients", name="Paciente")
+        consulta_id = inserir(
+            conexao, "consultations", paciente_id=paciente_id, medico_id=medico_id, status="finalizada", laudo="Laudo"
+        )
+
+    banco_de_migracao.subir("0015")
+    with banco_de_migracao.engine.begin() as conexao:
+        antes = conexao.execute(
+            text("SELECT laudo, verificacao_laudo FROM consultations WHERE id = :id"), {"id": consulta_id}
+        ).one()
+        conexao.execute(
+            text("UPDATE consultations SET verificacao_laudo = CAST(:valor AS jsonb) WHERE id = :id"),
+            {"valor": '{"apoiado": false, "secoes_sem_apoio": ["conduta"], "numeros_sem_apoio": []}', "id": consulta_id},
+        )
+        apoiado = conexao.execute(
+            text("SELECT verificacao_laudo ->> 'apoiado' FROM consultations WHERE id = :id"), {"id": consulta_id}
+        ).scalar_one()
+
+    assert coluna_verificacao_laudo(banco_de_migracao.engine) == ("jsonb", "YES")
+    assert tuple(antes) == ("Laudo", None)
+    assert apoiado == "false"
+
+    banco_de_migracao.descer("0014")
+    assert coluna_verificacao_laudo(banco_de_migracao.engine) is None
+    with banco_de_migracao.engine.connect() as conexao:
+        laudo = conexao.execute(text("SELECT laudo FROM consultations WHERE id = :id"), {"id": consulta_id}).scalar_one()
+    assert laudo == "Laudo"
+
+    banco_de_migracao.subir("0015")
+    assert coluna_verificacao_laudo(banco_de_migracao.engine) == ("jsonb", "YES")
