@@ -5,7 +5,7 @@ import { Router, provideRouter } from '@angular/router';
 import { MeService, semProntuario } from './me.service';
 import { AuthService } from './auth.service';
 import { authInterceptor } from '../interceptors/auth.interceptor';
-import { MeuCadastro, MinhaConsulta } from '../models/me.model';
+import { MeuCadastro, MeuPedidoDeExame, MeuResultadoDeExame, MinhaConsulta } from '../models/me.model';
 import { UsuarioSessao } from '../models/auth.model';
 import { environment } from '../../environments/environment';
 
@@ -86,6 +86,51 @@ describe('MeService com o interceptor de sessão', () => {
     controle.expectOne(`${API}/me/consultations`).flush(consultas);
 
     expect(recebido).toEqual(consultas);
+  });
+
+  it('lê os pedidos e os resultados de exame do próprio prontuário, sem id na URL', () => {
+    const pedidos: MeuPedidoDeExame[] = [
+      { id: 3, medico_nome: 'Dra. Helena Martins', medico_crm: null, data: '2026-11-03T13:00:00Z', indicacao_clinica: null, exames: [{ id: 30, descricao: 'Hemograma' }] }
+    ];
+    let recebidos: MeuPedidoDeExame[] | undefined;
+    let resultados: MeuResultadoDeExame[] | undefined;
+
+    service.meusPedidos().subscribe(lista => (recebidos = lista));
+    service.meusResultados().subscribe(lista => (resultados = lista));
+    const pedido = controle.expectOne(`${API}/me/exam-requests`);
+    pedido.flush(pedidos);
+    controle.expectOne(`${API}/me/exam-results`).flush([]);
+
+    expect(pedido.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
+    expect(recebidos).toEqual(pedidos);
+    expect(resultados).toEqual([]);
+  });
+
+  it('envia o PDF em multipart para /me/exam-results com o vínculo ao exame', () => {
+    const arquivo = new File(['%PDF'], 'hemograma.pdf', { type: 'application/pdf' });
+
+    service.enviarResultado({ arquivo, titulo: ' ', examRequestItemId: 30 }).subscribe();
+    const pedido = controle.expectOne(`${API}/me/exam-results`);
+    const corpo = pedido.request.body as FormData;
+
+    expect(pedido.request.method).toBe('POST');
+    expect(pedido.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
+    expect((corpo.get('file') as File).name).toBe('hemograma.pdf');
+    expect(corpo.has('titulo')).toBe(false);
+    expect(corpo.get('exam_request_item_id')).toBe('30');
+    pedido.flush({}, { status: 201, statusText: 'Created' });
+  });
+
+  it('baixa o PDF do resultado como blob, com o Bearer da sessão', () => {
+    let recebido: Blob | undefined;
+
+    service.arquivoDoResultado(8).subscribe(blob => (recebido = blob));
+    const pedido = controle.expectOne(`${API}/me/exam-results/8/arquivo`);
+    pedido.flush(new Blob(['%PDF'], { type: 'application/pdf' }));
+
+    expect(pedido.request.responseType).toBe('blob');
+    expect(pedido.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
+    expect(recebido?.size).toBe(4);
   });
 
   it('conta sem prontuário recebe 403: reconhecido como tal, sem derrubar a sessão nem navegar', () => {

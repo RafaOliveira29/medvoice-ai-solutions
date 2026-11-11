@@ -30,6 +30,11 @@ export const routes: Routes = [
     canActivate: [paciente]
   },
   {
+    path: 'portal/exames',
+    loadComponent: () => import('./pages/meus-exames/meus-exames.component').then(m => m.MeusExamesComponent),
+    canActivate: [paciente]
+  },
+  {
     path: 'portal/meus-dados',
     loadComponent: () => import('./pages/meus-dados/meus-dados.component').then(m => m.MeusDadosComponent),
     canActivate: [paciente]

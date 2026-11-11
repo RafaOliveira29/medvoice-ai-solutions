@@ -58,11 +58,12 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 - **As consultas:** só as do próprio prontuário cujo laudo o médico **liberou** (`liberado_em`, ver Passo 8), com o laudo e o nome do médico — sem a transcrição, sem o áudio e sem o status. Um laudo que só a IA escreveu não aparece.
 - **Os pedidos de exame:** todos os do próprio prontuário, de qualquer médico, **assim que criados** — sem liberação, ao contrário do laudo: o pedido é o papel que o paciente leva ao laboratório. A resposta não traz `paciente_id` nem `consultation_id`, porque a consulta pode ter um laudo ainda não liberado. A receita continua fora do portal.
 
-**As telas do portal** — duas telas próprias, só do paciente, carregadas só quando abertas e já no visual do design system:
+**As telas do portal** — três telas próprias, só do paciente, carregadas só quando abertas e já no visual do design system:
 - **Início** (`pages/portal`, rota `/portal`, o item "Início" do menu): "Olá, {nome}", o botão **Sair** e **Minhas consultas**. Pede só `GET /me/consultations`.
 - **Minhas consultas:** cada laudo liberado, do mais recente ao mais antigo, com a data, o nome do médico e o laudo separado nas seções dele ("Queixa principal", "Conduta"…), só como texto — o que vem do servidor nunca vira HTML. Sem laudo liberado: "Seus laudos aparecem aqui depois que o médico os revisar."
 - **Meus dados** (`pages/meus-dados`, rota `/portal/meus-dados`, o item "Meus dados" do menu): pede só `GET /me/patient` e mostra nome e e-mail só para leitura — o e-mail é o login —, e idade, sexo, telefone e observações editáveis em **Editar**, com a régua do servidor (idade inteira de 0 a 150, observações até 1000 caracteres). Como o paciente vê os valores atuais antes de editar, o campo que ele apaga é enviado vazio e limpa o dado.
-- **Conta sem prontuário:** "Sua conta ainda não está ligada a um prontuário. Fale com a recepção." no lugar do conteúdo, nas duas telas, sem derrubar a sessão. Falha de conexão mostra **Tentar novamente**, que busca de novo só o que aquela tela usa.
+- **Meus exames** (`pages/meus-exames`, rota `/portal/exames`, o item "Meus exames" do menu): pede `GET /me/exam-requests` e `GET /me/exam-results` e mostra os **Pedidos de exame**, do mais recente — data, médico e CRM, indicação clínica e os exames numerados, cada um com o estado em texto e ícone (**Com resultado** ou **Aguardando resultado**), o botão **Enviar resultado** e os PDFs já ligados a ele — e os **Outros resultados**, os que não estão ligados a um exame dos pedidos. Cada resultado traz o título (ou o nome do arquivo), a data, a origem ("Enviado por você" ou "Anexado pela clínica") e o tamanho, com **Abrir PDF**, que baixa o arquivo pela sessão (`GET /me/exam-results/{id}/arquivo`) e o abre numa aba nova, como na aba Exames da equipe. **Enviar resultado** num exame já vem com ele escolhido e manda o vínculo (`exam_request_item_id`); o do topo é avulso, sem exame. O formulário tem o exame (ou nenhum), o arquivo e o título opcional, recusa antes do envio o que não é PDF ou passa de 10 MB e mostra o `detail` do 400 e do 413 do servidor (`POST /me/exam-results`); enviado, o exame passa a **Com resultado** na hora. O paciente não exclui resultado: não há botão de excluir.
+- **Conta sem prontuário:** "Sua conta ainda não está ligada a um prontuário. Fale com a recepção." no lugar do conteúdo, nas três telas, sem derrubar a sessão. Falha de conexão mostra **Tentar novamente**, que busca de novo só o que aquela tela usa.
 
 ### A agenda (`/appointments`, `/me/appointments` e `/doctors`)
 
@@ -152,19 +153,20 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 | Perfil do paciente (`/patients/:id`, com histórico clínico, receituário e exames) | ✅ | vai para a **edição do cadastro** (`/patients/edit/:id`) | sem acesso |
 | Consulta (iniciar, gravar, processar, importar laudo, laudo) e receita | ✅ | sem acesso | sem acesso |
 | Portal do paciente (`/portal`)¹ | sem acesso | sem acesso | ✅ |
+| Meus exames do paciente (`/portal/exames`)¹ | sem acesso | sem acesso | ✅ |
 | Meus dados do paciente (`/portal/meus-dados`)¹ | sem acesso | sem acesso | ✅ |
 | Primeiro acesso do paciente (`/acesso/:token`), aberto **sem sessão** | vai para `/agenda` | vai para `/agenda` | vai para `/portal` |
 
 - **"Sem acesso"** é a tela `/sem-acesso`: "Seu perfil não tem acesso a esta área", com "Voltar ao início" — em vez de uma tela em branco ou de dados de outro perfil.
 - **A recepcionista** clica num paciente da lista e cai direto no formulário de cadastro: ela edita os dados do paciente, mas não vê laudos nem receitas.
 - **Endereço que não existe** cai na página 404, com "Voltar ao início".
-- ¹ O Início do portal mostra os laudos liberados, e Meus dados, o cadastro do paciente (ver "As telas do portal", acima). Os agendamentos dele ficam na agenda (`/agenda`, "Meus agendamentos" no menu).
+- ¹ O Início do portal mostra os laudos liberados; Meus exames, os pedidos de exame e o envio do PDF do resultado; e Meus dados, o cadastro do paciente (ver "As telas do portal", acima). Os agendamentos dele ficam na agenda (`/agenda`, "Meus agendamentos" no menu).
 
 **O menu lateral também muda com o perfil** (`components/sidebar`), e só aparece com sessão — a tela de login não tem menu:
 
 | Médico | Recepcionista | Paciente |
 |--------|---------------|----------|
-| **Agenda** · **Pacientes** · **Buscar laudos** | **Agenda geral** · **Pacientes** · **Novo paciente** | **Início** · **Meus agendamentos** · **Meus dados** |
+| **Agenda** · **Pacientes** · **Buscar laudos** | **Agenda geral** · **Pacientes** · **Novo paciente** | **Início** · **Meus agendamentos** · **Meus exames** · **Meus dados** |
 
 - Fica aceso o item da tela aberta; dentro do perfil e das consultas de um paciente, "Pacientes" continua aceso.
 - O rodapé mostra o nome e o perfil de quem entrou e o botão **Sair**, que chama o `POST /auth/logout` e, mesmo se ele falhar (sessão já vencida ou servidor fora do ar) ou não responder em 5 segundos, limpa a sessão da aba e vai para `/login` — o botão nunca fica preso em "saindo".

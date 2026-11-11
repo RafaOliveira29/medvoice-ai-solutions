@@ -44,3 +44,11 @@ export function detalheDoErro(err: HttpErrorResponse): string | null {
   }
   return null;
 }
+
+export function mensagemDeAbrir(err: unknown): string {
+  if (err instanceof HttpErrorResponse) {
+    if (err.status === 0) return 'Não foi possível conectar ao servidor. Verifique a conexão e tente novamente.';
+    if (err.status === 404) return 'O PDF deste resultado não foi encontrado.';
+  }
+  return 'Não foi possível abrir o PDF agora. Tente novamente.';
+}

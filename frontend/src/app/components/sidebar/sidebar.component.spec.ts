@@ -79,7 +79,7 @@ describe('SidebarComponent', () => {
   it.each([
     ['medico', ['Agenda', 'Pacientes', 'Buscar laudos']],
     ['recepcionista', ['Agenda geral', 'Pacientes', 'Novo paciente']],
-    ['paciente', ['Início', 'Meus agendamentos', 'Meus dados']]
+    ['paciente', ['Início', 'Meus agendamentos', 'Meus exames', 'Meus dados']]
   ] as const)('o perfil %s vê o próprio menu', async (role, esperado) => {
     await entrar(role, 'Conta de teste');
 
@@ -125,11 +125,12 @@ describe('SidebarComponent', () => {
     expect(elementos('.sidebar__brand')[0].getAttribute('href')).toBe('/portal');
   });
 
-  it('o paciente tem Início e Meus dados em telas próprias do portal, e Meus agendamentos na agenda', async () => {
+  it('o paciente tem Início, Meus exames e Meus dados em telas próprias do portal, e Meus agendamentos na agenda', async () => {
     await entrar('paciente', 'Conta de teste');
-    const [inicio, agendamentos, dados] = elementos('.sidebar__nav .sidebar__item');
+    const [inicio, agendamentos, exames, dados] = elementos('.sidebar__nav .sidebar__item');
 
     expect(inicio.getAttribute('href')).toBe('/portal');
+    expect(exames.getAttribute('href')).toBe('/portal/exames');
     expect(dados.getAttribute('href')).toBe('/portal/meus-dados');
     expect(agendamentos.getAttribute('href')).toBe('/agenda');
   });

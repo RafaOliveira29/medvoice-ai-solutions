@@ -9,7 +9,7 @@ import { ExamRequestService } from '../../services/exam-request.service';
 import { ExamResultService } from '../../services/exam-result.service';
 import { AbrirPdfService } from '../../services/abrir-pdf.service';
 import { AuthService } from '../../services/auth.service';
-import { mensagemDoEnvio, tamanhoLegivel, validarArquivoPdf } from '../../utils/arquivo-pdf';
+import { mensagemDeAbrir, mensagemDoEnvio, tamanhoLegivel, validarArquivoPdf } from '../../utils/arquivo-pdf';
 
 interface OpcaoDeExame {
   id: number;
@@ -234,12 +234,4 @@ export class ExamesDoPacienteComponent implements OnInit {
         }
       });
   }
-}
-
-function mensagemDeAbrir(err: unknown): string {
-  if (err instanceof HttpErrorResponse) {
-    if (err.status === 0) return 'Não foi possível conectar ao servidor. Verifique a conexão e tente novamente.';
-    if (err.status === 404) return 'O PDF deste resultado não foi encontrado.';
-  }
-  return 'Não foi possível abrir o PDF agora. Tente novamente.';
 }
