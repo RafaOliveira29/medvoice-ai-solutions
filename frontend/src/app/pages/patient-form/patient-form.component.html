@@ -10,11 +10,19 @@
       <p>{{ isEditMode() ? 'Atualize as informações do paciente selecionado.' : 'Preencha as informações para cadastrar um novo paciente no sistema.' }}</p>
     </div>
     <div class="header-acesso" *ngIf="isEditMode() && pacienteSalvo()">
-      <button type="button" class="btn-acesso" (click)="mostrarAcesso.set(true)" [disabled]="!pacienteSalvo()?.email">
-        <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path></svg>
-        Gerar acesso
-      </button>
-      <p class="acesso-dica" *ngIf="!pacienteSalvo()?.email">Cadastre e salve o e-mail para gerar o acesso.</p>
+      @if (pacienteSalvo()?.acesso_ativo) {
+        <span class="selo-acesso-ativo">
+          <svg class="icon" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+          Acesso ativo
+        </span>
+        <p class="acesso-dica">O paciente já criou a senha e entra pelo login.</p>
+      } @else {
+        <button type="button" class="btn-acesso" (click)="mostrarAcesso.set(true)" [disabled]="!pacienteSalvo()?.email">
+          <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path></svg>
+          Gerar acesso
+        </button>
+        <p class="acesso-dica" *ngIf="!pacienteSalvo()?.email">Cadastre e salve o e-mail para gerar o acesso.</p>
+      }
     </div>
   </header>
 
