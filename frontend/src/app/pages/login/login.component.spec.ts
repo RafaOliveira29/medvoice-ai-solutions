@@ -43,4 +43,37 @@ describe('LoginComponent', () => {
 
     expect(router.navigateByUrl).toHaveBeenCalledWith('/portal');
   });
+
+  describe('a tela', () => {
+    function tela(): HTMLElement {
+      TestBed.configureTestingModule({
+        imports: [LoginComponent],
+        providers: [
+          provideRouter([]),
+          provideHttpClient(),
+          { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } }
+        ]
+      });
+      const fixture = TestBed.createComponent(LoginComponent);
+      fixture.detectChanges();
+      return fixture.nativeElement as HTMLElement;
+    }
+
+    it('divide a página entre o painel de apresentação, com a marca clara, e o formulário', () => {
+      const pagina = tela();
+
+      expect(pagina.querySelector('.login__painel app-marca')?.classList.contains('marca--clara')).toBe(true);
+      expect(pagina.querySelector('.login__acesso app-login-form')).toBeTruthy();
+      expect(pagina.querySelectorAll('h1')).toHaveLength(1);
+      expect(pagina.querySelector('h1')?.textContent?.trim()).toBe('Entrar');
+    });
+
+    it('o painel conta os três passos do fluxo, sem selo de conformidade que não foi auditado', () => {
+      const painel = tela().querySelector('.login__painel')!;
+      const passos = Array.from(painel.querySelectorAll('.login__passo strong')).map(passo => passo.textContent?.trim());
+
+      expect(passos).toEqual(['Grava a consulta', 'Transcreve no próprio computador', 'Laudo em 4 seções para a sua revisão']);
+      expect(painel.textContent).not.toMatch(/LGPD|conformidade|certificad/i);
+    });
+  });
 });
