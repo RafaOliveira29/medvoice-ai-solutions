@@ -226,6 +226,7 @@ export class ConsultationRecordingComponent implements OnInit, OnDestroy {
 
     const bufferLength = this.analyser.frequencyBinCount;
     const dataArray = new Uint8Array(bufferLength);
+    const corDasBarras = getComputedStyle(canvas).getPropertyValue('--mv-cor-primaria').trim() || '#0f6e6e';
 
     const draw = () => {
       if (this.state() === 'FINISHED') return;
@@ -250,13 +251,9 @@ export class ConsultationRecordingComponent implements OnInit, OnDestroy {
       let barHeight;
       let x = 0;
 
-      const gradient = canvasCtx.createLinearGradient(0, HEIGHT, 0, 0);
-      gradient.addColorStop(0, '#0284c7');
-      gradient.addColorStop(1, '#38bdf8');
-
       for (let i = 0; i < bufferLength; i++) {
         barHeight = (dataArray[i] / 255) * HEIGHT;
-        canvasCtx.fillStyle = gradient;
+        canvasCtx.fillStyle = corDasBarras;
 
         const r = barWidth / 2;
         canvasCtx.beginPath();

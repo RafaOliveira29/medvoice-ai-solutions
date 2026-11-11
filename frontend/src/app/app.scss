@@ -1,9 +1,3 @@
-$surface: #ffffff;
-$border: #e2e8f0;
-$text-muted: #64748b;
-$primary: #0284c7;
-$bg-hover: #f8fafc;
-
 .app-shell {
   display: flex;
   align-items: flex-start;
@@ -24,11 +18,11 @@ $bg-hover: #f8fafc;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  border-radius: 0.5rem;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--mv-raio-md);
   background: transparent;
-  color: $text-muted;
+  color: var(--mv-cor-marinho);
   cursor: pointer;
   transition: background 0.2s, color 0.2s;
 
@@ -38,19 +32,16 @@ $bg-hover: #f8fafc;
   }
 
   &:hover {
-    background: $bg-hover;
-    color: $primary;
+    background: var(--mv-cor-neutro-suave);
+    color: var(--mv-cor-primaria);
   }
 }
 
 .app-shell__brand {
   display: flex;
   align-items: center;
-}
-
-.app-shell__logo {
-  display: block;
-  height: 1.75rem;
+  min-width: 0;
+  border-radius: var(--mv-raio-md);
 }
 
 @media (max-width: 767.98px) {
@@ -65,11 +56,11 @@ $bg-hover: #f8fafc;
     z-index: 30;
     display: flex;
     align-items: center;
-    gap: 0.75rem;
-    height: 3.5rem;
-    padding: 0 1rem;
-    background: $surface;
-    border-bottom: 1px solid $border;
+    gap: var(--mv-esp-2);
+    height: 3.75rem;
+    padding: 0 var(--mv-esp-3);
+    background: var(--mv-cor-superficie);
+    border-bottom: 1px solid var(--mv-cor-borda);
   }
 
   .app-shell__backdrop {
@@ -77,6 +68,6 @@ $bg-hover: #f8fafc;
     position: fixed;
     inset: 0;
     z-index: 35;
-    background: rgba(15, 23, 42, 0.45);
+    background: var(--mv-cor-sobreposicao);
   }
 }

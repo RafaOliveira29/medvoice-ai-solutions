@@ -1,6 +1,6 @@
 # 06 — Stack Tecnológica
 
-**Última atualização:** 2026-11-04
+**Última atualização:** 2026-11-11
 
 ---
 
@@ -81,9 +81,33 @@ As chaves de e-mail escolhem a estratégia de envio (`services/email/`, ver [05-
 | **Reactive Forms** | Formulários com validação |
 | **ngx-mask** | Máscaras de input (ex.: telefone) |
 | **Web APIs nativas** | `MediaRecorder`, `getUserMedia`, `AudioContext`/`AnalyserNode`, `Canvas` |
-| **SCSS** | Estilos |
+| **SCSS** + variáveis CSS | Estilos; os tokens do design system ficam em `:root` no `styles.scss` |
+| **Atkinson Hyperlegible Next** (SIL OFL 1.1) | Fonte da interface, criada para leitura fácil. Os arquivos `woff2` ficam em `public/fonts/`, com a licença ao lado: não há dependência npm nem pedido a serviço de fontes, e a tela abre igual sem internet |
 | **Vitest** (`^4.0`) + **jsdom** (`^28`) | Testes unitários, rodados pelo `ng test` |
 | **@angular/build** (esbuild/Vite) | Build, serve e o runner de testes (`@angular/build:unit-test`) |
+
+### Design system (`frontend/src/styles.scss`)
+
+A identidade é de clínica: teal como cor primária, azul-marinho nos títulos e no painel do login, fundo off-white e estados clínicos sempre com texto (a cor nunca é a única pista). Toda cor de texto foi medida contra o fundo em que aparece e passa do mínimo **WCAG AA de 4,5:1**; a borda de campo passa do 3:1 que a norma pede para componentes.
+
+| Token | Cor | Uso | Contraste medido |
+|-------|-----|-----|------------------|
+| `--mv-cor-texto` | `#1a2b36` | Texto principal | 13,53:1 sobre o fundo |
+| `--mv-cor-texto-suave` | `#4f5d68` | Texto de apoio | 6,30:1 no fundo · 6,78:1 no branco |
+| `--mv-cor-primaria` | `#0f6e6e` | Botão principal, link, foco | 6,04:1 (texto branco sobre ela, e ela sobre o branco) |
+| `--mv-cor-primaria-escura` | `#0b5757` | Botão principal ao passar o mouse | 8,35:1 com texto branco |
+| `--mv-cor-primaria-suave` | `#e3f1ef` | Fundo do item ativo | 5,21:1 com texto na primária |
+| `--mv-cor-marinho` | `#17415f` | Títulos e painel do login | 9,97:1 sobre o fundo · 10,73:1 com texto branco |
+| `--mv-cor-marinho-suave` | `#c9d8e3` | Texto de apoio sobre o marinho | 7,36:1 |
+| `--mv-cor-fundo` / `--mv-cor-superficie` | `#f5f7f6` / `#ffffff` | Fundo da página e dos cartões | — |
+| `--mv-cor-borda` / `--mv-cor-borda-campo` | `#d5dee2` / `#7d8c97` | Divisória · borda de campo | campo: 3,46:1 no branco |
+| `--mv-cor-sucesso` (+ `-suave`) | `#1d6b43` / `#e6f3ec` | Realizado, confirmado | 5,68:1 |
+| `--mv-cor-alerta` (+ `-suave`) | `#8a5300` / `#fcf1dc` | Falta, aviso, importado | 5,65:1 |
+| `--mv-cor-perigo` (+ `-suave`, `-escura`) | `#a8281e` / `#fbeae8` / `#8a2018` | Erro, cancelado, excluir | 6,04:1 no suave · 7,03:1 com texto branco |
+| `--mv-cor-info` (+ `-suave`) | `#1e5a85` / `#e7f0f7` | Agendado, informação | 6,37:1 |
+| `--mv-cor-neutro` (+ `-suave`) | `#4f5d68` / `#eef1f3` | Estado neutro | 5,98:1 |
+
+Os demais tokens: `--mv-fonte`, a escala de texto (`--mv-texto-xs` a `--mv-texto-2xl`) e de peso (`--mv-peso-*`), o espaçamento (`--mv-esp-1` a `--mv-esp-7`, de 0,25 a 3 rem), os raios (`--mv-raio-*`), as sombras (`--mv-sombra-1` e `-2`), o anel de foco (`--mv-foco`) e o fundo escurecido dos modais (`--mv-cor-sobreposicao`). Sem roxo, degradê, brilho nem emoji. Fontes que não entram: Inter, Geist, Roboto, Poppins, Space Grotesk, DM Sans, Manrope e Plus Jakarta Sans.
 
 ### Testes (`frontend/src`)
 
