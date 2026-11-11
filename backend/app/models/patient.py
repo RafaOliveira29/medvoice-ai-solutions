@@ -1,7 +1,8 @@
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Index, func
-from sqlalchemy.orm import relationship
+from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Index, exists, func
+from sqlalchemy.orm import column_property, relationship
 from app.database import Base
 from app.models.enums import OrigemConsulta
+from app.models.user import User
 from app.utils.datetime import agora
 
 class Patient(Base):
@@ -15,6 +16,8 @@ class Patient(Base):
     phone = Column(String, nullable=True)
     observations = Column(String, nullable=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    # a mesma regra do 409 do liberar acesso: com o link pendente, a recepção ainda precisa reenviá-lo
+    acesso_ativo = column_property(exists().where(User.id == user_id, User.password_hash.isnot(None)))
     created_at = Column(DateTime(timezone=True), default=agora, server_default=func.now())
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
 

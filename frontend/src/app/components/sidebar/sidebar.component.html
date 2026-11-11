@@ -20,7 +20,6 @@
     <a
       *ngFor="let item of itens()"
       [routerLink]="item.rota"
-      [fragment]="item.fragmento"
       class="sidebar__item"
       [class.is-active]="ativo(item)"
       [attr.aria-current]="ativo(item) ? 'page' : null"

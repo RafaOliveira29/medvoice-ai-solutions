@@ -25,7 +25,7 @@ $success-bg: #f0fdf4;
     .header-acesso {
       display: flex;
       flex-direction: column;
-      align-items: flex-end;
+      align-items: flex-start;
       gap: 0.5rem;
 
       .btn-acesso {
@@ -53,6 +53,25 @@ $success-bg: #f0fdf4;
         &:disabled {
           opacity: 0.5;
           cursor: not-allowed;
+        }
+      }
+
+      .selo-acesso-ativo {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--mv-esp-2);
+        min-height: 2.75rem;
+        padding: var(--mv-esp-2) var(--mv-esp-4);
+        border: 1px solid var(--mv-cor-sucesso);
+        border-radius: var(--mv-raio-md);
+        background: var(--mv-cor-sucesso-suave);
+        color: var(--mv-cor-sucesso);
+        font-size: var(--mv-texto-sm);
+        font-weight: var(--mv-peso-forte);
+
+        .icon {
+          width: 1.125rem;
+          height: 1.125rem;
         }
       }
 
@@ -115,7 +134,7 @@ $success-bg: #f0fdf4;
 
     .form-grid {
       display: grid;
-      grid-template-columns: repeat(2, 1fr);
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 1.5rem;
 
       .col-span-full {
@@ -349,16 +368,12 @@ $success-bg: #f0fdf4;
   .form-dashboard {
     padding: 1.5rem 1rem;
 
-    .dashboard-header .header-acesso {
-      align-items: flex-start;
-    }
-
     .form-card {
       padding: 1.5rem;
     }
 
     .form-section .form-grid {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
 
     .form-actions {

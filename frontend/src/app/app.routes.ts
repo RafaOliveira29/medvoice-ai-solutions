@@ -31,6 +31,11 @@ export const routes: Routes = [
     canActivate: [paciente]
   },
   {
+    path: 'portal/meus-dados',
+    loadComponent: () => import('./pages/meus-dados/meus-dados.component').then(m => m.MeusDadosComponent),
+    canActivate: [paciente]
+  },
+  {
     path: 'agenda',
     loadComponent: () => import('./pages/agenda/agenda.component').then(m => m.AgendaComponent),
     canActivate: [authGuard]
