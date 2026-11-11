@@ -110,6 +110,8 @@ def test_anonimo_recebe_401(client: TestClient, metodo: str, path: str) -> None:
         ("paciente", "POST", "/appointments"),
         ("medico", "POST", "/appointments"),
         ("medico", "GET", "/me/consultations"),
+        ("medico", "GET", "/me/exam-requests"),
+        ("recepcionista", "GET", "/me/exam-requests"),
     ],
     ids=lambda valor: valor,
 )

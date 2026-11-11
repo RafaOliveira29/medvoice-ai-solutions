@@ -46,6 +46,7 @@ MATRIZ = {
     ("GET", "/me/patient"): PACIENTE,
     ("PUT", "/me/patient"): PACIENTE,
     ("GET", "/me/consultations"): PACIENTE,
+    ("GET", "/me/exam-requests"): PACIENTE,
     ("GET", "/me/appointments"): PACIENTE,
     ("POST", "/me/appointments"): PACIENTE,
     ("GET", "/appointments"): STAFF,
