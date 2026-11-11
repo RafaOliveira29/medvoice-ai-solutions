@@ -5,7 +5,6 @@ from typing import Annotated, List, Optional
 from app.database import get_db
 from app.dependencies.auth import require_medico, require_staff
 from app.dependencies.cache import sem_cache
-from app.models.exam_result import ExamResult
 from app.schemas.access import AccessLinkResponse
 from app.schemas.auth import CurrentUser
 from app.schemas.patient import PatientResponse, PatientCreate, PatientUpdate, PatientListResponse
@@ -81,14 +80,14 @@ def create_patient_exam_result(
     exam_request_item_id: Annotated[Optional[int], Form()] = None,
     usuario: CurrentUser = Depends(require_medico),
     db: Session = Depends(get_db),
-) -> ExamResult:
+) -> ExamResultResponse:
     envio = EnvioDeResultado(file.file, file.size, file.filename, titulo, exam_request_item_id)
-    return ExamResultService(db).anexar(patient_id, envio, usuario)
+    return ExamResultService(db).anexar_pela_equipe(patient_id, envio, usuario)
 
 @router.get("/{patient_id}/exam-results", response_model=List[ExamResultResponse])
 def read_patient_exam_results(
     patient_id: int, usuario: CurrentUser = Depends(require_medico), db: Session = Depends(get_db)
-) -> list[ExamResult]:
+) -> list[ExamResultResponse]:
     return ExamResultService(db).get_exam_results_by_patient(patient_id, usuario)
 
 @router.post(

@@ -4,7 +4,6 @@ from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.dependencies.auth import require_medico
-from app.models.exam_result import ExamResult
 from app.schemas.auth import CurrentUser
 from app.schemas.exam_result import ExamResultResponse
 from app.services.exam_result import ExamResultService
@@ -26,8 +25,8 @@ def resposta_do_pdf(caminho: Path, exam_result_id: int) -> FileResponse:
 @router.get("/{exam_result_id}", response_model=ExamResultResponse)
 def read_exam_result(
     exam_result_id: int, usuario: CurrentUser = Depends(require_medico), db: Session = Depends(get_db)
-) -> ExamResult:
-    return ExamResultService(db).get_exam_result_by_id(exam_result_id, usuario)
+) -> ExamResultResponse:
+    return ExamResultService(db).ver_pela_equipe(exam_result_id, usuario)
 
 @router.get("/{exam_result_id}/arquivo", response_class=FileResponse)
 def read_exam_result_file(

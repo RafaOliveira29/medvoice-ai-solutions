@@ -7,7 +7,7 @@ from app.models.enums import OrigemResultado, Papel
 from app.models.exam_result import ExamResult
 from app.repositories.exam_result import ExamResultRepository
 from app.schemas.auth import CurrentUser
-from app.schemas.exam_result import NOME_ORIGINAL_MAXIMO
+from app.schemas.exam_result import NOME_ORIGINAL_MAXIMO, ExamResultResponse
 from app.services.patient import PatientService
 from app.services.policies import (
     MENSAGEM_RESULTADO_NAO_ENCONTRADO,
@@ -55,9 +55,18 @@ class ExamResultService:
         assert_pode_excluir_resultado(usuario, resultado)
         return resultado
 
-    def get_exam_results_by_patient(self, patient_id: int, usuario: CurrentUser) -> list[ExamResult]:
+    def ver_pela_equipe(self, exam_result_id: int, usuario: CurrentUser) -> ExamResultResponse:
+        return ExamResultResponse.da_sessao(self.get_exam_result_by_id(exam_result_id, usuario), usuario.id)
+
+    def get_exam_results_by_patient(self, patient_id: int, usuario: CurrentUser) -> list[ExamResultResponse]:
         self.patient_service.get_patient_by_id(patient_id, usuario)
-        return self.repository.get_by_paciente_id(patient_id)
+        return [
+            ExamResultResponse.da_sessao(resultado, usuario.id)
+            for resultado in self.repository.get_by_paciente_id(patient_id)
+        ]
+
+    def anexar_pela_equipe(self, patient_id: int, envio: EnvioDeResultado, usuario: CurrentUser) -> ExamResultResponse:
+        return ExamResultResponse.da_sessao(self.anexar(patient_id, envio, usuario), usuario.id)
 
     def anexar(self, patient_id: int, envio: EnvioDeResultado, usuario: CurrentUser) -> ExamResult:
         assert_pode_anexar_resultado(usuario, patient_id)

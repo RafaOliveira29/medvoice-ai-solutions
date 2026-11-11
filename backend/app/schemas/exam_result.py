@@ -1,6 +1,7 @@
 from datetime import datetime
 from typing import Annotated, Optional
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from app.models.exam_result import ExamResult
 
 TITULO_MAXIMO = 200
 NOME_ORIGINAL_MAXIMO = 200
@@ -8,8 +9,8 @@ NOME_ORIGINAL_MAXIMO = 200
 TituloDoResultado = Annotated[str, StringConstraints(strip_whitespace=True, max_length=TITULO_MAXIMO)]
 
 # o texto extraído do PDF nunca sai: ele só serve à busca
-class ExamResultResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+class ResultadoDaEquipe(BaseModel):
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 
     id: int
     paciente_id: int
@@ -22,6 +23,15 @@ class ExamResultResponse(BaseModel):
     enviado_por_nome: str
     data: datetime = Field(validation_alias="created_at")
     tem_texto: bool
+
+# o enviado_por_mim depende de quem pergunta: sem a sessão não há como montar a resposta
+class ExamResultResponse(ResultadoDaEquipe):
+    enviado_por_mim: bool
+
+    @classmethod
+    def da_sessao(cls, resultado: ExamResult, usuario_id: int) -> "ExamResultResponse":
+        dados = ResultadoDaEquipe.model_validate(resultado)
+        return cls(**dict(dados), enviado_por_mim=resultado.enviado_por_user_id == usuario_id)
 
 # o prontuário é o da sessão, e o nome de quem enviou é da equipe ou do próprio paciente: nenhum dos dois serve ao portal
 class MeExamResultResponse(BaseModel):

@@ -29,7 +29,7 @@ from tests.test_politicas import usuario
 ID_INEXISTENTE = 999999
 CHAVES_DA_RESPOSTA = {
     "id", "paciente_id", "exam_request_item_id", "exame_descricao", "titulo", "nome_original", "tamanho_bytes",
-    "enviado_pelo_paciente", "enviado_por_nome", "data", "tem_texto",
+    "enviado_pelo_paciente", "enviado_por_nome", "enviado_por_mim", "data", "tem_texto",
 }
 PDF_DO_HEMOGRAMA = pdf_com_texto("Hemograma completo", "Hemoglobina 14,2 g/dL")
 
@@ -363,7 +363,7 @@ def test_service_barra_quem_a_rota_nao_deixaria_chegar(cliente_medico: TestClien
     assert lido_pelo_dono_da_ficha.id == resultado_id
     assert len(linhas_de_resultado()) == 1
 
-CHAVES_DO_PORTAL = CHAVES_DA_RESPOSTA - {"paciente_id", "enviado_por_nome"}
+CHAVES_DO_PORTAL = CHAVES_DA_RESPOSTA - {"paciente_id", "enviado_por_nome", "enviado_por_mim"}
 CORPO_SEM_PRONTUARIO = {"detail": MENSAGEM_SEM_PRONTUARIO}
 
 def enviar_pelo_portal(cliente: TestClient, conteudo: bytes = PDF_DO_HEMOGRAMA, **campos: Any) -> Any:
@@ -484,3 +484,25 @@ def test_o_que_o_paciente_enviou_nenhum_medico_exclui_e_ele_tambem_nao(
     assert (pelo_paciente.status_code, pelo_paciente.json()) == (403, {"detail": str(ForbiddenError())})
     assert len(linhas_de_resultado()) == 1
     assert len(arquivos(pasta_de_documentos)) == 1
+
+def test_enviado_por_mim_so_para_o_medico_que_enviou(
+    cliente_medico: TestClient,
+    cliente_outro_medico: TestClient,
+    cliente_paciente: TestClient,
+    pasta_de_documentos: Path,
+) -> None:
+    paciente_id = criar_paciente(cliente_medico)
+    vincular_conta_do_paciente(paciente_id)
+    enviado = enviar(cliente_medico, paciente_id)
+    do_medico = enviado.json()["id"]
+    do_paciente = enviar_pelo_portal(cliente_paciente).json()["id"]
+
+    def marcas(cliente: TestClient) -> dict[int, bool]:
+        lista = cliente.get(f"/patients/{paciente_id}/exam-results").json()
+        lidos = {item["id"]: cliente.get(f"/exam-results/{item['id']}").json()["enviado_por_mim"] for item in lista}
+        assert lidos == {item["id"]: item["enviado_por_mim"] for item in lista}
+        return lidos
+
+    assert enviado.json()["enviado_por_mim"] is True
+    assert marcas(cliente_medico) == {do_medico: True, do_paciente: False}
+    assert marcas(cliente_outro_medico) == {do_medico: False, do_paciente: False}
