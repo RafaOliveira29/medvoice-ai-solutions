@@ -21,6 +21,7 @@ MATRIZ = {
     ("GET", "/patients/{patient_id}/consultations"): MEDICO,
     ("POST", "/patients/{patient_id}/consultations/import"): MEDICO,
     ("GET", "/patients/{patient_id}/prescriptions"): MEDICO,
+    ("GET", "/patients/{patient_id}/exam-requests"): MEDICO,
     ("POST", "/patients/{patient_id}/access-link"): STAFF,
     ("PUT", "/patients/{patient_id}"): STAFF,
     ("DELETE", "/patients/{patient_id}"): MEDICO,
@@ -38,9 +39,14 @@ MATRIZ = {
     ("GET", "/prescriptions/{prescription_id}"): MEDICO,
     ("PUT", "/prescriptions/{prescription_id}"): MEDICO,
     ("DELETE", "/prescriptions/{prescription_id}"): MEDICO,
+    ("POST", "/exam-requests"): MEDICO,
+    ("GET", "/exam-requests/{exam_request_id}"): MEDICO,
+    ("PUT", "/exam-requests/{exam_request_id}"): MEDICO,
+    ("DELETE", "/exam-requests/{exam_request_id}"): MEDICO,
     ("GET", "/me/patient"): PACIENTE,
     ("PUT", "/me/patient"): PACIENTE,
     ("GET", "/me/consultations"): PACIENTE,
+    ("GET", "/me/exam-requests"): PACIENTE,
     ("GET", "/me/appointments"): PACIENTE,
     ("POST", "/me/appointments"): PACIENTE,
     ("GET", "/appointments"): STAFF,
@@ -51,7 +57,9 @@ MATRIZ = {
     ("GET", "/doctors/{medico_id}/free-slots"): LOGADO,
 }
 
-PREFIXOS_DE_DOMINIO = ("/patients", "/consultations", "/prescriptions", "/me", "/appointments", "/doctors")
+PREFIXOS_DE_DOMINIO = (
+    "/patients", "/consultations", "/prescriptions", "/exam-requests", "/me", "/appointments", "/doctors"
+)
 ID_INEXISTENTE = "999999"
 CORPO_403 = {"detail": str(ForbiddenError())}
 

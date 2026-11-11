@@ -1,6 +1,12 @@
 from sqlalchemy.orm import Session
-from app.models.prescription import Prescription
-from app.schemas.prescription import PrescriptionCreate
+from app.models.prescription import Prescription, PrescriptionItem
+from app.schemas.prescription import PrescriptionCreate, PrescriptionItemIn
+
+def montar_itens(itens: list[PrescriptionItemIn]) -> list[PrescriptionItem]:
+    return [
+        PrescriptionItem(ordem=ordem, medicamento=item.medicamento, posologia=item.posologia)
+        for ordem, item in enumerate(itens)
+    ]
 
 class PrescriptionRepository:
     def __init__(self, db: Session):
@@ -28,6 +34,7 @@ class PrescriptionRepository:
             medico_id=medico_id,
             titulo=prescription.titulo,
             conteudo=prescription.conteudo,
+            itens=montar_itens(prescription.itens),
         )
         self.db.add(db_prescription)
         self.db.commit()

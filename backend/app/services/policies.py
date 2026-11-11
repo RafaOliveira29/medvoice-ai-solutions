@@ -2,11 +2,13 @@ from typing import Optional
 from app.exceptions import ForbiddenError, NotFoundError
 from app.models.consultation import Consultation
 from app.models.enums import Papel
+from app.models.exam_request import ExamRequest
 from app.models.prescription import Prescription
 from app.schemas.auth import CurrentUser
 
 MENSAGEM_CONSULTA_NAO_ENCONTRADA = "Consulta não encontrada"
 MENSAGEM_RECEITA_NAO_ENCONTRADA = "Receita não encontrada"
+MENSAGEM_PEDIDO_NAO_ENCONTRADO = "Pedido de exame não encontrado"
 MENSAGEM_PACIENTE_NAO_ENCONTRADO = "Paciente não encontrado"
 MENSAGEM_SEM_PRONTUARIO = "Sua conta ainda não está ligada a um prontuário."
 MENSAGEM_AGENDA_DE_OUTRO_MEDICO = "Você só pode ver a própria agenda."
@@ -34,11 +36,17 @@ def assert_pode_ver_consulta(usuario: CurrentUser, consulta: Consultation) -> No
 def assert_pode_ver_receita(usuario: CurrentUser, receita: Prescription) -> None:
     _assert_pode_ver_registro_clinico(usuario, receita.paciente_id, MENSAGEM_RECEITA_NAO_ENCONTRADA)
 
+def assert_pode_ver_pedido(usuario: CurrentUser, pedido: ExamRequest) -> None:
+    _assert_pode_ver_registro_clinico(usuario, pedido.paciente_id, MENSAGEM_PEDIDO_NAO_ENCONTRADO)
+
 def assert_pode_editar_consulta(usuario: CurrentUser, consulta: Consultation) -> None:
     _assert_pode_editar_registro_clinico(usuario, consulta.medico_id, MENSAGEM_CONSULTA_NAO_ENCONTRADA)
 
 def assert_pode_editar_receita(usuario: CurrentUser, receita: Prescription) -> None:
     _assert_pode_editar_registro_clinico(usuario, receita.medico_id, MENSAGEM_RECEITA_NAO_ENCONTRADA)
+
+def assert_pode_editar_pedido(usuario: CurrentUser, pedido: ExamRequest) -> None:
+    _assert_pode_editar_registro_clinico(usuario, pedido.medico_id, MENSAGEM_PEDIDO_NAO_ENCONTRADO)
 
 def prontuario_da_sessao(usuario: CurrentUser) -> int:
     # falha fechada: sem prontuário, 403 — um filtro por paciente_id nulo leria como "sem filtro"
