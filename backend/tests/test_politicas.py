@@ -206,6 +206,34 @@ def test_sem_prontuario_na_sessao_o_portal_falha_fechado(papel: Papel, patient_i
     with pytest.raises(ForbiddenError):
         prontuario_da_sessao(usuario(papel, patient_id=patient_id))
 
+ADMINISTRADOR = usuario(Papel.ADMINISTRADOR, user_id=MEDICO_DONO)
+
+# o administrador gerencia contas, nunca o prontuário: toda regra clínica termina em 403 para ele, sem exceção por id
+POLITICAS_CLINICAS: dict[str, Callable[[], object]] = {
+    "ver-consulta": lambda: assert_pode_ver_consulta(ADMINISTRADOR, consulta_do_prontuario(PRONTUARIO_DO_PACIENTE)),
+    "ver-receita": lambda: assert_pode_ver_receita(ADMINISTRADOR, receita_do_prontuario(PRONTUARIO_DO_PACIENTE)),
+    "ver-pedido": lambda: assert_pode_ver_pedido(
+        ADMINISTRADOR, ExamRequest(paciente_id=PRONTUARIO_DO_PACIENTE, medico_id=MEDICO_DONO)
+    ),
+    "ver-resultado": lambda: assert_pode_ver_resultado(ADMINISTRADOR, resultado_do_prontuario()),
+    "anexar-resultado": lambda: assert_pode_anexar_resultado(ADMINISTRADOR, PRONTUARIO_DO_PACIENTE),
+    "excluir-resultado": lambda: assert_pode_excluir_resultado(ADMINISTRADOR, resultado_do_prontuario()),
+    "editar-consulta": lambda: assert_pode_editar_consulta(
+        ADMINISTRADOR, Consultation(paciente_id=PRONTUARIO_DO_PACIENTE, medico_id=MEDICO_DONO)
+    ),
+    "editar-receita": lambda: assert_pode_editar_receita(ADMINISTRADOR, receita_do_prontuario(PRONTUARIO_DO_PACIENTE)),
+    "editar-pedido": lambda: assert_pode_editar_pedido(
+        ADMINISTRADOR, ExamRequest(paciente_id=PRONTUARIO_DO_PACIENTE, medico_id=MEDICO_DONO)
+    ),
+    "prontuario-do-portal": lambda: prontuario_da_sessao(ADMINISTRADOR),
+    "liberar-acesso": lambda: assert_pode_liberar_acesso(ADMINISTRADOR),
+}
+
+@pytest.mark.parametrize("politica", POLITICAS_CLINICAS.values(), ids=POLITICAS_CLINICAS.keys())
+def test_administrador_recebe_403_em_toda_regra_clinica(politica: Callable[[], object]) -> None:
+    with pytest.raises(ForbiddenError):
+        politica()
+
 def test_politica_nao_carrega_o_fastapi() -> None:
     codigo = "import sys, app.services.policies; print('fastapi' in sys.modules)"
 

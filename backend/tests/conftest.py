@@ -194,6 +194,11 @@ def cliente_paciente(client: TestClient) -> Iterator[TestClient]:
     with cliente_logado(client, Papel.PACIENTE) as test_client:
         yield test_client
 
+@pytest.fixture
+def cliente_admin(client: TestClient) -> Iterator[TestClient]:
+    with cliente_logado(client, Papel.ADMINISTRADOR) as test_client:
+        yield test_client
+
 def vincular_conta_do_paciente(patient_id: int) -> None:
     with engine.begin() as connection:
         connection.execute(

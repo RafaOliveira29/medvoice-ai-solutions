@@ -34,9 +34,11 @@ def require_role(*papeis: Papel) -> Callable[[CurrentUser], CurrentUser]:
         return usuario
     return dependency
 
-logado_required = require_role(Papel.MEDICO, Papel.RECEPCIONISTA, Papel.PACIENTE)
+qualquer_papel = require_role(Papel.MEDICO, Papel.RECEPCIONISTA, Papel.PACIENTE, Papel.ADMINISTRADOR)
+atendimento_required = require_role(Papel.MEDICO, Papel.RECEPCIONISTA, Papel.PACIENTE)
 require_medico = require_role(Papel.MEDICO)
 require_recepcionista = require_role(Papel.RECEPCIONISTA)
 require_paciente = require_role(Papel.PACIENTE)
 require_staff = require_role(Papel.MEDICO, Papel.RECEPCIONISTA)
 require_clinico = require_role(Papel.MEDICO, Papel.PACIENTE)
+require_admin = require_role(Papel.ADMINISTRADOR)

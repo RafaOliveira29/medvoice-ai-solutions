@@ -10,10 +10,10 @@ MEDICO = frozenset({Papel.MEDICO})
 STAFF = frozenset({Papel.MEDICO, Papel.RECEPCIONISTA})
 PACIENTE = frozenset({Papel.PACIENTE})
 RECEPCAO = frozenset({Papel.RECEPCIONISTA})
-LOGADO = frozenset({Papel.MEDICO, Papel.RECEPCIONISTA, Papel.PACIENTE})
+ATENDIMENTO = frozenset({Papel.MEDICO, Papel.RECEPCIONISTA, Papel.PACIENTE})
 
 # quem passa em cada rota de domínio pelo papel (o dono do registro é conferido depois, nos services);
-# rota nova sem linha aqui faz o teste falhar
+# rota nova sem linha aqui faz o teste falhar, e o administrador fora de uma linha tem de receber 403 nela
 MATRIZ = {
     ("POST", "/patients/"): STAFF,
     ("GET", "/patients/"): STAFF,
@@ -62,8 +62,8 @@ MATRIZ = {
     ("POST", "/appointments"): RECEPCAO,
     ("PATCH", "/appointments/{appointment_id}/status"): RECEPCAO,
     ("PATCH", "/me/appointments/{appointment_id}/status"): PACIENTE,
-    ("GET", "/doctors"): LOGADO,
-    ("GET", "/doctors/{medico_id}/free-slots"): LOGADO,
+    ("GET", "/doctors"): ATENDIMENTO,
+    ("GET", "/doctors/{medico_id}/free-slots"): ATENDIMENTO,
 }
 
 PREFIXOS_DE_DOMINIO = (
@@ -87,7 +87,10 @@ def test_toda_rota_de_dominio_tem_linha_na_matriz() -> None:
     assert rotas == set(MATRIZ)
 
 def test_cada_papel_so_passa_nas_rotas_da_sua_linha(
-    cliente_medico: TestClient, cliente_recepcionista: TestClient, cliente_paciente: TestClient
+    cliente_medico: TestClient,
+    cliente_recepcionista: TestClient,
+    cliente_paciente: TestClient,
+    cliente_admin: TestClient,
 ) -> None:
     # o paciente sem prontuário recebe 403 até no /me: a conta da matriz precisa de uma ficha para passar
     ficha = cliente_recepcionista.post("/patients/", json={"name": "Paciente da Matriz"}).json()["id"]
@@ -96,7 +99,9 @@ def test_cada_papel_so_passa_nas_rotas_da_sua_linha(
         Papel.MEDICO: cliente_medico,
         Papel.RECEPCIONISTA: cliente_recepcionista,
         Papel.PACIENTE: cliente_paciente,
+        Papel.ADMINISTRADOR: cliente_admin,
     }
+    assert set(clientes) == set(Papel)
 
     barrado_onde_devia_passar = []
     passou_onde_devia_ser_barrado = []

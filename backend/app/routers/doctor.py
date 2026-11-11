@@ -3,7 +3,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.dependencies.auth import logado_required
+from app.dependencies.auth import atendimento_required
 from app.models.enums import Especialidade
 from app.schemas.auth import CurrentUser
 from app.schemas.doctor import DoctorPublicResponse, FreeSlotResponse
@@ -14,7 +14,7 @@ router = APIRouter(prefix="/doctors", tags=["doctors"])
 @router.get("", response_model=list[DoctorPublicResponse])
 def read_doctors(
     specialty: Optional[Especialidade] = None,
-    usuario: CurrentUser = Depends(logado_required),
+    usuario: CurrentUser = Depends(atendimento_required),
     db: Session = Depends(get_db),
 ) -> list[DoctorPublicResponse]:
     return AppointmentService(db).medicos_ativos(specialty)
@@ -23,7 +23,7 @@ def read_doctors(
 def read_free_slots(
     medico_id: int,
     data: date,
-    usuario: CurrentUser = Depends(logado_required),
+    usuario: CurrentUser = Depends(atendimento_required),
     db: Session = Depends(get_db),
 ) -> list[FreeSlotResponse]:
     return AppointmentService(db).horarios_livres(medico_id, data, usuario)
