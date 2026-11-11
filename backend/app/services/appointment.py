@@ -30,8 +30,8 @@ MENSAGEM_AGENDAMENTO_JA_VINCULADO = "Esse agendamento já tem uma consulta regis
 MENSAGEM_HORARIO_OCUPADO = "Esse horário acabou de ser ocupado."
 MENSAGEM_HORARIO_INDISPONIVEL = "Esse horário não está mais disponível."
 MENSAGEM_PACIENTE_JA_AGENDADO = "O paciente já tem um agendamento nesse horário."
-MENSAGEM_PERIODO_INVALIDO = "O período vai de 1 a 7 dias, com o fim igual ou depois do início."
-DIAS_MAXIMOS_DO_PERIODO = 7
+MENSAGEM_PERIODO_INVALIDO = "O período vai de 1 a 31 dias, com o fim igual ou depois do início."
+DIAS_MAXIMOS_DO_PERIODO = 31
 INDICE_DO_HORARIO_ATIVO = "uq_appointments_medico_id_inicio_ativo"
 STATUS_ATIVOS = [StatusAgendamento(status) for status in sorted(STATUS_QUE_OCUPAM_O_HORARIO)]
 
