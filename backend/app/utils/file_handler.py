@@ -37,13 +37,16 @@ def save_upload_file(file: UploadFile) -> str:
 
     return filename
 
-def caminho_do_audio(audio_path: str) -> Path:
+def caminho_dentro_da_pasta(pasta: Path, nome: str, mensagem: str) -> Path:
     # só o nome do arquivo: descarta "../" e caminho absoluto; o commonpath sobre o realpath segura symlink para fora
-    pasta = os.path.realpath(pasta_de_audios())
-    caminho = os.path.realpath(os.path.join(pasta, Path(audio_path).name))
-    if os.path.commonpath([pasta, caminho]) != pasta:
-        raise NotFoundError(MENSAGEM_AUDIO_NAO_ENCONTRADO)
+    raiz = os.path.realpath(pasta)
+    caminho = os.path.realpath(os.path.join(raiz, Path(nome).name))
+    if os.path.commonpath([raiz, caminho]) != raiz:
+        raise NotFoundError(mensagem)
     return Path(caminho)
+
+def caminho_do_audio(audio_path: str) -> Path:
+    return caminho_dentro_da_pasta(pasta_de_audios(), audio_path, MENSAGEM_AUDIO_NAO_ENCONTRADO)
 
 def tipo_do_audio(caminho: Path) -> str:
     return TIPOS_DE_AUDIO.get(caminho.suffix.lstrip(".").lower(), "application/octet-stream")
