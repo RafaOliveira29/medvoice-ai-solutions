@@ -1,13 +1,15 @@
-from fastapi import APIRouter, Depends, File, Form, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
 from sqlalchemy.orm import Session
 from typing import Annotated, List, Optional
 
 from app.database import get_db
 from app.dependencies.auth import require_medico, require_staff
 from app.dependencies.cache import sem_cache
+from app.dependencies.paginacao import LIMITE_MAXIMO
+from app.routers.consultation import LIMITE_PADRAO_DA_BUSCA, OFFSET_MAXIMO_DA_BUSCA
 from app.schemas.access import AccessLinkResponse
 from app.schemas.auth import CurrentUser
-from app.schemas.patient import PatientResponse, PatientCreate, PatientUpdate, PatientListResponse
+from app.schemas.patient import BuscaPacientesResponse, PatientResponse, PatientCreate, PatientUpdate, PatientListResponse
 from app.schemas.consultation import ConsultationImport, ConsultationResponse
 from app.schemas.exam_request import ExamRequestResponse
 from app.schemas.exam_result import ExamResultResponse, TituloDoResultado
@@ -32,6 +34,17 @@ def create_patient(
 def read_patients(usuario: CurrentUser = Depends(require_staff), db: Session = Depends(get_db)):
     service = PatientService(db)
     return service.get_all_patients()
+
+# antes de /{patient_id}: declarada depois, "busca" casaria como id e a rota responderia 422
+@router.get("/busca", response_model=BuscaPacientesResponse)
+def search_patients(
+    termo: Optional[str] = Query(None, max_length=100),
+    limit: int = Query(LIMITE_PADRAO_DA_BUSCA, ge=1, le=LIMITE_MAXIMO),
+    offset: int = Query(0, ge=0, le=OFFSET_MAXIMO_DA_BUSCA),
+    usuario: CurrentUser = Depends(require_staff),
+    db: Session = Depends(get_db),
+) -> BuscaPacientesResponse:
+    return PatientService(db).buscar_pacientes(termo, limit, offset)
 
 @router.get("/{patient_id}", response_model=PatientResponse)
 def read_patient(patient_id: int, usuario: CurrentUser = Depends(require_staff), db: Session = Depends(get_db)):

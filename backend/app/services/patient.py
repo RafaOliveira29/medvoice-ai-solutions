@@ -6,7 +6,7 @@ from app.exceptions import BusinessRuleError, NotFoundError
 from app.models.patient import Patient
 from app.repositories.patient import PatientRepository
 from app.schemas.auth import CurrentUser
-from app.schemas.patient import PatientCreate, PatientUpdate
+from app.schemas.patient import BuscaPacientesResponse, PatientCreate, PatientListResponse, PatientUpdate
 from app.services.policies import MENSAGEM_PACIENTE_NAO_ENCONTRADO, assert_pode_ver_paciente
 
 MENSAGEM_PACIENTE_COM_HISTORICO = "Paciente com histórico clínico não pode ser excluído"
@@ -17,6 +17,13 @@ class PatientService:
 
     def get_all_patients(self):
         return self.repository.get_all()
+
+    def buscar_pacientes(self, termo: Optional[str], limit: int, offset: int) -> BuscaPacientesResponse:
+        nome = termo.strip() if termo else ""
+        total, pacientes = self.repository.buscar_por_nome(nome or None, limit, offset)
+        return BuscaPacientesResponse(
+            total=total, resultados=[PatientListResponse.model_validate(paciente) for paciente in pacientes]
+        )
 
     def get_patient_by_id(self, patient_id: int, usuario: CurrentUser) -> Patient:
         # a política vem antes da busca: o paciente nem chega a saber se o outro prontuário existe
