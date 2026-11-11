@@ -45,6 +45,7 @@ MATRIZ = {
     ("GET", "/exam-requests/{exam_request_id}"): MEDICO,
     ("PUT", "/exam-requests/{exam_request_id}"): MEDICO,
     ("DELETE", "/exam-requests/{exam_request_id}"): MEDICO,
+    ("GET", "/exam-results/busca"): MEDICO,
     ("GET", "/exam-results/{exam_result_id}"): MEDICO,
     ("GET", "/exam-results/{exam_result_id}/arquivo"): MEDICO,
     ("DELETE", "/exam-results/{exam_result_id}"): MEDICO,

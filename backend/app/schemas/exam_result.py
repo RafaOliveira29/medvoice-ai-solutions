@@ -33,6 +33,20 @@ class ExamResultResponse(ResultadoDaEquipe):
         dados = ResultadoDaEquipe.model_validate(resultado)
         return cls(**dict(dados), enviado_por_mim=resultado.enviado_por_user_id == usuario_id)
 
+class BuscaResultadoDeExameResponse(BaseModel):
+    exam_result_id: int
+    paciente_id: int
+    paciente_nome: str
+    data: datetime
+    titulo: Optional[str]
+    exame_descricao: Optional[str]
+    enviado_pelo_paciente: bool
+    trecho: str
+
+class BuscaResultadosDeExameResponse(BaseModel):
+    total: int
+    resultados: list[BuscaResultadoDeExameResponse]
+
 # o prontuário é o da sessão, e o nome de quem enviou é da equipe ou do próprio paciente: nenhum dos dois serve ao portal
 class MeExamResultResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)

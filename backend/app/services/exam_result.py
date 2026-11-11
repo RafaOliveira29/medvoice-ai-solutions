@@ -7,7 +7,12 @@ from app.models.enums import OrigemResultado, Papel
 from app.models.exam_result import ExamResult
 from app.repositories.exam_result import ExamResultRepository
 from app.schemas.auth import CurrentUser
-from app.schemas.exam_result import NOME_ORIGINAL_MAXIMO, ExamResultResponse
+from app.schemas.exam_result import (
+    NOME_ORIGINAL_MAXIMO,
+    BuscaResultadoDeExameResponse,
+    BuscaResultadosDeExameResponse,
+    ExamResultResponse,
+)
 from app.services.patient import PatientService
 from app.services.policies import (
     MENSAGEM_RESULTADO_NAO_ENCONTRADO,
@@ -23,6 +28,7 @@ from app.utils.documento import (
     gravar_pdf,
     validar_pdf,
 )
+from app.utils.trecho import limpar_trecho
 
 MENSAGEM_EXAME_INEXISTENTE = "O exame informado não existe."
 MENSAGEM_EXAME_DE_OUTRO_PACIENTE = "O exame informado é de outro paciente."
@@ -54,6 +60,18 @@ class ExamResultService:
         resultado = self.get_exam_result_by_id(exam_result_id, usuario)
         assert_pode_excluir_resultado(usuario, resultado)
         return resultado
+
+    def buscar(
+        self, termo: str, paciente_id: Optional[int], limit: int, offset: int, usuario: CurrentUser
+    ) -> BuscaResultadosDeExameResponse:
+        linhas = self.repository.search(termo, usuario.id, paciente_id, limit, offset)
+        return BuscaResultadosDeExameResponse(
+            total=self.repository.count_search(termo, usuario.id, paciente_id),
+            resultados=[
+                BuscaResultadoDeExameResponse(**{**linha._asdict(), "trecho": limpar_trecho(linha.trecho)})
+                for linha in linhas
+            ],
+        )
 
     def ver_pela_equipe(self, exam_result_id: int, usuario: CurrentUser) -> ExamResultResponse:
         return ExamResultResponse.da_sessao(self.get_exam_result_by_id(exam_result_id, usuario), usuario.id)

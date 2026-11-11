@@ -113,6 +113,8 @@ def test_anonimo_recebe_401(client: TestClient, metodo: str, path: str) -> None:
         ("paciente", "GET", "/exam-results/{resultado}"),
         ("paciente", "GET", "/exam-results/{resultado}/arquivo"),
         ("paciente", "DELETE", "/exam-results/{resultado}"),
+        ("recepcionista", "GET", "/exam-results/busca?termo=hemograma"),
+        ("paciente", "GET", "/exam-results/busca?termo=hemograma"),
         ("recepcionista", "POST", "/patients/{paciente}/consultations/import"),
         ("recepcionista", "GET", "/consultations/{consulta}"),
         ("recepcionista", "GET", "/consultations/{consulta}/audio"),
