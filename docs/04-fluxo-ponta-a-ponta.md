@@ -98,9 +98,10 @@ O médico registra a receita com os medicamentos em lista e pede vários exames 
 
 | Rota | Entrada | Resposta |
 |------|---------|----------|
-| `POST /prescriptions/` | `{"paciente_id", "titulo", "conteudo"?, "itens"?: [{"medicamento", "posologia"}], "consultation_ids"?}` | **201** com `itens: [{"id", "medicamento", "posologia"}]` e `conteudo` (as observações, ou `null`) · **422** |
+| `POST /prescriptions/` | `{"paciente_id", "titulo", "conteudo"?, "itens"?: [{"medicamento", "posologia"}], "consultation_ids"?}` | **201** com `itens: [{"id", "medicamento", "posologia"}]`, `conteudo` (as observações, ou `null`) e o `medico_nome` e o `medico_crm` de quem a criou, para a impressão · **422** |
 | `PUT /prescriptions/{id}` | qualquer um de `titulo`, `conteudo`, `itens`, `consultation_ids` | **200** · **400** · **404** · **422** |
 
+- **Toda resposta de receita traz `medico_nome` e `medico_crm`** (de quem a criou, também quando outro médico a lê), como o pedido de exame: é o que a folha impressa precisa.
 - **Ao menos um item ou observações:** medicamento de 1 a 200 caracteres e posologia de 1 a 500, aparados; até 30 itens. Sem item e sem observação, **422** na criação; uma edição que deixaria a receita vazia, **400** `{"detail": "A receita precisa de ao menos um medicamento ou de observações."}`.
 - **`itens` no `PUT` substitui a lista inteira**, na ordem enviada; ausente, não mexe.
 
