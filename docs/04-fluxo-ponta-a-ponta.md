@@ -42,7 +42,7 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 
 ### O portal do paciente (`/me`)
 
-> A tela `/portal` (frontend) usa estas três rotas pelo `MeService` — ver "A tela do portal" logo abaixo.
+> A tela `/portal` (frontend) usa estas três rotas pelo `MeService` — ver "As telas do portal" logo abaixo.
 
 | Rota | Entrada | Resposta |
 |------|---------|----------|
@@ -55,10 +55,11 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 - **O cadastro:** o paciente altera só telefone, idade, gênero e observações (parcial: o que não vier fica como estava); `name` e `email` enviados são ignorados — o e-mail é o login, e o nome é o do prontuário.
 - **As consultas:** só as do próprio prontuário cujo laudo o médico **liberou** (`liberado_em`, ver Passo 8), com o laudo e o nome do médico — sem a transcrição, sem o áudio e sem o status. Um laudo que só a IA escreveu não aparece.
 
-**A tela do portal** (`pages/portal`, rota `/portal`, só do paciente, carregada só quando aberta):
+**As telas do portal** — duas telas próprias, só do paciente, carregadas só quando abertas e já no visual do design system:
+- **Início** (`pages/portal`, rota `/portal`, o item "Início" do menu): "Olá, {nome}", o botão **Sair** e **Minhas consultas**. Pede só `GET /me/consultations`.
 - **Minhas consultas:** cada laudo liberado, do mais recente ao mais antigo, com a data, o nome do médico e o laudo separado nas seções dele ("Queixa principal", "Conduta"…), só como texto — o que vem do servidor nunca vira HTML. Sem laudo liberado: "Seus laudos aparecem aqui depois que o médico os revisar."
-- **Meus dados** (`/portal#meus-dados`, o item do menu): nome e e-mail só para leitura — o e-mail é o login —, e idade, sexo, telefone e observações editáveis em **Editar**, com a régua do servidor (idade inteira de 0 a 150, observações até 1000 caracteres). Como o paciente vê os valores atuais antes de editar, o campo que ele apaga é enviado vazio e limpa o dado.
-- **Conta sem prontuário:** "Sua conta ainda não está ligada a um prontuário. Fale com a recepção." no lugar das duas seções, sem derrubar a sessão. Falha de conexão mostra **Tentar novamente**.
+- **Meus dados** (`pages/meus-dados`, rota `/portal/meus-dados`, o item "Meus dados" do menu): pede só `GET /me/patient` e mostra nome e e-mail só para leitura — o e-mail é o login —, e idade, sexo, telefone e observações editáveis em **Editar**, com a régua do servidor (idade inteira de 0 a 150, observações até 1000 caracteres). Como o paciente vê os valores atuais antes de editar, o campo que ele apaga é enviado vazio e limpa o dado.
+- **Conta sem prontuário:** "Sua conta ainda não está ligada a um prontuário. Fale com a recepção." no lugar do conteúdo, nas duas telas, sem derrubar a sessão. Falha de conexão mostra **Tentar novamente**, que busca de novo só o que aquela tela usa.
 
 ### A agenda (`/appointments`, `/me/appointments` e `/doctors`)
 
@@ -117,12 +118,13 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 | Perfil do paciente (`/patients/:id`, com histórico clínico) | ✅ | vai para a **edição do cadastro** (`/patients/edit/:id`) | sem acesso |
 | Consulta (iniciar, gravar, processar, importar laudo, laudo) e receita | ✅ | sem acesso | sem acesso |
 | Portal do paciente (`/portal`)¹ | sem acesso | sem acesso | ✅ |
+| Meus dados do paciente (`/portal/meus-dados`)¹ | sem acesso | sem acesso | ✅ |
 | Primeiro acesso do paciente (`/acesso/:token`), aberto **sem sessão** | vai para `/agenda` | vai para `/agenda` | vai para `/portal` |
 
 - **"Sem acesso"** é a tela `/sem-acesso`: "Seu perfil não tem acesso a esta área", com "Voltar ao início" — em vez de uma tela em branco ou de dados de outro perfil.
 - **A recepcionista** clica num paciente da lista e cai direto no formulário de cadastro: ela edita os dados do paciente, mas não vê laudos nem receitas.
 - **Endereço que não existe** cai na página 404, com "Voltar ao início".
-- ¹ O portal do paciente mostra os laudos liberados e os dados dele (ver "A tela do portal", acima). Os agendamentos dele ficam na agenda (`/agenda`, "Meus agendamentos" no menu).
+- ¹ O Início do portal mostra os laudos liberados, e Meus dados, o cadastro do paciente (ver "As telas do portal", acima). Os agendamentos dele ficam na agenda (`/agenda`, "Meus agendamentos" no menu).
 
 **O menu lateral também muda com o perfil** (`components/sidebar`), e só aparece com sessão — a tela de login não tem menu:
 
