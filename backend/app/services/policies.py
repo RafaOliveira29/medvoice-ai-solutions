@@ -3,12 +3,14 @@ from app.exceptions import ForbiddenError, NotFoundError
 from app.models.consultation import Consultation
 from app.models.enums import Papel
 from app.models.exam_request import ExamRequest
+from app.models.exam_result import ExamResult
 from app.models.prescription import Prescription
 from app.schemas.auth import CurrentUser
 
 MENSAGEM_CONSULTA_NAO_ENCONTRADA = "Consulta não encontrada"
 MENSAGEM_RECEITA_NAO_ENCONTRADA = "Receita não encontrada"
 MENSAGEM_PEDIDO_NAO_ENCONTRADO = "Pedido de exame não encontrado"
+MENSAGEM_RESULTADO_NAO_ENCONTRADO = "Resultado de exame não encontrado"
 MENSAGEM_PACIENTE_NAO_ENCONTRADO = "Paciente não encontrado"
 MENSAGEM_SEM_PRONTUARIO = "Sua conta ainda não está ligada a um prontuário."
 MENSAGEM_AGENDA_DE_OUTRO_MEDICO = "Você só pode ver a própria agenda."
@@ -39,6 +41,13 @@ def assert_pode_ver_receita(usuario: CurrentUser, receita: Prescription) -> None
 def assert_pode_ver_pedido(usuario: CurrentUser, pedido: ExamRequest) -> None:
     _assert_pode_ver_registro_clinico(usuario, pedido.paciente_id, MENSAGEM_PEDIDO_NAO_ENCONTRADO)
 
+def assert_pode_ver_resultado(usuario: CurrentUser, resultado: ExamResult) -> None:
+    _assert_pode_ver_registro_clinico(usuario, resultado.paciente_id, MENSAGEM_RESULTADO_NAO_ENCONTRADO)
+
+# quem lê o prontuário pode anexar a ele: o médico em qualquer ficha, o paciente só na dele
+def assert_pode_anexar_resultado(usuario: CurrentUser, paciente_id: int) -> None:
+    _assert_pode_ver_registro_clinico(usuario, paciente_id, MENSAGEM_PACIENTE_NAO_ENCONTRADO)
+
 def assert_pode_editar_consulta(usuario: CurrentUser, consulta: Consultation) -> None:
     _assert_pode_editar_registro_clinico(usuario, consulta.medico_id, MENSAGEM_CONSULTA_NAO_ENCONTRADA)
 
@@ -47,6 +56,10 @@ def assert_pode_editar_receita(usuario: CurrentUser, receita: Prescription) -> N
 
 def assert_pode_editar_pedido(usuario: CurrentUser, pedido: ExamRequest) -> None:
     _assert_pode_editar_registro_clinico(usuario, pedido.medico_id, MENSAGEM_PEDIDO_NAO_ENCONTRADO)
+
+# só o médico que enviou: o resultado enviado pelo paciente fica no prontuário, e o paciente não exclui
+def assert_pode_excluir_resultado(usuario: CurrentUser, resultado: ExamResult) -> None:
+    _assert_pode_editar_registro_clinico(usuario, resultado.enviado_por_user_id, MENSAGEM_RESULTADO_NAO_ENCONTRADO)
 
 def prontuario_da_sessao(usuario: CurrentUser) -> int:
     # falha fechada: sem prontuário, 403 — um filtro por paciente_id nulo leria como "sem filtro"

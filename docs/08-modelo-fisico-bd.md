@@ -3,7 +3,7 @@
 **Última atualização:** 2026-11-11
 **SGBD:** PostgreSQL 16 (container Docker `medvoice-postgres`)
 
-Modelo relacional com **9 tabelas de domínio**, **1 tabela de junção** e **1 tabela de credenciais** (`auth_tokens`), e **19 relacionamentos** (dezesseis 1:N, dois 1:1 opcionais e um N:N). Descrito pelos `models/` (SQLAlchemy) e versionado por migrações Alembic em `backend/alembic/versions/`: `0001_baseline` (o schema da parte 1), `0002_integridade` (paciente obrigatório, exclusão em cascata, datas com fuso, `created_at`/`updated_at`), `0003_email_unico` (e-mail de paciente único, sem diferenciar maiúsculas), `0004_status_consulta` (status da consulta restrito ao vocabulário do `enums.py` por CHECK), `0005_users` (as contas de acesso dos três perfis — médico, recepcionista e paciente — e o vínculo opcional entre paciente e conta), `0006_autoria` (o médico dono de cada consulta e de cada receita), `0007_auth_tokens` (os links descartáveis de primeiro acesso e de redefinição de senha, guardados só como hash), `0008_liberado_em` (quando o laudo revisado pelo médico foi liberado ao paciente), `0009_erro_detalhe` (a causa de uma falha do processamento da IA, num vocabulário fechado), `0010_agenda` (os agendamentos, as janelas de atendimento de cada médico e a duração da consulta, com o índice que impede dois agendamentos ativos no mesmo horário), `0011_laudo_importado` (a origem da consulta e os dados do laudo trazido de outra clínica, com a restrição que o mantém fora do processamento da IA) `0012_busca_full_text` (o índice da busca por palavra-chave nos laudos, em português e sem diferenciar acento) e `0013_pedidos_de_exame` (os itens da receita, com medicamento e posologia em campos próprios, e os pedidos de exame, com vários exames por pedido). Além delas, o banco guarda a tabela técnica `alembic_version`, com uma linha: a revisão aplicada. A DDL abaixo é a do `pg_dump --schema-only` do banco real, e o dicionário de dados separa **o que o banco garante** do **que só a aplicação valida**.
+Modelo relacional com **10 tabelas de domínio**, **1 tabela de junção** e **1 tabela de credenciais** (`auth_tokens`), e **22 relacionamentos** (dezenove 1:N, dois 1:1 opcionais e um N:N). Descrito pelos `models/` (SQLAlchemy) e versionado por migrações Alembic em `backend/alembic/versions/`: `0001_baseline` (o schema da parte 1), `0002_integridade` (paciente obrigatório, exclusão em cascata, datas com fuso, `created_at`/`updated_at`), `0003_email_unico` (e-mail de paciente único, sem diferenciar maiúsculas), `0004_status_consulta` (status da consulta restrito ao vocabulário do `enums.py` por CHECK), `0005_users` (as contas de acesso dos três perfis — médico, recepcionista e paciente — e o vínculo opcional entre paciente e conta), `0006_autoria` (o médico dono de cada consulta e de cada receita), `0007_auth_tokens` (os links descartáveis de primeiro acesso e de redefinição de senha, guardados só como hash), `0008_liberado_em` (quando o laudo revisado pelo médico foi liberado ao paciente), `0009_erro_detalhe` (a causa de uma falha do processamento da IA, num vocabulário fechado), `0010_agenda` (os agendamentos, as janelas de atendimento de cada médico e a duração da consulta, com o índice que impede dois agendamentos ativos no mesmo horário), `0011_laudo_importado` (a origem da consulta e os dados do laudo trazido de outra clínica, com a restrição que o mantém fora do processamento da IA) `0012_busca_full_text` (o índice da busca por palavra-chave nos laudos, em português e sem diferenciar acento) `0013_pedidos_de_exame` (os itens da receita, com medicamento e posologia em campos próprios, e os pedidos de exame, com vários exames por pedido) e `0014_resultados_de_exame` (os resultados de exame em PDF, com quem enviou, o vínculo opcional a um exame do pedido e o texto extraído para a busca). Além delas, o banco guarda a tabela técnica `alembic_version`, com uma linha: a revisão aplicada. A DDL abaixo é a do `pg_dump --schema-only` do banco real, e o dicionário de dados separa **o que o banco garante** do **que só a aplicação valida**.
 
 ---
 
@@ -31,6 +31,9 @@ erDiagram
     patients ||--o{ exam_requests : "possui"
     consultations |o--o{ exam_requests : "origina"
     exam_requests ||--|{ exam_request_items : "lista"
+    patients ||--o{ exam_results : "possui"
+    users ||--o{ exam_results : "envia"
+    exam_request_items |o--o{ exam_results : "responde"
     users {
         integer id PK
         varchar name
@@ -114,6 +117,20 @@ erDiagram
         smallint ordem
         varchar descricao
     }
+    exam_results {
+        integer id PK
+        integer paciente_id FK
+        integer exam_request_item_id FK
+        varchar origem
+        integer enviado_por_user_id FK
+        varchar titulo
+        varchar nome_original
+        varchar arquivo
+        integer tamanho_bytes
+        text texto
+        tsvector busca_tsv
+        timestamptz created_at
+    }
     auth_tokens {
         integer id PK
         integer user_id FK
@@ -161,6 +178,8 @@ erDiagram
 - **users** `1 ──< N` **exam_requests** e **patients** `1 ──< N` **exam_requests**: todo pedido de exame tem um médico dono e um paciente, como a receita (FKs `exam_requests.medico_id → users.id`, `ON DELETE RESTRICT`, e `exam_requests.paciente_id → patients.id`, `ON DELETE CASCADE`).
 - **consultations** `0..1 ──< N` **exam_requests**: o pedido pode apontar a consulta em que foi feito (FK `exam_requests.consultation_id → consultations.id`, **opcional**, `ON DELETE SET NULL`: a consulta apagada pelo médico solta o pedido, que continua no prontuário). A consulta precisa ser do mesmo paciente do pedido (regra da camada de serviço, **400**).
 - **exam_requests** `1 ──< 1..N` **exam_request_items**: um pedido lista **um ou mais** exames (FK `exam_request_items.exam_request_id → exam_requests.id`, `NOT NULL`, `ON DELETE CASCADE`). O "ao menos um" é da API; o banco aceitaria um pedido sem exame.
+- **patients** `1 ──< N` **exam_results** e **users** `1 ──< N` **exam_results**: todo resultado de exame é de um paciente e tem quem o enviou — médico ou o próprio paciente (FKs `exam_results.paciente_id → patients.id`, `ON DELETE CASCADE`, e `exam_results.enviado_por_user_id → users.id`, `ON DELETE RESTRICT`).
+- **exam_request_items** `0..1 ──< N` **exam_results**: o resultado pode responder a um exame do pedido (FK `exam_results.exam_request_item_id → exam_request_items.id`, **opcional**, `ON DELETE SET NULL`), e um exame pode ter vários resultados. O exame precisa ser de um pedido do mesmo paciente — regra da API.
 
 - **users** `1 ──< N` **doctor_schedules**: cada linha é uma **janela de atendimento** do médico num dia da semana (FK `doctor_schedules.medico_id → users.id`, `NOT NULL`, `ON DELETE RESTRICT`). Um dia com dois turnos tem duas linhas; o almoço é a **ausência** de janela entre elas — não existe tabela de bloqueios.
 - **users** `1 ──< N` **appointments** (o médico) e **patients** `1 ──< N` **appointments**: todo agendamento é de um médico e de um paciente (FKs `appointments.medico_id → users.id`, `ON DELETE RESTRICT`, e `appointments.paciente_id → patients.id`, `ON DELETE CASCADE`). O agendamento não é histórico clínico: excluir o cadastro de um paciente sem consulta nem receita leva junto os agendamentos dele; o paciente que já foi atendido tem consulta, e a consulta já impede a exclusão.
@@ -170,9 +189,9 @@ erDiagram
 > **Cardinalidade conferida com a DDL:** no diagrama, a barra dupla (`||`) só aparece do lado cuja FK é `NOT NULL` — toda consulta e toda receita têm um paciente e um médico, e todo vínculo tem uma consulta e uma receita. O círculo (`o`) marca o lado opcional: a ficha de paciente sem conta, a conta (de médico ou recepcionista) sem ficha, o paciente ainda sem consultas, a conta que não é dona de nenhum registro.
 
 ### Integridade garantida pelo banco
-- **Sem prontuário órfão:** `paciente_id` é `NOT NULL` em consultas, receitas e pedidos de exame — o banco recusa registro clínico sem paciente.
+- **Sem prontuário órfão:** `paciente_id` é `NOT NULL` em consultas, receitas, pedidos e resultados de exame — o banco recusa registro clínico sem paciente.
 - **Todo registro clínico tem autor, e o autor não some:** `medico_id` é `NOT NULL` em consultas, receitas e pedidos de exame, e a FK é `ON DELETE RESTRICT` — o banco **recusa apagar** a conta de um médico que atendeu ou prescreveu, porque isso apagaria ou deixaria sem autor o prontuário. Médico que sai da clínica é **desativado** (`is_active = false`), nunca apagado; a API não tem rota de exclusão de conta.
-- **Exclusão em cascata:** apagar um paciente apaga, no próprio banco, as consultas, as receitas, os pedidos de exame e os vínculos dele; apagar uma consulta ou uma receita apaga os seus vínculos; apagar uma receita ou um pedido apaga os seus itens. A API, porém, só exclui ficha **sem** histórico clínico (consulta, receita ou pedido → **409**): a cascata do paciente serve ao cadastro feito por engano. No ORM, os relacionamentos de `Patient` usam `cascade="all, delete-orphan"` + `passive_deletes=True`, delegando a exclusão ao banco.
+- **Exclusão em cascata:** apagar um paciente apaga, no próprio banco, as consultas, as receitas, os pedidos e os resultados de exame e os vínculos dele; apagar uma consulta ou uma receita apaga os seus vínculos; apagar uma receita ou um pedido apaga os seus itens. A API, porém, só exclui ficha **sem** histórico clínico (consulta, receita ou pedido → **409**): a cascata do paciente serve ao cadastro feito por engano. No ORM, os relacionamentos de `Patient` usam `cascade="all, delete-orphan"` + `passive_deletes=True`, delegando a exclusão ao banco.
 - **E-mail único:** o índice único parcial `uq_patients_email_lower` (sobre `lower(email)`, só onde há e-mail) impede dois pacientes com o mesmo e-mail, mesmo com maiúsculas diferentes. A API grava o e-mail já normalizado (minúsculas) e traduz a violação em 409.
 - **Papel coerente com a conta:** a CHECK `ck_users_doctor_fields` exige que o **médico** tenha CRM **e** especialidade, e que recepcionista e paciente não tenham nenhum dos dois — um `INSERT` de recepcionista com CRM é recusado pelo banco. As CHECKs `ck_users_role` e `ck_users_specialty` restringem papel e especialidade ao vocabulário do `enums.py` (`Papel` e `Especialidade`).
 - **Uma conta por e-mail e por CRM:** o índice único `uq_users_email_lower` (sobre `lower(email)`) recusa `a@x.com` quando já existe `A@x.com`; o `uq_users_crm` (parcial, só onde há CRM) impede dois médicos com o mesmo CRM.
@@ -245,6 +264,16 @@ A revisão é **só aditiva**: cria `prescription_items`, `exam_requests` e `exa
 - **Ordenação do prontuário:** os índices `ix_exam_requests_paciente_id_data` (`paciente_id, data DESC`) e `ix_exam_requests_medico_id_data` (`medico_id, data DESC`) servem, do mais recente ao mais antigo, à lista de pedidos do paciente e, como nas outras tabelas clínicas, a uma listagem por médico (ainda sem rota).
 - **`downgrade`:** apaga as três tabelas, e com elas os itens e os pedidos já gravados. Por isso só serve a banco descartável; o banco da demonstração recebeu a revisão depois de um `pg_dump`.
 
+### Como os resultados de exame entraram (revisão `0014`)
+A revisão é **só aditiva**: cria `exam_results`, com as FKs, os índices e a coluna de busca, e não altera nenhuma tabela existente. O PDF fica no disco (`UPLOAD_DIR_DOCUMENTOS`), e o banco guarda o nome sorteado do arquivo, o nome original, o tamanho e o texto extraído.
+
+- **Quem enviou e de onde:** `enviado_por_user_id` é a conta da sessão (médico ou paciente) e `origem` (`medico` ou `paciente`, por CHECK) é o selo "enviado pelo paciente". A FK é `ON DELETE RESTRICT`, como a autoria dos outros registros clínicos.
+- **Ligado a um exame, sem prender o pedido:** `exam_request_item_id` é opcional e `ON DELETE SET NULL`; vários resultados podem apontar o mesmo exame. A API recusa (**409**) tirar do pedido um exame com resultado e excluir o pedido com resultado, para o vínculo não se perder em silêncio.
+- **A busca no texto do PDF:** `busca_tsv` é coluna **gerada** (`GENERATED ALWAYS ... STORED`), com o título (peso A) e os primeiros 100.000 caracteres do texto (peso B), na mesma configuração `public.medvoice_pt` dos laudos, e índice GIN `ix_exam_results_busca`. Como nos laudos, a coluna e o `texto` são **adiados** no ORM: a lista do prontuário só pergunta se há texto (`tem_texto`).
+- **O arquivo é único:** `arquivo` tem `UNIQUE` (`exam_results_arquivo_key`): duas linhas nunca apontam o mesmo PDF.
+- **Ordenação do prontuário:** `ix_exam_results_paciente_id_created_at` (`paciente_id, created_at DESC`) serve à lista do paciente, do mais recente ao mais antigo.
+- **`downgrade`:** apaga a tabela e, com ela, os resultados gravados (os PDFs ficariam órfãos no disco). Por isso só serve a banco descartável; o banco da demonstração recebeu a revisão depois de um `pg_dump`.
+
 ### Ciclo de vida do agendamento (revisão `0010`)
 O banco guarda o status e garante o vocabulário e a coerência com o cancelamento; as transições — quem pode mudar o quê, e quando — são aplicadas pelo service da agenda.
 
@@ -271,7 +300,7 @@ stateDiagram-v2
 
 ---
 
-## DDL real (extraída do PostgreSQL via `pg_dump --schema-only`, revisão `0013`)
+## DDL real (extraída do PostgreSQL via `pg_dump --schema-only`, revisão `0014`)
 
 ```sql
 CREATE EXTENSION IF NOT EXISTS unaccent WITH SCHEMA public;
@@ -380,6 +409,23 @@ CREATE TABLE public.exam_request_items (
     descricao character varying(200) NOT NULL
 );
 
+CREATE TABLE public.exam_results (
+    id integer NOT NULL,                      -- serial: DEFAULT nextval('exam_results_id_seq')
+    paciente_id integer NOT NULL,
+    exam_request_item_id integer,
+    origem character varying(20) NOT NULL,
+    enviado_por_user_id integer NOT NULL,
+    titulo character varying(200),
+    nome_original character varying(200) NOT NULL,
+    arquivo character varying(64) NOT NULL,
+    tamanho_bytes integer NOT NULL,
+    texto text,
+    busca_tsv tsvector GENERATED ALWAYS AS ((setweight(to_tsvector('public.medvoice_pt'::regconfig, (COALESCE(titulo, ''::character varying))::text), 'A'::"char") || setweight(to_tsvector('public.medvoice_pt'::regconfig, "left"(COALESCE(texto, ''::text), 100000)), 'B'::"char"))) STORED,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_exam_results_origem CHECK (((origem)::text = ANY ((ARRAY['medico'::character varying, 'paciente'::character varying])::text[]))),
+    CONSTRAINT ck_exam_results_tamanho_bytes CHECK ((tamanho_bytes > 0))
+);
+
 CREATE TABLE public.auth_tokens (
     id integer NOT NULL,                      -- serial: DEFAULT nextval('auth_tokens_id_seq')
     user_id integer NOT NULL,
@@ -434,6 +480,8 @@ ALTER TABLE ONLY public.consultation_prescriptions
 ALTER TABLE ONLY public.prescription_items ADD CONSTRAINT prescription_items_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.exam_requests ADD CONSTRAINT exam_requests_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.exam_request_items ADD CONSTRAINT exam_request_items_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.exam_results ADD CONSTRAINT exam_results_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.exam_results ADD CONSTRAINT exam_results_arquivo_key UNIQUE (arquivo);
 ALTER TABLE ONLY public.auth_tokens ADD CONSTRAINT auth_tokens_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.auth_tokens ADD CONSTRAINT uq_auth_tokens_token_hash UNIQUE (token_hash);
 ALTER TABLE ONLY public.doctor_schedules ADD CONSTRAINT doctor_schedules_pkey PRIMARY KEY (id);
@@ -452,6 +500,9 @@ CREATE INDEX ix_prescription_items_prescription_id_ordem ON public.prescription_
 CREATE INDEX ix_exam_requests_medico_id_data ON public.exam_requests USING btree (medico_id, data DESC);
 CREATE INDEX ix_exam_requests_paciente_id_data ON public.exam_requests USING btree (paciente_id, data DESC);
 CREATE INDEX ix_exam_request_items_exam_request_id_ordem ON public.exam_request_items USING btree (exam_request_id, ordem);
+CREATE INDEX ix_exam_results_busca ON public.exam_results USING gin (busca_tsv);
+CREATE INDEX ix_exam_results_exam_request_item_id ON public.exam_results USING btree (exam_request_item_id);
+CREATE INDEX ix_exam_results_paciente_id_created_at ON public.exam_results USING btree (paciente_id, created_at DESC);
 CREATE UNIQUE INDEX uq_appointments_medico_id_inicio_ativo ON public.appointments USING btree (medico_id, inicio) WHERE ((status)::text = ANY ((ARRAY['agendado'::character varying, 'confirmado'::character varying])::text[]));
 CREATE UNIQUE INDEX uq_patients_email_lower ON public.patients USING btree (lower((email)::text)) WHERE (email IS NOT NULL);
 CREATE UNIQUE INDEX uq_patients_user_id ON public.patients USING btree (user_id) WHERE (user_id IS NOT NULL);
@@ -486,6 +537,12 @@ ALTER TABLE ONLY public.exam_requests
     ADD CONSTRAINT exam_requests_paciente_id_fkey FOREIGN KEY (paciente_id) REFERENCES public.patients(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.exam_request_items
     ADD CONSTRAINT exam_request_items_exam_request_id_fkey FOREIGN KEY (exam_request_id) REFERENCES public.exam_requests(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.exam_results
+    ADD CONSTRAINT exam_results_enviado_por_user_id_fkey FOREIGN KEY (enviado_por_user_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+ALTER TABLE ONLY public.exam_results
+    ADD CONSTRAINT exam_results_exam_request_item_id_fkey FOREIGN KEY (exam_request_item_id) REFERENCES public.exam_request_items(id) ON DELETE SET NULL;
+ALTER TABLE ONLY public.exam_results
+    ADD CONSTRAINT exam_results_paciente_id_fkey FOREIGN KEY (paciente_id) REFERENCES public.patients(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.doctor_schedules
     ADD CONSTRAINT doctor_schedules_medico_id_fkey FOREIGN KEY (medico_id) REFERENCES public.users(id) ON DELETE RESTRICT;
 ALTER TABLE ONLY public.appointments
@@ -500,7 +557,7 @@ ALTER TABLE ONLY public.appointments
     ADD CONSTRAINT appointments_cancelado_por_user_id_fkey FOREIGN KEY (cancelado_por_user_id) REFERENCES public.users(id) ON DELETE RESTRICT;
 ```
 
-> Omitidos acima: as dez sequências `*_id_seq` (auto-incremento das PKs) e a tabela técnica `alembic_version`. A extensão `unaccent` entra pela revisão `0012`, e `medvoice_pt` depende dela. O banco de desenvolvimento também tem a extensão `pg_trgm`, instalada fora das migrações e sem nenhum objeto que dependa dela.
+> Omitidos acima: as onze sequências `*_id_seq` (auto-incremento das PKs) e a tabela técnica `alembic_version`. A extensão `unaccent` entra pela revisão `0012`, e `medvoice_pt` depende dela. O banco de desenvolvimento também tem a extensão `pg_trgm`, instalada fora das migrações e sem nenhum objeto que dependa dela.
 
 ---
 
@@ -615,6 +672,22 @@ Cada tabela separa **duas camadas de regra**:
 | `ordem` | smallint | `NOT NULL` | a posição na lista enviada |
 | `descricao` | varchar(200) | `NOT NULL` | aparada; 1 a 200 caracteres |
 
+### `exam_results` (resultados de exame em PDF)
+| Coluna | Tipo | Banco (PostgreSQL) | Aplicação (API, serviço, script) |
+|--------|------|--------------------|----------------------------------|
+| `id` | integer | PK, auto-incremento (`exam_results_id_seq`) | — |
+| `paciente_id` | integer | `NOT NULL`; **FK → `patients.id`**, `ON DELETE CASCADE`; índice `ix_exam_results_paciente_id_created_at` | o paciente da URL (equipe) ou o da **sessão** (portal); inexistente → **404** |
+| `exam_request_item_id` | integer | **pode ser nulo**; **FK → `exam_request_items.id`**, `ON DELETE SET NULL`; índice `ix_exam_results_exam_request_item_id` | opcional; exame inexistente ou de pedido de outro paciente → **400** |
+| `origem` | varchar(20) | `NOT NULL`; CHECK `ck_exam_results_origem` (`medico`, `paciente`) | tirada do papel de quem envia; vira `enviado_pelo_paciente` |
+| `enviado_por_user_id` | integer | `NOT NULL`; **FK → `users.id`**, `ON DELETE RESTRICT` | a conta da **sessão**; só o médico que enviou exclui (outro → **404**); vira `enviado_por_mim` na resposta da equipe |
+| `titulo` | varchar(200) | pode ser nulo | opcional, aparado; vazio vira `null`; acima de 200 → **422** |
+| `nome_original` | varchar(200) | `NOT NULL` | o nome enviado, aparado e cortado em 200; vazio vira `resultado.pdf`; só exibição |
+| `arquivo` | varchar(64) | `NOT NULL`, `UNIQUE` | `uuid4` + `.pdf`, sorteado; resolvido sempre dentro da pasta configurada; nunca sai na resposta |
+| `tamanho_bytes` | integer | `NOT NULL`; CHECK `ck_exam_results_tamanho_bytes` (> 0) | até `MAX_UPLOAD_DOCUMENTO_BYTES` (10 MB por padrão) → senão **413** |
+| `texto` | text | pode ser nulo | extraído do PDF (até 50 páginas, 100.000 caracteres, sem caractere nulo); nulo no PDF só com imagem; nunca sai na resposta |
+| `busca_tsv` | tsvector | **gerada** (`STORED`) do título e do texto; índice GIN `ix_exam_results_busca` | ninguém a grava; a busca só considera resultados com `texto` |
+| `created_at` | timestamptz | `NOT NULL`, `DEFAULT now()` | o ORM grava `agora()`; vira `data` na resposta |
+
 ### `auth_tokens` (links descartáveis)
 > Credencial de uso único para o primeiro acesso do paciente e para a redefinição de senha. O token em claro só existe no link entregue à pessoa; a tabela guarda apenas o hash. Quem grava e lê a tabela é o `AuthTokenService` (`services/auth_token.py`: gerar, espiar e consumir — ver o [05-padroes-de-projeto.md](05-padroes-de-projeto.md)); as rotas de primeiro acesso e de redefinição chegam nas próximas entregas.
 
@@ -666,7 +739,8 @@ Um `INSERT` ou `UPDATE` feito direto no banco — fora da API — **não** respe
 - **Obrigatoriedade:** `patients.name` e `prescriptions.titulo` são obrigatórios na API, mas aceitam nulo no banco.
 - **Faixas, tamanhos e formatos:** a idade de 0 a 150, os tamanhos máximos dos textos do paciente e da receita, o formato do e-mail e o e-mail em minúsculas.
 - **Defaults:** o status `pendente` da consulta nova (no banco a coluna não tem `DEFAULT` e aceita nulo) e a atualização de `updated_at` a cada alteração (o `DEFAULT now()` do banco só vale na inserção).
-- **Mesmo paciente:** o vínculo laudo↔receita só entre registros do mesmo paciente, e o pedido de exame só aponta consulta do próprio paciente.
+- **Mesmo paciente:** o vínculo laudo↔receita só entre registros do mesmo paciente, o pedido de exame só aponta consulta do próprio paciente, e o resultado de exame só aponta exame de pedido do próprio paciente.
+- **Resultado de exame:** a `origem` coerente com o papel de quem enviou, o PDF conferido pelos bytes antes de gravar, o arquivo existente no disco e o exame com resultado que não sai do pedido são da API — o banco aceitaria `origem = 'paciente'` gravada por um médico, um `arquivo` que não existe e a remoção do exame (soltando o resultado).
 - **Receita e pedido nunca vazios:** a receita com ao menos um item ou observações, e o pedido com ao menos um exame; o banco aceitaria os dois vazios.
 - **O dono é um médico, e é quem está logado:** a FK de `medico_id` só garante que a conta existe — o banco não confere o **papel** dela. É a API que grava sempre o médico da sessão (as rotas de criação exigem o papel médico) e ignora qualquer `medico_id` enviado.
 - **Senha:** gravada só como hash bcrypt, com o limite de 72 bytes (o banco guarda qualquer texto em `password_hash`).

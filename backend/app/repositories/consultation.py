@@ -2,31 +2,17 @@ from datetime import datetime
 from typing import Any, Optional
 from sqlalchemy import ColumnElement, Row, func, literal_column, select, update
 from sqlalchemy.orm import Session, joinedload
-from app.models.consultation import CONFIGURACAO_DA_BUSCA, LAUDO_INDEXADO, Consultation
+from app.models.consultation import LAUDO_INDEXADO, Consultation
 from app.models.enums import CausaErroProcessamento, OrigemConsulta, StatusConsulta
 from app.models.patient import Patient
+from app.repositories.busca import CONFIGURACAO, OPCOES_DO_TRECHO, com_nome_do_paciente, consulta_da_busca, texto_do_trecho
 from app.schemas.consultation import ConsultationCreate, ConsultationImport
-from app.utils.busca import separar_prefixo
 
-CONFIGURACAO = literal_column(CONFIGURACAO_DA_BUSCA)
-OPCOES_DO_TRECHO = "StartSel=[[, StopSel=]]"
-
-def _consulta_da_busca(termo: str) -> ColumnElement[Any]:
-    inicio, prefixo = separar_prefixo(termo)
-    if prefixo is None:
-        return func.plainto_tsquery(CONFIGURACAO, inicio)
-    consulta_do_prefixo = func.to_tsquery(CONFIGURACAO, f"{prefixo}:*")
-    if not inicio:
-        return consulta_do_prefixo
-    return func.plainto_tsquery(CONFIGURACAO, inicio).op("&&")(consulta_do_prefixo)
-
-# o nome entra na consulta, não no índice: assim "helena lombar" casa nome e laudo juntos, ao custo de o GIN não servir
 def _documento_da_busca() -> ColumnElement[Any]:
-    nome = func.setweight(func.to_tsvector(CONFIGURACAO, func.coalesce(Patient.name, "")), literal_column("'A'"))
-    return Consultation.busca_tsv.op("||")(nome)
+    return com_nome_do_paciente(Consultation.busca_tsv)
 
 def _condicoes_da_busca(termo: str, medico_id: int, paciente_id: Optional[int]) -> list[ColumnElement[bool]]:
-    condicoes = [Consultation.medico_id == medico_id, _documento_da_busca().op("@@")(_consulta_da_busca(termo))]
+    condicoes = [Consultation.medico_id == medico_id, _documento_da_busca().op("@@")(consulta_da_busca(termo))]
     if paciente_id is not None:
         condicoes.append(Consultation.paciente_id == paciente_id)
     return condicoes
@@ -46,7 +32,7 @@ class ConsultationRepository:
         )
 
     def search(self, termo: str, medico_id: int, paciente_id: Optional[int], limit: int, offset: int) -> list[Row]:
-        consulta = _consulta_da_busca(termo)
+        consulta = consulta_da_busca(termo)
         pagina = (
             select(Consultation.id, func.ts_rank(_documento_da_busca(), consulta).label("relevancia"))
             .join(Patient, Patient.id == Consultation.paciente_id)
@@ -56,12 +42,7 @@ class ConsultationRepository:
             .offset(offset)
             .subquery()
         )
-        # sem colchetes no texto de origem, os únicos [[ ]] do trecho são os marcadores
-        texto_do_trecho = func.translate(
-            func.concat_ws("\n", Consultation.titulo, Consultation.clinica_origem, literal_column(LAUDO_INDEXADO)),
-            "[]",
-            "",
-        )
+        trecho = texto_do_trecho(Consultation.titulo, Consultation.clinica_origem, literal_column(LAUDO_INDEXADO))
         # o ts_headline é caro em laudo grande: só roda nas linhas da página, depois do subselect
         return list(
             self.db.execute(
@@ -72,7 +53,7 @@ class ConsultationRepository:
                     Consultation.data,
                     Consultation.origem,
                     Consultation.clinica_origem,
-                    func.ts_headline(CONFIGURACAO, texto_do_trecho, consulta, OPCOES_DO_TRECHO).label("trecho"),
+                    func.ts_headline(CONFIGURACAO, trecho, consulta, OPCOES_DO_TRECHO).label("trecho"),
                 )
                 .join(pagina, pagina.c.id == Consultation.id)
                 .join(Patient, Patient.id == Consultation.paciente_id)

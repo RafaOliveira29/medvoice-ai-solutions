@@ -4,6 +4,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.models.consultation import Consultation
 from app.models.exam_request import ExamRequest
+from app.models.exam_result import ExamResult
 from app.models.patient import Patient
 from app.models.prescription import Prescription
 from app.schemas.patient import PatientCreate
@@ -56,6 +57,7 @@ class PatientRepository:
                     exists().where(Consultation.paciente_id == patient_id),
                     exists().where(Prescription.paciente_id == patient_id),
                     exists().where(ExamRequest.paciente_id == patient_id),
+                    exists().where(ExamResult.paciente_id == patient_id),
                 )
             )
         ).scalar_one()
