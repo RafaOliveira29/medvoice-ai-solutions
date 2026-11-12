@@ -1,4 +1,7 @@
 <div class="app-shell">
+  @if (carregando.ativo()) {
+    <div class="app-shell__carregando" role="progressbar" aria-label="Carregando"></div>
+  }
   @if (auth.logado()) {
     <header class="app-shell__topbar">
       <button
@@ -21,7 +24,7 @@
       <div class="app-shell__backdrop" aria-hidden="true" (click)="fecharMenu()"></div>
     }
   }
-  <main class="app-shell__main">
+  <main class="app-shell__main" [attr.aria-busy]="carregando.ativo()">
     <router-outlet></router-outlet>
   </main>
 </div>

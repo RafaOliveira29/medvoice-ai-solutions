@@ -204,6 +204,20 @@ describe('SidebarComponent', () => {
     await fixture.whenStable();
   });
 
+  it('durante a saída o botão diz "Saindo..." e fica desabilitado', async () => {
+    await entrar('medico', 'Dra. Helena Martins');
+    expect(botaoSair().textContent?.trim()).toBe('Sair');
+
+    botaoSair().click();
+    fixture.detectChanges();
+
+    expect(botaoSair().disabled).toBe(true);
+    expect(botaoSair().textContent?.trim()).toBe('Saindo...');
+    expect(botaoSair().getAttribute('aria-label')).toBe('Saindo...');
+    controle.expectOne(`${API}/auth/logout`).flush(null, { status: 204, statusText: 'No Content' });
+    await fixture.whenStable();
+  });
+
   describe('recolher', () => {
     const CHAVE = 'medvoice-sidebar-collapsed';
 
