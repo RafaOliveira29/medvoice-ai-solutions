@@ -37,6 +37,8 @@ CHAVES_DA_RESPOSTA = {
     "clinica_origem",
     "medico_externo",
     "data_documento",
+    "tem_arquivo",
+    "nome_original",
 }
 
 def gravar(cliente: TestClient, paciente_id: int, appointment_id: Any = None) -> httpx.Response:
