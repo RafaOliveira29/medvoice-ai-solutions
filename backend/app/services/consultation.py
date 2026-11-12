@@ -35,7 +35,14 @@ from app.services.policies import (
     assert_pode_ver_consulta,
 )
 from app.utils.datetime import agora, combinar
-from app.utils.documento import apagar_documento, gravar_pdf, nome_do_envio, validar_pdf
+from app.utils.documento import (
+    MENSAGEM_DOCUMENTO_NAO_ENCONTRADO,
+    apagar_documento,
+    caminho_do_documento,
+    gravar_pdf,
+    nome_do_envio,
+    validar_pdf,
+)
 from app.utils.file_handler import MENSAGEM_AUDIO_NAO_ENCONTRADO, apagar_audio, caminho_do_audio
 from app.utils.trecho import limpar_trecho
 
@@ -233,12 +240,24 @@ class ConsultationService:
             raise NotFoundError(MENSAGEM_AUDIO_NAO_ENCONTRADO)
         return caminho
 
+    # a política vem antes do arquivo, como no áudio: o 404 não revela se o laudo de outro prontuário tem PDF
+    def arquivo_do_laudo(self, consultation_id: int, usuario: CurrentUser) -> Path:
+        consulta = self.get_consultation_by_id(consultation_id, usuario)
+        if not consulta.arquivo:
+            raise NotFoundError(MENSAGEM_DOCUMENTO_NAO_ENCONTRADO)
+        caminho = caminho_do_documento(consulta.arquivo)
+        if not caminho.is_file():
+            raise NotFoundError(MENSAGEM_DOCUMENTO_NAO_ENCONTRADO)
+        return caminho
+
     def delete_consultation(self, consultation_id: int, usuario: CurrentUser) -> dict[str, str]:
         db_consultation = self.get_consultation_to_edit(consultation_id, usuario)
         audio_path = db_consultation.audio_path
+        arquivo = db_consultation.arquivo
         self.repository.delete(db_consultation)
-        # o arquivo só sai depois do commit: se o banco falhar, a gravação continua com a consulta que a referencia
+        # os arquivos só saem depois do commit: se o banco falhar, eles continuam com a consulta que os referencia
         apagar_audio(audio_path)
+        apagar_documento(arquivo)
         return {"detail": "Consulta excluída com sucesso"}
 
     def process_consultation_data(self, consultation_id: int) -> None:

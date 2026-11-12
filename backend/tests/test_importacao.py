@@ -13,7 +13,7 @@ from app.repositories.consultation import ConsultationRepository
 from app.schemas.me import MeConsultationResponse
 from app.services.consultation import process_consultation_in_background
 from app.utils.datetime import combinar, fuso_local
-from app.utils.documento import MENSAGEM_NAO_E_PDF, MENSAGEM_PDF_INVALIDO
+from app.utils.documento import MENSAGEM_DOCUMENTO_NAO_ENCONTRADO, MENSAGEM_NAO_E_PDF, MENSAGEM_PDF_INVALIDO
 from tests.conftest import vincular_conta_do_paciente
 from tests.laudo_importado import TEXTO_DO_LAUDO, campos_do_importado, enviar_laudo_pdf
 from tests.pdf_sintetico import pdf_com_texto, pdf_corrompido, pdf_sem_texto
@@ -503,9 +503,79 @@ def test_outro_medico_recebe_404_antes_do_409_do_importado(
 def test_importado_nao_tem_audio_para_ouvir(cliente_medico: TestClient, importado_salvo: int) -> None:
     assert cliente_medico.get(f"/consultations/{importado_salvo}/audio").status_code == 404
 
-def test_dono_exclui_o_laudo_importado(cliente_medico: TestClient, importado_salvo: int) -> None:
+def test_dono_exclui_o_laudo_importado_e_o_pdf_sai_do_disco(
+    cliente_medico: TestClient, importado_salvo: int, pasta_de_documentos: Path
+) -> None:
+    assert len(arquivos(pasta_de_documentos)) == 1
+
     assert cliente_medico.delete(f"/consultations/{importado_salvo}").status_code == 204
     assert cliente_medico.get(f"/consultations/{importado_salvo}").status_code == 404
+    assert arquivos(pasta_de_documentos) == []
+
+def test_falha_do_banco_na_exclusao_mantem_o_pdf(
+    cliente_medico: TestClient, importado_salvo: int, pasta_de_documentos: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def falhar(self: ConsultationRepository, consulta: Consultation) -> None:
+        raise RuntimeError("banco fora do ar")
+
+    monkeypatch.setattr(ConsultationRepository, "delete", falhar)
+
+    with pytest.raises(RuntimeError, match="banco fora do ar"):
+        cliente_medico.delete(f"/consultations/{importado_salvo}")
+
+    assert len(arquivos(pasta_de_documentos)) == 1
+
+def baixar(cliente: TestClient, consulta_id: int) -> Any:
+    return cliente.get(f"/consultations/{consulta_id}/arquivo")
+
+def test_o_medico_baixa_o_pdf_como_download_sem_cache(cliente_medico: TestClient, importar: Any) -> None:
+    pdf = pdf_com_texto("Ecocardiograma com função sistólica preservada.")
+    importado_id = importar(cliente_medico, criar_paciente(cliente_medico), pdf=pdf).json()["id"]
+
+    resposta = baixar(cliente_medico, importado_id)
+
+    assert resposta.status_code == 200
+    assert resposta.content == pdf
+    assert resposta.headers["content-type"] == "application/pdf"
+    assert resposta.headers["content-disposition"] == f'attachment; filename="laudo-importado-{importado_id}.pdf"'
+    assert resposta.headers["cache-control"] == "no-store"
+    assert resposta.headers["x-content-type-options"] == "nosniff"
+
+def test_outro_medico_baixa_o_pdf_porque_o_prontuario_e_da_clinica(
+    cliente_outro_medico: TestClient, importado_salvo: int
+) -> None:
+    assert baixar(cliente_outro_medico, importado_salvo).status_code == 200
+
+def test_laudo_sem_arquivo_ou_inexistente_devolve_o_mesmo_404(cliente_medico: TestClient) -> None:
+    paciente_id = criar_paciente(cliente_medico)
+    legado_id = importado_de_texto(cliente_medico.get("/auth/me").json()["id"], paciente_id)
+    gravada_id = cliente_medico.post("/consultations/", json={"paciente_id": paciente_id}).json()["id"]
+
+    respostas = [baixar(cliente_medico, legado_id), baixar(cliente_medico, gravada_id)]
+    inexistente = baixar(cliente_medico, ID_INEXISTENTE)
+
+    assert [(resposta.status_code, resposta.json()) for resposta in respostas] == [
+        (404, {"detail": MENSAGEM_DOCUMENTO_NAO_ENCONTRADO})
+    ] * 2
+    assert inexistente.status_code == 404
+
+def test_pdf_que_sumiu_do_disco_devolve_404(
+    cliente_medico: TestClient, importado_salvo: int, pasta_de_documentos: Path
+) -> None:
+    for arquivo in arquivos(pasta_de_documentos):
+        arquivo.unlink()
+
+    resposta = baixar(cliente_medico, importado_salvo)
+
+    assert (resposta.status_code, resposta.json()) == (404, {"detail": MENSAGEM_DOCUMENTO_NAO_ENCONTRADO})
+
+def test_nome_no_banco_fora_da_pasta_devolve_404(cliente_medico: TestClient, importado_salvo: int) -> None:
+    with SessionLocal() as db:
+        consulta = db.get(Consultation, importado_salvo)
+        consulta.arquivo = "../../app/main.py"
+        db.commit()
+
+    assert baixar(cliente_medico, importado_salvo).status_code == 404
 
 def test_o_pipeline_de_ia_nao_altera_um_laudo_importado(
     cliente_medico: TestClient, importado_salvo: int, monkeypatch: pytest.MonkeyPatch

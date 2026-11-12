@@ -119,6 +119,7 @@ limpa a sessão e leva a /login?returnUrl
 | Consulta: ler o laudo e a transcrição | ✅ de qualquer médico | — | — | **403** |
 | Consulta: gravar, enviar o áudio, editar o laudo, excluir | ✅ só as suas² | — | — | **403** |
 | Laudo de outra clínica: importar por PDF (somente leitura e fora do portal do paciente) | ✅ | **403** | **403** | **403** |
+| Laudo de outra clínica: baixar o PDF | ✅ de qualquer médico | **403** | **403** | **403** |
 | Receitas: ler | ✅ de qualquer médico | — | — | **403** |
 | Receitas: criar, editar, excluir | ✅ só as suas² | — | — | **403** |
 | Pedidos de exame: ler | ✅ de qualquer médico | — | ✅ os próprios, pelo portal¹ | **403** |

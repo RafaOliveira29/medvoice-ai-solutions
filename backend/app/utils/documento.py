@@ -4,6 +4,7 @@ import shutil
 from pathlib import Path
 from typing import BinaryIO, Optional
 from uuid import uuid4
+from fastapi.responses import FileResponse
 from pypdf import PdfReader
 from app.config import settings
 from app.exceptions import InvalidDataError, NotFoundError, PayloadTooLargeError
@@ -68,6 +69,18 @@ def nome_do_envio(nome: Optional[str], padrao: str) -> str:
 
 def caminho_do_documento(nome: str) -> Path:
     return caminho_dentro_da_pasta(pasta_de_documentos(), nome, MENSAGEM_DOCUMENTO_NAO_ENCONTRADO)
+
+# documento clínico: baixado, nunca aberto como página nem guardado em cache
+def resposta_do_pdf(caminho: Path, nome_do_download: str) -> FileResponse:
+    return FileResponse(
+        caminho,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{nome_do_download}"',
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 def apagar_documento(nome: Optional[str]) -> None:
     if not nome:
