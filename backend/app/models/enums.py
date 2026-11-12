@@ -4,6 +4,7 @@ class Papel(str, Enum):
     MEDICO = "medico"
     RECEPCIONISTA = "recepcionista"
     PACIENTE = "paciente"
+    ADMINISTRADOR = "administrador"
 
 class Especialidade(str, Enum):
     CLINICA_GERAL = "clinica_geral"

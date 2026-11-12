@@ -578,3 +578,48 @@ def test_0015_cria_a_verificacao_do_laudo_nula_sem_tocar_os_laudos_existentes_e_
 
     banco_de_migracao.subir("0015")
     assert coluna_verificacao_laudo(banco_de_migracao.engine) == ("jsonb", "YES")
+
+def inserir_conta(conexao: Connection, email: str, papel: str) -> int:
+    return inserir(conexao, "users", name="Conta", email=email, role=papel)
+
+def test_0016_aceita_o_administrador_sem_tocar_as_contas_existentes_e_desce_e_sobe(
+    banco_de_migracao: BancoDeMigracao,
+) -> None:
+    banco_de_migracao.subir("0015")
+    with banco_de_migracao.engine.begin() as conexao:
+        medico_id = inserir_medico(conexao, "medica@teste.com", "000077-SP", ativo=True)
+        recepcao_id = inserir_conta(conexao, "recepcao@teste.com", "recepcionista")
+    with pytest.raises(IntegrityError), banco_de_migracao.engine.begin() as conexao:
+        inserir_conta(conexao, "admin.antes@teste.com", "administrador")
+
+    banco_de_migracao.subir("0016")
+    with banco_de_migracao.engine.begin() as conexao:
+        admin_id = inserir_conta(conexao, "admin@teste.com", "administrador")
+        contas = dict(conexao.execute(text("SELECT id, role FROM users ORDER BY id")).all())
+    with pytest.raises(IntegrityError), banco_de_migracao.engine.begin() as conexao:
+        inserir_conta(conexao, "suporte@teste.com", "suporte")
+    with pytest.raises(IntegrityError), banco_de_migracao.engine.begin() as conexao:
+        inserir(conexao, "users", name="Admin", email="admin.crm@teste.com", role="administrador", crm="000078-SP")
+
+    assert contas == {medico_id: "medico", recepcao_id: "recepcionista", admin_id: "administrador"}
+
+    with pytest.raises(RuntimeError, match="administrador"):
+        banco_de_migracao.descer("0015")
+    with banco_de_migracao.engine.connect() as conexao:
+        revisao = conexao.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+        ainda_la = conexao.execute(text("SELECT count(*) FROM users WHERE id = :id"), {"id": admin_id}).scalar_one()
+    assert revisao == "0016"
+    assert ainda_la == 1
+
+    with banco_de_migracao.engine.begin() as conexao:
+        conexao.execute(text("DELETE FROM users WHERE id = :id"), {"id": admin_id})
+    banco_de_migracao.descer("0015")
+    with pytest.raises(IntegrityError), banco_de_migracao.engine.begin() as conexao:
+        inserir_conta(conexao, "admin.depois@teste.com", "administrador")
+    with banco_de_migracao.engine.connect() as conexao:
+        restantes = conexao.execute(text("SELECT count(*) FROM users")).scalar_one()
+    assert restantes == 2
+
+    banco_de_migracao.subir("0016")
+    with banco_de_migracao.engine.begin() as conexao:
+        inserir_conta(conexao, "admin.de.novo@teste.com", "administrador")

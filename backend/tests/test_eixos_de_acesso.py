@@ -65,7 +65,8 @@ def estado_do_prontuario() -> list[tuple[object, ...]]:
         pedidos = conexao.execute(text("SELECT id, indicacao_clinica FROM exam_requests ORDER BY id")).all()
         exames = conexao.execute(text("SELECT id, descricao FROM exam_request_items ORDER BY id")).all()
         resultados = conexao.execute(text("SELECT id, titulo, arquivo FROM exam_results ORDER BY id")).all()
-    return [tuple(linha) for linha in (*consultas, *receitas, *pedidos, *exames, *resultados)]
+        agendamentos = conexao.execute(text("SELECT id, status FROM appointments ORDER BY id")).all()
+    return [tuple(linha) for linha in (*consultas, *receitas, *pedidos, *exames, *resultados, *agendamentos)]
 
 def criar_agendamento(medico_id: int, paciente_id: int) -> int:
     with engine.begin() as conexao:
@@ -148,6 +149,71 @@ def test_papel_errado_recebe_403(
 
     assert resposta.status_code == 403
     assert resposta.json() == CORPO_403
+
+# conteúdo clínico de verdade no banco, com ids reais: o administrador recebe 403 e nada muda
+ROTAS_CLINICAS_DO_ADMINISTRADOR = [
+    ("GET", "/patients/{paciente}/consultations", {}),
+    ("POST", "/patients/{paciente}/consultations/import", {"json": {"laudo": "Laudo importado"}}),
+    ("GET", "/patients/{paciente}/prescriptions", {}),
+    ("GET", "/patients/{paciente}/exam-requests", {}),
+    ("GET", "/patients/{paciente}/exam-results", {}),
+    ("POST", "/patients/{paciente}/exam-results", {"files": {"file": ("exame.pdf", pdf_com_texto("Exame"), "application/pdf")}}),
+    ("POST", "/patients/{paciente}/access-link", {}),
+    ("GET", "/consultations/", {}),
+    ("GET", "/consultations/{consulta}", {}),
+    ("PUT", "/consultations/{consulta}", {"json": {"laudo": "alterado pelo administrador"}}),
+    ("DELETE", "/consultations/{consulta}", {}),
+    ("GET", "/consultations/{consulta}/audio", {}),
+    ("POST", "/consultations/{consulta}/audio", {"files": {"file": ("gravacao.webm", BLOB_SINTETICO, "audio/webm")}}),
+    ("GET", "/consultations/{consulta}/prescriptions", {}),
+    ("GET", "/consultations/busca?termo=lombar", {}),
+    ("GET", "/prescriptions/", {}),
+    ("GET", "/prescriptions/{receita}", {}),
+    ("PUT", "/prescriptions/{receita}", {"json": {"titulo": "Alterada pelo administrador"}}),
+    ("DELETE", "/prescriptions/{receita}", {}),
+    ("GET", "/exam-requests/{pedido}", {}),
+    ("PUT", "/exam-requests/{pedido}", {"json": {"indicacao_clinica": "Alterada pelo administrador"}}),
+    ("DELETE", "/exam-requests/{pedido}", {}),
+    ("GET", "/exam-results/{resultado}", {}),
+    ("GET", "/exam-results/{resultado}/arquivo", {}),
+    ("DELETE", "/exam-results/{resultado}", {}),
+    ("GET", "/exam-results/busca?termo=hemograma", {}),
+    ("GET", "/me/patient", {}),
+    ("GET", "/me/consultations", {}),
+    ("GET", "/me/exam-requests", {}),
+    ("GET", "/me/exam-results", {}),
+    ("GET", "/me/exam-results/{resultado}/arquivo", {}),
+    ("GET", "/me/appointments", {}),
+    ("GET", f"/appointments?data={SEGUNDA}", {}),
+    ("PATCH", "/appointments/{agendamento}/status", {"json": {"status": "cancelado"}}),
+    ("GET", "/doctors", {}),
+]
+
+@pytest.mark.parametrize(
+    ("metodo", "path", "argumentos"),
+    ROTAS_CLINICAS_DO_ADMINISTRADOR,
+    ids=[f"{metodo} {path}" for metodo, path, _ in ROTAS_CLINICAS_DO_ADMINISTRADOR],
+)
+def test_administrador_recebe_403_no_conteudo_clinico_real_e_nada_muda(
+    cliente_admin: TestClient,
+    prontuario: dict[str, int],
+    sem_pipeline: Path,
+    pasta_de_documentos: Path,
+    metodo: str,
+    path: str,
+    argumentos: dict[str, object],
+) -> None:
+    agendamento = criar_agendamento(id_da_conta("medico."), prontuario["paciente"])
+    antes = estado_do_prontuario()
+    documentos_antes = sorted(pasta_de_documentos.iterdir())
+
+    resposta = cliente_admin.request(metodo, path.format(agendamento=agendamento, **prontuario), **argumentos)
+
+    assert resposta.status_code == 403
+    assert resposta.json() == CORPO_403
+    assert estado_do_prontuario() == antes
+    assert not sem_pipeline.exists() or list(sem_pipeline.iterdir()) == []
+    assert sorted(pasta_de_documentos.iterdir()) == documentos_antes
 
 @pytest.mark.parametrize(
     ("metodo", "path", "argumentos"),

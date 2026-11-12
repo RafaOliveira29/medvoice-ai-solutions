@@ -1,6 +1,6 @@
 from typing import Optional
 from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, Enum, Index, Integer, SmallInteger, String, func, true
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import column_property, relationship
 from app.database import Base
 from app.models.enums import Especialidade, Papel
 from app.utils.datetime import agora
@@ -12,6 +12,8 @@ class User(Base):
     name = Column(String, nullable=False)
     email = Column(String, nullable=False)
     password_hash = Column(String, nullable=True)
+    # calculado no SELECT: a tela do administrador sabe se a senha existe sem o hash chegar à resposta
+    tem_senha = column_property(password_hash.isnot(None))
     role = Column(
         Enum(
             Papel,

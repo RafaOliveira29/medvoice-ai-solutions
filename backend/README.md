@@ -119,6 +119,14 @@ python scripts/criar_usuario.py
 
 O script pede a senha de cada conta sem mostrá-la na tela (mínimo de 8 caracteres, no máximo 72 bytes, com confirmação) e grava só o hash bcrypt. A senha nunca vai por argumento nem fica em arquivo. Rodado de novo, ele não duplica nem altera quem já existe — nem pede a senha outra vez.
 
+A conta de **administrador** (gestão de contas e painel, sem acesso ao prontuário) também nasce só por script — nenhuma rota da API cria administrador:
+
+```bash
+python scripts/criar_admin.py
+```
+
+Ele pergunta o nome e o e-mail e pede a senha duas vezes, sem mostrá-la, com a mesma regra do `criar_usuario.py`. E-mail que já pertence a uma conta não é alterado. A senha nunca vai por argumento: quem roda o script é a pessoa que vai usar a conta. A carga de dados da demonstração vai passar a exigir também essa conta, como hoje exige as três acima.
+
 ## Dados da demonstração
 
 Com as três contas criadas, carregue a agenda da demonstração. Faça um `pg_dump` antes de rodar num banco com dados:

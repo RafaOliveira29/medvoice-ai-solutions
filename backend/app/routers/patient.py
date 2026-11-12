@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from typing import Annotated, List, Optional
 
 from app.database import get_db
-from app.dependencies.auth import require_medico, require_staff
+from app.dependencies.auth import require_cadastro, require_exclusao_de_ficha, require_medico, require_staff
 from app.dependencies.cache import sem_cache
 from app.dependencies.paginacao import LIMITE_MAXIMO
 from app.routers.consultation import LIMITE_PADRAO_DA_BUSCA, OFFSET_MAXIMO_DA_BUSCA
@@ -25,13 +25,13 @@ router = APIRouter(prefix="/patients", tags=["patients"])
 
 @router.post("/", response_model=PatientResponse, status_code=status.HTTP_201_CREATED)
 def create_patient(
-    patient: PatientCreate, usuario: CurrentUser = Depends(require_staff), db: Session = Depends(get_db)
+    patient: PatientCreate, usuario: CurrentUser = Depends(require_cadastro), db: Session = Depends(get_db)
 ):
     service = PatientService(db)
     return service.create_patient(patient)
 
 @router.get("/", response_model=List[PatientListResponse])
-def read_patients(usuario: CurrentUser = Depends(require_staff), db: Session = Depends(get_db)):
+def read_patients(usuario: CurrentUser = Depends(require_cadastro), db: Session = Depends(get_db)):
     service = PatientService(db)
     return service.get_all_patients()
 
@@ -41,15 +41,15 @@ def search_patients(
     termo: Optional[str] = Query(None, max_length=100),
     limit: int = Query(LIMITE_PADRAO_DA_BUSCA, ge=1, le=LIMITE_MAXIMO),
     offset: int = Query(0, ge=0, le=OFFSET_MAXIMO_DA_BUSCA),
-    usuario: CurrentUser = Depends(require_staff),
+    usuario: CurrentUser = Depends(require_cadastro),
     db: Session = Depends(get_db),
 ) -> BuscaPacientesResponse:
     return PatientService(db).buscar_pacientes(termo, limit, offset)
 
 @router.get("/{patient_id}", response_model=PatientResponse)
-def read_patient(patient_id: int, usuario: CurrentUser = Depends(require_staff), db: Session = Depends(get_db)):
+def read_patient(patient_id: int, usuario: CurrentUser = Depends(require_cadastro), db: Session = Depends(get_db)):
     service = PatientService(db)
-    return service.get_patient_by_id(patient_id, usuario)
+    return service.get_cadastro_by_id(patient_id, usuario)
 
 @router.get("/{patient_id}/consultations", response_model=List[ConsultationResponse])
 def read_patient_consultations(
@@ -118,13 +118,15 @@ def create_access_link(
 def update_patient(
     patient_id: int,
     patient: PatientUpdate,
-    usuario: CurrentUser = Depends(require_staff),
+    usuario: CurrentUser = Depends(require_cadastro),
     db: Session = Depends(get_db),
 ):
     service = PatientService(db)
     return service.update_patient(patient_id, patient, usuario)
 
 @router.delete("/{patient_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_patient(patient_id: int, usuario: CurrentUser = Depends(require_medico), db: Session = Depends(get_db)):
+def delete_patient(
+    patient_id: int, usuario: CurrentUser = Depends(require_exclusao_de_ficha), db: Session = Depends(get_db)
+):
     service = PatientService(db)
     service.delete_patient(patient_id, usuario)

@@ -18,7 +18,7 @@ from app.exceptions import (
     NotFoundError,
     PayloadTooLargeError,
 )
-from app.routers import appointment, auth, doctor, exam_request, exam_result, me, patient, consultation, prescription
+from app.routers import admin, appointment, auth, doctor, exam_request, exam_result, me, patient, consultation, prescription
 from app.services.consultation import encerrar_processamentos_interrompidos
 from app.utils.logs import configurar_log_da_aplicacao, instalar_mascara_no_access_log
 
@@ -100,6 +100,7 @@ app.include_router(exam_result.router, dependencies=SESSAO_OBRIGATORIA)
 app.include_router(me.router, dependencies=SESSAO_OBRIGATORIA)
 app.include_router(appointment.router, dependencies=SESSAO_OBRIGATORIA)
 app.include_router(doctor.router, dependencies=SESSAO_OBRIGATORIA)
+app.include_router(admin.router, dependencies=SESSAO_OBRIGATORIA)
 
 @app.get("/")
 def root():

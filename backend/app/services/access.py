@@ -20,6 +20,7 @@ from app.utils.mascara import mascarar_email
 MENSAGEM_PACIENTE_SEM_EMAIL = "O paciente precisa de e-mail cadastrado para receber o link"
 MENSAGEM_EMAIL_DE_OUTRA_CONTA = "Este e-mail já pertence a outra conta do sistema. Confira o e-mail cadastrado do paciente."
 MENSAGEM_SENHA_JA_CRIADA = "Este paciente já criou a senha e entra pela tela de login com o e-mail e a senha dele."
+MENSAGEM_CONTA_INATIVADA = "A conta deste paciente foi inativada pelo administrador e não recebe link de acesso."
 ASSUNTO_DO_LINK = "MedVoice: seu acesso ao portal do paciente"
 
 # o modo console só imprime no terminal do servidor: responder "enviado" afirmaria um e-mail que não saiu da máquina
@@ -69,6 +70,9 @@ class AccessService:
             self.patients.vincular_conta(patient, conta.id)
             return conta
         conta = self.users.get_by_id(patient.user_id)
+        # antes da senha: um link para a conta inativada não abriria nada, e "já criou a senha" esconderia o motivo
+        if not conta.is_active:
+            raise BusinessRuleError(MENSAGEM_CONTA_INATIVADA)
         if conta.password_hash is not None:
             raise BusinessRuleError(MENSAGEM_SENHA_JA_CRIADA)
         # a recepcionista corrigiu o e-mail da ficha: o login da conta acompanha, senão o paciente não entraria

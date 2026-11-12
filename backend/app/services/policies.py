@@ -71,6 +71,11 @@ def assert_pode_liberar_acesso(usuario: CurrentUser) -> None:
     if usuario.role not in (Papel.MEDICO, Papel.RECEPCIONISTA):
         raise ForbiddenError()
 
+# a gestão de contas é só do administrador; ele, por sua vez, não passa em nenhuma regra clínica acima
+def assert_pode_gerenciar_contas(usuario: CurrentUser) -> None:
+    if usuario.role is not Papel.ADMINISTRADOR:
+        raise ForbiddenError()
+
 def assert_pode_ver_paciente(usuario: CurrentUser, paciente_id: int) -> None:
     # médico e recepcionista atendem a clínica inteira; o paciente só enxerga o próprio prontuário
     if usuario.role in (Papel.MEDICO, Papel.RECEPCIONISTA):
@@ -80,6 +85,11 @@ def assert_pode_ver_paciente(usuario: CurrentUser, paciente_id: int) -> None:
             raise NotFoundError(MENSAGEM_PACIENTE_NAO_ENCONTRADO)
         return
     raise ForbiddenError()
+
+# só os dados cadastrais da ficha (nome, contato): o administrador entra aqui, mas nunca na regra do prontuário acima
+def assert_pode_ver_cadastro(usuario: CurrentUser) -> None:
+    if usuario.role not in (Papel.MEDICO, Papel.RECEPCIONISTA, Papel.ADMINISTRADOR):
+        raise ForbiddenError()
 
 def medico_da_agenda(usuario: CurrentUser, medico_id: Optional[int]) -> Optional[int]:
     # a recepção filtra a clínica inteira; None é "todos os médicos"
