@@ -239,8 +239,11 @@ describe('PrescriptionFormComponent — receituário', () => {
       await fixture.whenStable();
 
       expect(tela().querySelector('.receituario__salvo')?.textContent).toContain('Receita e pedido de exame salvos.');
-      expect(campo('Medicamento 1').disabled).toBe(true);
+      expect(todos('input, textarea')).toHaveLength(0);
+      expect(todos('.leitura .bloco h2').map(h => h.textContent)).toEqual(['Medicamentos', 'Pedido de exame']);
       expect(botao('Salvar')).toBeUndefined();
+      expect(botao('Editar')).toBeUndefined();
+      expect(botao('Cancelar')).toBeUndefined();
       expect(botao('Imprimir')).toBeDefined();
       expect(router.navigate).not.toHaveBeenCalled();
     });
@@ -276,6 +279,8 @@ describe('PrescriptionFormComponent — receituário', () => {
       pedidoHttp('POST', '/exam-requests').flush(pedido({ exames: [{ id: 1, descricao: 'Glicemia de jejum' }] }));
       await fixture.whenStable();
       expect(tela().querySelector('.receituario__salvo')?.textContent).toContain('Pedido de exame salvo.');
+      expect(todos('.leitura .bloco h2').map(h => h.textContent)).toEqual(['Pedido de exame']);
+      expect(todos('.leitura__lista li').map(li => li.textContent)).toEqual(['Glicemia de jejum']);
     });
 
     it('só com observações, a receita recebe o título "Receita" e a data', async () => {
@@ -388,21 +393,68 @@ describe('PrescriptionFormComponent — receituário', () => {
   });
 
   describe('edição da receita', () => {
-    it('receita antiga só com texto abre o texto nas observações, só com a coluna de medicamentos', async () => {
-      await abrir({ id: '3', prescriptionId: '5' }, { receita: receita({ titulo: 'Dipirona 500mg', conteudo: '1 comprimido de 6/6h' }) });
+    it('abre em leitura: o texto no lugar dos campos, com Imprimir e Editar para o médico que fez', async () => {
+      await abrir({ id: '3', prescriptionId: '5' }, {
+        consultas: CONSULTAS,
+        receita: receita({ titulo: 'Tratamento', conteudo: 'Beber água', itens: [{ id: 1, medicamento: 'Dipirona', posologia: '6/6 h' }], consultas: [CONSULTAS[0]] })
+      });
 
+      expect(tela().querySelector('h1')?.textContent).toBe('Receita');
+      expect(todos('input, textarea')).toHaveLength(0);
+      expect(tela().querySelector('.leitura__titulo')?.textContent).toBe('Tratamento');
+      expect(todos('.leitura__lista li').map(li => li.textContent)).toEqual(['Dipirona — 6/6 h']);
+      expect(tela().querySelector('.leitura__texto')?.textContent).toContain('Observações: Beber água');
+      expect(todos('.link-item--leitura .link-title')).toHaveLength(1);
+      expect(botao('Imprimir')).toBeDefined();
+      expect(botao('Editar')).toBeDefined();
+      expect(botao('Salvar')).toBeUndefined();
+      expect(tela().querySelector('.receituario__leitura')).toBeNull();
+    });
+
+    it('receita antiga só com texto: Editar abre o texto nas observações e salvar volta à leitura com a resposta', async () => {
+      await abrir({ id: '3', prescriptionId: '5' }, { receita: receita({ titulo: 'Dipirona 500mg', conteudo: '1 comprimido de 6/6h' }) });
+      expect(tela().querySelector('.leitura__vazio')?.textContent).toContain('Nenhum medicamento listado.');
+
+      await clicar('Editar');
+      expect(tela().querySelector('h1')?.textContent).toBe('Editar receita');
       expect(todos('.bloco h2').map(h => h.textContent)).toEqual(['Medicamentos']);
       expect(campo('Observações (opcional)').value).toBe('1 comprimido de 6/6h');
       expect(campo('Título da receita (opcional)').value).toBe('Dipirona 500mg');
-      expect(botao('Imprimir')).toBeDefined();
+      expect(botao('Imprimir')).toBeUndefined();
+      expect(botao('Editar')).toBeUndefined();
 
       await clicar('Salvar');
       const edicao = pedidoHttp('PUT', '/prescriptions/5');
       expect(edicao.request.body).toEqual({ titulo: 'Dipirona 500mg', conteudo: '1 comprimido de 6/6h', itens: [], consultation_ids: [] });
-      edicao.flush(receita());
+      edicao.flush(receita({ titulo: 'Dipirona 500mg', conteudo: 'Texto do servidor' }));
       await fixture.whenStable();
 
-      expect(router.navigate).toHaveBeenCalledWith(['/patients', 3], { queryParams: { aba: 'receituario' } });
+      expect(router.navigate).not.toHaveBeenCalled();
+      expect(tela().querySelector('h1')?.textContent).toBe('Receita');
+      expect(tela().querySelector('.receituario__salvo')?.textContent).toContain('Receita atualizada.');
+      expect(tela().querySelector('.leitura__texto')?.textContent).toContain('Texto do servidor');
+      expect(botao('Imprimir')).toBeDefined();
+
+      await clicar('Editar');
+      expect(tela().querySelector('.receituario__salvo')).toBeNull();
+    });
+
+    it('Cancelar descarta o que foi digitado e volta à leitura com o texto salvo, sem chamar o servidor', async () => {
+      await abrir({ id: '3', prescriptionId: '5' }, { receita: receita({ conteudo: 'Obs', itens: [{ id: 1, medicamento: 'Dipirona', posologia: '6/6 h' }] }) });
+
+      await clicar('Editar');
+      await escrever('Observações (opcional)', 'Mudança que não vale');
+      await escrever('Medicamento 1', 'Outro remédio');
+      await clicar('Cancelar');
+
+      expect(tela().querySelector('h1')?.textContent).toBe('Receita');
+      expect(tela().querySelector('.leitura__texto')?.textContent).toContain('Observações: Obs');
+      expect(todos('.leitura__lista li').map(li => li.textContent)).toEqual(['Dipirona — 6/6 h']);
+      expect(todos('.impressao .folha')[0].textContent).not.toContain('Outro remédio');
+
+      await clicar('Editar');
+      expect(campo('Observações (opcional)').value).toBe('Obs');
+      expect(campo('Medicamento 1').value).toBe('Dipirona');
     });
 
     it('receita com itens abre as linhas, e apagar as observações manda nulo', async () => {
@@ -410,6 +462,7 @@ describe('PrescriptionFormComponent — receituário', () => {
         receita: receita({ conteudo: 'Obs', itens: [{ id: 1, medicamento: 'Dipirona', posologia: '6/6 h' }, { id: 2, medicamento: 'Omeprazol', posologia: 'jejum' }] })
       });
 
+      await clicar('Editar');
       expect(todos('.linha--medicamento')).toHaveLength(2);
       expect(campo('Medicamento 2').value).toBe('Omeprazol');
       await escrever('Observações (opcional)', '  ');
@@ -426,17 +479,30 @@ describe('PrescriptionFormComponent — receituário', () => {
       await abrir({ id: '3', prescriptionId: '5' }, { usuario: OUTRO_MEDICO, receita: receita({ conteudo: 'Obs' }) });
 
       expect(tela().querySelector('.receituario__leitura')?.textContent).toContain('Só o médico que fez este documento pode alterá-lo');
+      expect(tela().querySelector('h1')?.textContent).toBe('Receita');
       expect(botao('Salvar')).toBeUndefined();
+      expect(botao('Editar')).toBeUndefined();
       expect(botao('Imprimir')).toBeDefined();
-      expect(campo('Observações (opcional)').disabled).toBe(true);
+      expect(tela().querySelector('.leitura__texto')?.textContent).toContain('Observações: Obs');
+      expect(todos('input, textarea')).toHaveLength(0);
       expect(todos('.botao--remover')).toHaveLength(0);
     });
   });
 
   describe('edição do pedido', () => {
-    it('abre só a coluna de exames, com a consulta do pedido marcada, e o PUT mantém os ids', async () => {
+    it('abre em leitura com os exames, a indicação e só o laudo vinculado; Editar abre a coluna de exames e o PUT mantém os ids', async () => {
       await abrir({ id: '3', requestId: '20' }, { consultas: [CONSULTAS[0], CONSULTAS[2]], pedido: pedido({ consultation_id: 3 }) });
 
+      expect(tela().querySelector('h1')?.textContent).toBe('Pedido de exame');
+      expect(todos('.leitura__lista li').map(li => li.textContent)).toEqual(['Hemograma', 'Ferritina']);
+      expect(tela().querySelector('.leitura__texto')?.textContent).toContain('Indicação clínica: Anemia');
+      expect(todos('.link-item--leitura .link-date').map(d => d.textContent)).toEqual([expect.stringContaining('Consulta #3')]);
+      expect(botao('Excluir pedido')).toBeDefined();
+      expect(todos('input, textarea')).toHaveLength(0);
+
+      await clicar('Editar');
+      expect(botao('Excluir pedido')).toBeUndefined();
+      expect(botao('Imprimir')).toBeUndefined();
       expect(todos('.bloco h2').map(h => h.textContent)).toEqual(['Pedido de exame']);
       expect(tela().querySelector('h1')?.textContent).toBe('Editar pedido de exame');
       expect(todos<HTMLInputElement>('.link-item input').map(c => c.checked)).toEqual([false, true]);
@@ -450,13 +516,21 @@ describe('PrescriptionFormComponent — receituário', () => {
 
       const edicao = pedidoHttp('PUT', '/exam-requests/20');
       expect(edicao.request.body).toEqual({ consultation_id: 3, indicacao_clinica: 'Anemia', exames: [{ id: 202, descricao: 'Ferritina' }, { descricao: 'TSH' }] });
-      edicao.flush(pedido());
+      edicao.flush(pedido({ consultation_id: 3, exames: [{ id: 202, descricao: 'Ferritina' }, { id: 203, descricao: 'TSH' }] }));
       await fixture.whenStable();
-      expect(router.navigate).toHaveBeenCalledWith(['/patients', 3], { queryParams: { aba: 'exames' } });
+      expect(router.navigate).not.toHaveBeenCalled();
+      expect(tela().querySelector('h1')?.textContent).toBe('Pedido de exame');
+      expect(tela().querySelector('.receituario__salvo')?.textContent).toContain('Pedido de exame atualizado.');
+      expect(todos('.leitura__lista li').map(li => li.textContent)).toEqual(['Ferritina', 'TSH']);
+      expect(todos('.impressao .folha li').map(li => li.textContent)).toEqual(['Ferritina', 'TSH']);
+
+      await clicar('Excluir pedido');
+      expect(tela().querySelector('.receituario__salvo')).toBeNull();
     });
 
     it('o 409 do servidor aparece no aviso e a tela fica', async () => {
       await abrir({ id: '3', requestId: '20' });
+      await clicar('Editar');
       todos<HTMLButtonElement>('.linha--exame .botao--remover')[0].click();
       await fixture.whenStable();
 
@@ -488,6 +562,7 @@ describe('PrescriptionFormComponent — receituário', () => {
 
       expect(tela().querySelector('h1')?.textContent).toBe('Pedido de exame');
       expect(botao('Salvar')).toBeUndefined();
+      expect(botao('Editar')).toBeUndefined();
       expect(botao('Excluir pedido')).toBeUndefined();
       expect(botao('Imprimir')).toBeDefined();
       expect(todos('.impressao .folha')).toHaveLength(1);
@@ -533,6 +608,7 @@ describe('PrescriptionFormComponent — receituário', () => {
 
     it('editar: o 401 mantém a edição; a mesma conta salva num único PUT', async () => {
       await abrir({ id: '3', prescriptionId: '5' }, { receita: receita({ titulo: 'Dipirona 500mg', conteudo: '1 comprimido de 6/6h' }) });
+      await clicar('Editar');
       await escrever('Título da receita (opcional)', 'Dipirona 1g');
 
       await clicar('Salvar');
@@ -543,10 +619,12 @@ describe('PrescriptionFormComponent — receituário', () => {
       await entrarDeNovo(MEDICA);
       const edicao = pedidoHttp('PUT', '/prescriptions/5');
       expect(edicao.request.body.titulo).toBe('Dipirona 1g');
-      edicao.flush(receita());
+      edicao.flush(receita({ titulo: 'Dipirona 1g', conteudo: '1 comprimido de 6/6h' }));
       await fixture.whenStable();
 
-      expect(router.navigate).toHaveBeenCalledWith(['/patients', 3], { queryParams: { aba: 'receituario' } });
+      expect(router.navigate).not.toHaveBeenCalled();
+      expect(tela().querySelector('.leitura__titulo')?.textContent).toBe('Dipirona 1g');
+      expect(tela().querySelector('.receituario__salvo')?.textContent).toContain('Receita atualizada.');
     });
 
     it('entrando com outra conta, não salva sozinho: o texto fica e o Salvar volta a valer', async () => {
