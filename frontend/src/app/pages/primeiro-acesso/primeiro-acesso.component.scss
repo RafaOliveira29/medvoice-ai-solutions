@@ -1,47 +1,38 @@
-$primary: #0284c7;
-$primary-hover: #0369a1;
-$surface: #ffffff;
-$border: #e2e8f0;
-$text-main: #0f172a;
-$text-muted: #64748b;
-$danger: #ef4444;
-$danger-bg: #fef2f2;
-
 .acesso-page {
   min-height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1.5rem 1rem;
+  padding: var(--mv-esp-5) var(--mv-esp-4);
 }
 
 .acesso-card {
   width: 100%;
   max-width: 440px;
-  background: $surface;
-  border: 1px solid $border;
-  border-radius: 1rem;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
-  padding: 1.5rem;
+  padding: var(--mv-esp-5);
+  background: var(--mv-cor-superficie);
+  border: 1px solid var(--mv-cor-borda);
+  border-radius: var(--mv-raio-lg);
+  box-shadow: var(--mv-sombra-1);
 
   h1 {
-    font-size: 1.375rem;
-    font-weight: 700;
-    color: $text-main;
-    margin-bottom: 0.5rem;
-    letter-spacing: -0.025em;
+    margin-bottom: var(--mv-esp-2);
+    color: var(--mv-cor-marinho);
+    font-size: var(--mv-texto-xl);
+    font-weight: var(--mv-peso-titulo);
+    line-height: 1.25;
   }
 
   p {
-    color: $text-muted;
-    font-size: 0.875rem;
-    line-height: 1.5;
     margin-bottom: 1.25rem;
+    color: var(--mv-cor-texto-suave);
+    font-size: var(--mv-texto-sm);
+    line-height: 1.5;
   }
 
   strong {
-    color: $text-main;
-    font-weight: 600;
+    color: var(--mv-cor-texto);
+    font-weight: var(--mv-peso-forte);
     overflow-wrap: anywhere;
   }
 }
@@ -49,72 +40,64 @@ $danger-bg: #fef2f2;
 .acesso-logo {
   display: flex;
   width: max-content;
-  margin-bottom: 1.5rem;
+  margin-bottom: var(--mv-esp-5);
 }
 
 .acesso-carregando {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1rem;
-  padding: 1.5rem 0;
+  gap: var(--mv-esp-4);
+  padding: var(--mv-esp-5) 0;
 
   p {
     margin: 0;
-  }
-
-  .spinner {
-    width: 2rem;
-    height: 2rem;
-    border: 3px solid $border;
-    border-top-color: $primary;
-    border-radius: 50%;
-    animation: spin 1s linear infinite;
   }
 }
 
 .acesso-passos {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--mv-esp-2);
   list-style: none;
-  margin-bottom: 1.5rem;
+  margin-bottom: var(--mv-esp-5);
 
   li {
     flex: 1;
-    padding-top: 0.5rem;
-    border-top: 3px solid $border;
-    font-size: 0.75rem;
-    color: #94a3b8;
+    padding-top: var(--mv-esp-2);
+    border-top: 3px solid var(--mv-cor-borda);
+    color: var(--mv-cor-texto-suave);
+    font-size: var(--mv-texto-xs);
 
     &.feito {
-      border-top-color: rgba($primary, 0.4);
-      color: $text-muted;
+      border-top-color: color-mix(in srgb, var(--mv-cor-primaria) 40%, transparent);
+      color: var(--mv-cor-texto);
     }
 
     &.atual {
-      border-top-color: $primary;
-      color: $primary;
-      font-weight: 600;
+      border-top-color: var(--mv-cor-primaria);
+      color: var(--mv-cor-primaria);
+      font-weight: var(--mv-peso-forte);
     }
   }
 }
 
-.acesso-detalhe {
-  padding: 0.75rem 1rem;
-  background: #f8fafc;
-  border-radius: 0.5rem;
+.acesso-card .acesso-detalhe {
+  padding: var(--mv-esp-3) var(--mv-esp-4);
+  border-radius: var(--mv-raio-md);
+  background: var(--mv-cor-neutro-suave);
+  color: var(--mv-cor-texto);
 }
 
 .acesso-form {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: var(--mv-esp-4);
 }
 
 .form-row {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 1rem;
+  gap: var(--mv-esp-4);
 }
 
 .form-group {
@@ -123,35 +106,38 @@ $danger-bg: #fef2f2;
   gap: 0.375rem;
 
   label {
-    font-size: 0.875rem;
-    font-weight: 500;
-    color: #334155;
+    color: var(--mv-cor-texto);
+    font-size: var(--mv-texto-sm);
+    font-weight: var(--mv-peso-medio);
   }
 
-  input, select, textarea {
+  input,
+  select,
+  textarea {
     width: 100%;
-    padding: 0.625rem 0.875rem;
-    border: 1px solid $border;
-    border-radius: 0.5rem;
-    // 16 px no celular: com fonte menor, o Safari do iPhone aproxima a tela ao focar o campo.
-    font-size: 1rem;
-    outline: none;
-    transition: all 0.2s;
-    color: $text-main;
-    background: $surface;
+    min-height: 2.75rem;
+    padding: var(--mv-esp-2) 0.875rem;
+    border: 1px solid var(--mv-cor-borda-campo);
+    border-radius: var(--mv-raio-md);
+    background: var(--mv-cor-superficie);
+    color: var(--mv-cor-texto);
     font-family: inherit;
+    // 16 px no celular: com fonte menor, o Safari do iPhone aproxima a tela ao focar o campo.
+    font-size: var(--mv-texto-md);
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
 
     &::placeholder {
-      color: #94a3b8;
+      color: var(--mv-cor-texto-suave);
     }
 
     &:focus {
-      border-color: $primary;
-      box-shadow: 0 0 0 3px rgba($primary, 0.1);
+      border-color: var(--mv-cor-primaria);
+      box-shadow: var(--mv-foco);
     }
 
     &.is-invalid {
-      border-color: $danger;
+      border-color: var(--mv-cor-perigo);
     }
   }
 
@@ -160,24 +146,18 @@ $danger-bg: #fef2f2;
   }
 
   .error-message {
-    font-size: 0.75rem;
-    color: $danger;
+    color: var(--mv-cor-perigo);
+    font-size: var(--mv-texto-xs);
   }
 
   .form-hint {
-    font-size: 0.75rem;
-    color: $text-muted;
+    color: var(--mv-cor-texto-suave);
+    font-size: var(--mv-texto-xs);
   }
 }
 
 .form-error-alert {
-  padding: 0.75rem 1rem;
-  margin-bottom: 1rem;
-  background-color: $danger-bg;
-  color: #b91c1c;
-  border-radius: 0.5rem;
-  font-size: 0.875rem;
-  font-weight: 500;
+  margin-bottom: var(--mv-esp-4);
 
   .acesso-form & {
     margin-bottom: 0;
@@ -185,60 +165,28 @@ $danger-bg: #fef2f2;
 }
 
 .btn-primary {
-  display: flex;
-  align-items: center;
-  justify-content: center;
   width: 100%;
-  padding: 0.75rem 1.5rem;
-  border: 1px solid transparent;
-  border-radius: 0.5rem;
-  background: $primary;
-  color: white;
-  font-weight: 500;
-  font-size: 0.875rem;
-  cursor: pointer;
-  transition: background 0.2s;
-
-  &:hover:not(:disabled) {
-    background: $primary-hover;
-  }
-
-  &:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-  }
 }
 
 .acesso-acoes {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
-  margin-top: 1.5rem;
+  gap: var(--mv-esp-3);
+  margin-top: var(--mv-esp-5);
 }
 
 .btn-secundario {
-  display: flex;
-  justify-content: center;
-  padding: 0.75rem 1.5rem;
-  border: 1px solid $border;
-  border-radius: 0.5rem;
-  background: $surface;
-  color: $text-muted;
-  font-weight: 500;
-  font-size: 0.875rem;
+  width: 100%;
+  color: var(--mv-cor-texto-suave);
 
   &:hover {
-    color: $text-main;
+    color: var(--mv-cor-texto);
   }
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
 }
 
 @media (min-width: 480px) {
   .acesso-card {
-    padding: 2rem;
+    padding: var(--mv-esp-6);
   }
 
   .form-row {
@@ -248,6 +196,6 @@ $danger-bg: #fef2f2;
   .form-group input,
   .form-group select,
   .form-group textarea {
-    font-size: 0.875rem;
+    font-size: var(--mv-texto-sm);
   }
 }

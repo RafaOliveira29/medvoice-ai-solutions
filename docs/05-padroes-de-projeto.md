@@ -1,6 +1,6 @@
 # 05 — Padrões de Projeto e Arquitetura
 
-**Última atualização:** 2026-11-11
+**Última atualização:** 2026-11-12
 
 Os padrões abaixo foram **verificados no código-fonte** (não apenas na documentação).
 
@@ -315,6 +315,8 @@ O que aparece em mais de uma tela vive no `styles.scss` como classe global com o
 - **`mv-selo`** com `--primario`, `--sucesso`, `--alerta`, `--perigo` e `--info`; o selo sempre traz texto, a cor nunca é a única pista.
 - **`mv-aviso`** (alerta por padrão; `--sucesso`, `--info` e `--perigo`), **`mv-icone-circulo`** (`--alerta`, `--perigo`), **`mv-estado`** (carregando, erro e vazio) com o **`mv-carregador`**, e as já existentes `mv-abas`/`mv-aba` e `mv-paginacao`.
 - As páginas de status (`/sem-acesso` e a de rota inexistente) usam só `status-page`/`status-card` e essas classes, sem SCSS próprio.
+- **Nenhuma tela tem cor própria:** fora do `styles.scss`, nenhum SCSS declara variável de cor nem usa o azul antigo; a transparência sai de `color-mix(in srgb, var(--token) N%, transparent)`. As cores de status do agendamento vêm de um mapa só, `components/_status-agendamento.scss` (agendado em informação, confirmado na primária, realizado em sucesso, cancelado neutro, falta em alerta), usado pelo cartão do dia, pela Semana e pelo Mês.
+- **Classe do teste ao lado da `mv-*`:** quando o spec procura um nome de classe (`btn-primary`, `botao--remover`, `status-badge`), o template mantém esse nome junto da classe global (`mv-botao mv-botao--primario btn-primary`), sem regra de cor no componente; o spec só muda de seletor quando o nome antigo some.
 
 ### Outros padrões observados
 - **Container/Presentational** (Smart vs Dumb Components).

@@ -7,16 +7,16 @@
 
     <div class="receituario__acoes">
       @if (podeExcluirPedido()) {
-        <button type="button" class="botao botao--perigo" (click)="pedirExclusaoDoPedido()">Excluir pedido</button>
+        <button type="button" class="mv-botao mv-botao--perigo" (click)="pedirExclusaoDoPedido()">Excluir pedido</button>
       }
       @if (podeImprimir()) {
-        <button type="button" class="botao botao--secundario" (click)="printPrescription()">
+        <button type="button" class="mv-botao mv-botao--secundario" (click)="printPrescription()">
           <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
           Imprimir
         </button>
       }
       @if (!somenteLeitura()) {
-        <button type="button" class="botao botao--primario" (click)="salvar()" [disabled]="isSaving() || isLoading() || hasError() || sessionExpired()">
+        <button type="button" class="mv-botao mv-botao--primario" (click)="salvar()" [disabled]="isSaving() || isLoading() || hasError() || sessionExpired()">
           {{ isSaving() ? 'Salvando...' : 'Salvar' }}
         </button>
       }
@@ -38,7 +38,7 @@
     <div class="receituario__aviso" role="alert">
       <p>{{ aviso() }}</p>
       @if (etapaQueFalhou() === 'pedido') {
-        <button type="button" class="botao botao--secundario" (click)="tentarPedidoDeNovo()" [disabled]="isSaving()">Tentar de novo</button>
+        <button type="button" class="mv-botao mv-botao--secundario" (click)="tentarPedidoDeNovo()" [disabled]="isSaving()">Tentar de novo</button>
       }
     </div>
   }
@@ -64,7 +64,7 @@
     } @else if (hasError()) {
       <div class="receituario__estado" role="alert">
         <p>Não foi possível carregar os dados.</p>
-        <button type="button" class="botao botao--secundario" (click)="loadData()">Tentar novamente</button>
+        <button type="button" class="mv-botao mv-botao--secundario" (click)="loadData()">Tentar novamente</button>
       </div>
     } @else {
       @if (somenteLeitura() && !salvo()) {
@@ -91,13 +91,13 @@
                     <input type="text" class="campo__entrada" [value]="linha.posologia" (input)="mudarMedicamento(linha.chave, 'posologia', $event)" maxlength="500" [disabled]="somenteLeitura()" placeholder="Ex.: 1 cápsula de 8/8 h por 7 dias" />
                   </label>
                   @if (!somenteLeitura()) {
-                    <button type="button" class="botao botao--remover" (click)="removerMedicamento(linha.chave)" [attr.aria-label]="'Remover o medicamento ' + (i + 1)">Remover</button>
+                    <button type="button" class="mv-botao mv-botao--perigo botao--remover" (click)="removerMedicamento(linha.chave)" [attr.aria-label]="'Remover o medicamento ' + (i + 1)">Remover</button>
                   }
                 </li>
               }
             </ol>
             @if (!somenteLeitura()) {
-              <button type="button" class="botao botao--secundario bloco__adicionar" (click)="adicionarMedicamento()" [disabled]="medicamentos().length >= itensMaximos">+ Adicionar medicamento</button>
+              <button type="button" class="mv-botao mv-botao--secundario bloco__adicionar" (click)="adicionarMedicamento()" [disabled]="medicamentos().length >= itensMaximos">+ Adicionar medicamento</button>
             }
             <label class="campo">
               <span>Observações (opcional)</span>
@@ -117,13 +117,13 @@
                     <input type="text" class="campo__entrada" [value]="linha.descricao" (input)="mudarExame(linha.chave, $event)" maxlength="200" [disabled]="somenteLeitura()" placeholder="Ex.: Hemograma completo" />
                   </label>
                   @if (!somenteLeitura()) {
-                    <button type="button" class="botao botao--remover" (click)="removerExame(linha.chave)" [attr.aria-label]="'Remover o exame ' + (i + 1)">Remover</button>
+                    <button type="button" class="mv-botao mv-botao--perigo botao--remover" (click)="removerExame(linha.chave)" [attr.aria-label]="'Remover o exame ' + (i + 1)">Remover</button>
                   }
                 </li>
               }
             </ol>
             @if (!somenteLeitura()) {
-              <button type="button" class="botao botao--secundario bloco__adicionar" (click)="adicionarExame()" [disabled]="exames().length >= examesMaximos">+ Adicionar exame</button>
+              <button type="button" class="mv-botao mv-botao--secundario bloco__adicionar" (click)="adicionarExame()" [disabled]="exames().length >= examesMaximos">+ Adicionar exame</button>
             }
             <label class="campo">
               <span>Indicação clínica (opcional)</span>
