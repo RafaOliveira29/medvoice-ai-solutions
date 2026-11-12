@@ -112,7 +112,13 @@
 
     <nav class="mv-paginacao" aria-label="Páginas da lista de pacientes" *ngIf="!hasError() && total() > 0">
       <p class="mv-paginacao__resumo" aria-live="polite">{{ resumo() }}</p>
-      <div class="mv-paginacao__botoes" *ngIf="total() > limite">
+      <label class="mv-paginacao__por-pagina" *ngIf="mostraPorPagina()">
+        <span>Por página</span>
+        <select #campoPorPagina (change)="escolherPorPagina(campoPorPagina.value)">
+          <option *ngFor="let opcao of opcoesPorPagina" [value]="opcao" [selected]="opcao === porPagina()">{{ opcao }}</option>
+        </select>
+      </label>
+      <div class="mv-paginacao__botoes" *ngIf="total() > porPagina()">
         <button type="button" class="mv-paginacao__botao" [disabled]="!temAnterior()" (click)="paginaAnterior()">Anterior</button>
         <button type="button" class="mv-paginacao__botao" [disabled]="!temProxima()" (click)="proximaPagina()">Próxima</button>
       </div>
