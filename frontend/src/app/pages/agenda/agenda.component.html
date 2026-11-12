@@ -4,11 +4,17 @@
       <h1>{{ titulo() }}</h1>
       <p class="mv-cabecalho-pagina__subtitulo agenda__dia">{{ rotuloDoPeriodo() }}</p>
     </div>
-    @if (papel() !== 'medico') {
+  </header>
+
+  @if (papel() !== 'medico') {
+    <div class="agenda__acao">
       <a routerLink="/agendar" class="mv-botao mv-botao--primario agenda__agendar">Agendar consulta</a>
-    }
-    @if (papel() === 'recepcionista') {
-      <label class="agenda__medico">
+    </div>
+  }
+
+  @if (papel() === 'recepcionista') {
+    <div class="agenda__filtros" role="group" aria-label="Filtros da agenda">
+      <label class="agenda__filtro agenda__medico">
         <span>Médico</span>
         <select (change)="aoEscolherMedico($event)">
           @if (!exigeMedico()) {
@@ -19,26 +25,28 @@
           </option>
         </select>
       </label>
-    }
-  </header>
-
-  @if (temVisoes()) {
-    <div class="agenda__visoes" role="group" aria-label="Visão da agenda">
-      @for (opcao of visoes; track opcao.valor) {
-        <button
-          type="button"
-          class="agenda__visao"
-          [attr.aria-pressed]="visao() === opcao.valor"
-          (click)="escolherVisao(opcao.valor)">{{ opcao.rotulo }}</button>
-      }
     </div>
   }
 
-  <div class="agenda__navegacao">
-    <button type="button" class="agenda__seta" [attr.aria-label]="navegacao().anterior" (click)="anterior()">‹</button>
-    <button type="button" class="agenda__hoje" [disabled]="mostraHoje()" (click)="irParaHoje()">Hoje</button>
-    <button type="button" class="agenda__seta" [attr.aria-label]="navegacao().proximo" (click)="proximo()">›</button>
-    <input type="date" class="agenda__data" aria-label="Escolher a data" [value]="diaSelecionado()" (change)="aoEscolherData($event)" />
+  <div class="agenda__barra">
+    @if (temVisoes()) {
+      <div class="agenda__visoes" role="group" aria-label="Visão da agenda">
+        @for (opcao of visoes; track opcao.valor) {
+          <button
+            type="button"
+            class="agenda__visao"
+            [attr.aria-pressed]="visao() === opcao.valor"
+            (click)="escolherVisao(opcao.valor)">{{ opcao.rotulo }}</button>
+        }
+      </div>
+    }
+
+    <div class="agenda__navegacao">
+      <button type="button" class="agenda__seta" [attr.aria-label]="navegacao().anterior" (click)="anterior()">‹</button>
+      <button type="button" class="agenda__hoje" (click)="irParaHoje()">Hoje</button>
+      <button type="button" class="agenda__seta" [attr.aria-label]="navegacao().proximo" (click)="proximo()">›</button>
+      <input type="date" class="agenda__data" aria-label="Escolher a data" [value]="diaSelecionado()" (change)="aoEscolherData($event)" />
+    </div>
   </div>
 
   @if (visao() === 'dia') {
@@ -75,36 +83,48 @@
     }
 
     @case ('pronto') {
-      @if (papel(); as papel) {
+      @if (visao() === 'dia') {
+        <ng-container *ngTemplateOutlet="cartoesDoDia"></ng-container>
+      } @else {
         @if (visao() === 'semana') {
           <app-agenda-semana
             [dias]="semana()"
             [agendamentos]="agendamentos()"
             [hoje]="hoje()"
-            (escolher)="abrirDia($event)"></app-agenda-semana>
-        } @else if (visao() === 'mes') {
+            [selecionado]="diaSelecionado()"
+            (escolher)="mostrarDia($event)"></app-agenda-semana>
+        } @else {
           <app-agenda-mes
             [dia]="diaSelecionado()"
             [agendamentos]="agendamentos()"
             [hoje]="hoje()"
-            (escolher)="abrirDia($event)"></app-agenda-mes>
-        } @else if (doDia().length === 0) {
-          <p class="mv-cartao agenda__estado agenda__vazio">Nenhum agendamento em {{ rotuloDoDia() }}.</p>
-        } @else {
-          <ul class="agenda__lista">
-            <li *ngFor="let agendamento of doDia(); trackBy: porId">
-              <app-appointment-card
-                [agendamento]="agendamento"
-                [papel]="papel"
-                [agora]="agora()"
-                [ocupado]="emAndamento().has(agendamento.id)"
-                (confirmar)="confirmar(agendamento)"
-                (cancelar)="cancelar(agendamento)"
-                (marcarFalta)="marcarFalta(agendamento)"></app-appointment-card>
-            </li>
-          </ul>
+            [selecionado]="diaSelecionado()"
+            (escolher)="mostrarDia($event)"></app-agenda-mes>
         }
+        <section class="agenda__do-dia" aria-labelledby="agenda-titulo-do-dia">
+          <h2 #tituloDoDia id="agenda-titulo-do-dia" class="agenda__titulo-do-dia" tabindex="-1">Agendamentos de {{ rotuloDoDia() }}</h2>
+          <ng-container *ngTemplateOutlet="cartoesDoDia"></ng-container>
+        </section>
       }
     }
   }
 </section>
+
+<ng-template #cartoesDoDia>
+  @if (doDia().length === 0) {
+    <p class="mv-cartao agenda__estado agenda__vazio">Nenhum agendamento em {{ rotuloDoDia() }}.</p>
+  } @else if (papel(); as papel) {
+    <ul class="agenda__lista">
+      <li *ngFor="let agendamento of doDia(); trackBy: porId">
+        <app-appointment-card
+          [agendamento]="agendamento"
+          [papel]="papel"
+          [agora]="agora()"
+          [ocupado]="emAndamento().has(agendamento.id)"
+          (confirmar)="confirmar(agendamento)"
+          (cancelar)="cancelar(agendamento)"
+          (marcarFalta)="marcarFalta(agendamento)"></app-appointment-card>
+      </li>
+    </ul>
+  }
+</ng-template>

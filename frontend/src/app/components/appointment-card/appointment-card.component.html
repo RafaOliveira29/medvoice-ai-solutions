@@ -5,7 +5,11 @@
   </header>
 
   <div class="agendamento__pessoas">
-    @if (papel() !== 'paciente') {
+    @if (papel() === 'medico') {
+      <p class="agendamento__paciente">
+        <a class="agendamento__perfil" [routerLink]="['/patients', agendamento().paciente_id]">{{ agendamento().paciente_nome ?? '—' }}</a>
+      </p>
+    } @else if (papel() === 'recepcionista') {
       <p class="agendamento__paciente">{{ agendamento().paciente_nome ?? '—' }}</p>
     }
     @if (papel() !== 'medico') {

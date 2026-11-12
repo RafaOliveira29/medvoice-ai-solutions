@@ -1,5 +1,17 @@
-import { Component, ChangeDetectionStrategy, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
-import { NgFor } from '@angular/common';
+import {
+  Component,
+  ChangeDetectionStrategy,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  OnInit,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+  viewChild
+} from '@angular/core';
+import { NgFor, NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -67,7 +79,7 @@ const RELOGIO_MS = 60_000;
 @Component({
   selector: 'app-agenda',
   standalone: true,
-  imports: [NgFor, RouterLink, AgendaMesComponent, AgendaSemanaComponent, AppointmentCardComponent, FaixaDeDiasComponent],
+  imports: [NgFor, NgTemplateOutlet, RouterLink, AgendaMesComponent, AgendaSemanaComponent, AppointmentCardComponent, FaixaDeDiasComponent],
   templateUrl: './agenda.component.html',
   styleUrls: ['./agenda.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -79,6 +91,8 @@ export class AgendaComponent implements OnInit {
   private readonly agenda = inject(AppointmentService);
   private readonly medicosService = inject(DoctorService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly tituloDoDia = viewChild<ElementRef<HTMLElement>>('tituloDoDia');
   private carregamento: Subscription | null = null;
   private periodoCarregado: string | null = null;
 
@@ -121,10 +135,6 @@ export class AgendaComponent implements OnInit {
     return visao === 'semana' ? intervaloDaSemana(this.diaSelecionado()) : this.rotuloDoDia();
   });
   readonly navegacao = computed(() => NAVEGACAO[this.visao()]);
-  readonly mostraHoje = computed(() => {
-    const [inicio, fim] = this.periodo();
-    return this.visao() === 'dia' ? this.diaSelecionado() === this.hoje() : inicio <= this.hoje() && this.hoje() <= fim;
-  });
   readonly mensagemSemMedicos = computed(() => `Nenhum médico cadastrado para mostrar ${this.visao() === 'mes' ? 'o mês' : 'a semana'}.`);
   // Semana e mês da recepção são de um médico só: somar agendas mostraria horários de pessoas diferentes como se fossem um.
   readonly exigeMedico = computed(() => this.papel() === 'recepcionista' && this.visao() !== 'dia');
@@ -184,19 +194,21 @@ export class AgendaComponent implements OnInit {
 
   escolherDia(dia: string): void {
     this.diaSelecionado.set(dia);
+    this.gravarNaUrl();
     this.recarregarSeMudou();
   }
 
   escolherVisao(visao: Visao): void {
     if (!this.temVisoes() || visao === this.visao()) return;
     this.visao.set(visao);
-    void this.router.navigate([], { relativeTo: this.rota, queryParams: { visao }, queryParamsHandling: 'merge', replaceUrl: true });
+    this.gravarNaUrl();
     this.recarregarSeMudou();
   }
 
-  abrirDia(dia: string): void {
-    this.diaSelecionado.set(dia);
-    this.escolherVisao('dia');
+  // Na Semana e no Mês o dia tocado abre embaixo da grade; o foco desce até ele para quem usa teclado ou leitor de tela.
+  mostrarDia(dia: string): void {
+    this.escolherDia(dia);
+    afterNextRender(() => this.tituloDoDia()?.nativeElement.focus(), { injector: this.injector });
   }
 
   anterior(): void {
@@ -303,6 +315,13 @@ export class AgendaComponent implements OnInit {
   private chaveDoPeriodo(): string {
     const [inicio, fim] = this.periodo();
     return `${inicio}|${fim}|${this.medicoId() ?? ''}`;
+  }
+
+  // Hoje e a visão Dia são o padrão e ficam fora da URL; o paciente não tem visões.
+  private gravarNaUrl(): void {
+    const dia = this.diaSelecionado() === this.hoje() ? null : this.diaSelecionado();
+    const visao = this.temVisoes() && this.visao() !== 'dia' ? this.visao() : null;
+    void this.router.navigate([], { relativeTo: this.rota, queryParams: { dia, visao }, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
   private visaoPedida(): Visao {

@@ -86,10 +86,22 @@ describe('AgendaSemanaComponent', () => {
     const botoes = Array.from(tela.querySelectorAll<HTMLButtonElement>('.semana__abrir'));
 
     expect(botoes.map(botao => botao.getAttribute('aria-current'))).toEqual([null, null, 'date', null, null, null, null]);
-    expect(botoes[2].getAttribute('aria-label')).toBe('qua, 04/11: 2 agendamentos. Abrir o dia');
+    expect(botoes[2].getAttribute('aria-label')).toBe('qua, 04/11: 2 agendamentos. Ver os agendamentos do dia');
 
     botoes[4].click();
 
     expect(escolhidos).toEqual(['2026-11-06']);
+  });
+
+  it('marca o dia escolhido, sem confundir com o de hoje', () => {
+    const botoes = (): HTMLButtonElement[] => Array.from(tela.querySelectorAll<HTMLButtonElement>('.semana__abrir'));
+
+    expect(botoes().map(botao => botao.getAttribute('aria-pressed'))).toEqual(Array(7).fill('false'));
+    fixture.componentRef.setInput('selecionado', '2026-11-06');
+    fixture.detectChanges();
+
+    expect(botoes().map(botao => botao.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'false', 'false', 'true', 'false', 'false']);
+    expect(dias().map(dia => dia.classList.contains('is-selecionado'))).toEqual([false, false, false, false, true, false, false]);
+    expect(dias()[2].classList.contains('is-hoje')).toBe(true);
   });
 });
