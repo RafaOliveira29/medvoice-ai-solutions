@@ -126,12 +126,12 @@ describe('ExamesDoPacienteComponent', () => {
     expect(exames[1].querySelector('.resultado')).toBeNull();
   });
 
-  it('Novo pedido leva ao receituário; o pedido do próprio médico abre para editar, o de outro para ver e imprimir', () => {
+  it('Novo pedido leva ao receituário; todo pedido abre para ver e imprimir, do próprio médico ou de outro', () => {
     carregar([PEDIDO, { ...PEDIDO, id: 11, medico_id: 4, medico_nome: 'Paulo Lima', medico_crm: null }], []);
 
     expect(raiz().querySelector('.exames__novo-pedido')?.getAttribute('href')).toBe('/patients/5/prescriptions/new');
     const links = todos('.pedido__abrir');
-    expect(links.map(l => l.textContent)).toEqual(['Editar ou imprimir', 'Ver e imprimir']);
+    expect(links.map(l => l.textContent)).toEqual(['Ver e imprimir', 'Ver e imprimir']);
     expect(links.map(l => l.getAttribute('href'))).toEqual(['/patients/5/exam-requests/10/edit', '/patients/5/exam-requests/11/edit']);
     expect(todos('.pedido__medico')[1].textContent).toBe('Paulo Lima');
   });
