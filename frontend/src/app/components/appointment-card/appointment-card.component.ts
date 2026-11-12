@@ -1,7 +1,7 @@
 import { Component, ChangeDetectionStrategy, computed, input, output, signal } from '@angular/core';
 import { DatePipe, NgClass } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { Appointment, ROTULO_ORIGEM_AGENDAMENTO, ROTULO_STATUS_AGENDAMENTO } from '../../models/appointment.model';
+import { Appointment, ROTULO_ORIGEM_AGENDAMENTO, ROTULO_STATUS_AGENDAMENTO, podeReagendar } from '../../models/appointment.model';
 import { ROTULO_ESPECIALIDADE } from '../../models/doctor.model';
 import { Papel } from '../../models/enums';
 import { ORIGEM_AGENDA } from '../../utils/atendimento';
@@ -58,8 +58,11 @@ export class AppointmentCardComponent {
     return this.papel() === 'paciente' && agendamento.status === 'agendado' && this.agora().getTime() < new Date(agendamento.inicio).getTime();
   });
 
+  readonly podeReagendar = computed(() => this.papel() === 'recepcionista' && podeReagendar(this.agendamento(), this.agora()));
+
   readonly temAcoes = computed(
-    () => this.podeAtender() || this.podeVerLaudo() || this.podeConfirmar() || this.mostraFalta() || this.podeCancelar()
+    () =>
+      this.podeAtender() || this.podeVerLaudo() || this.podeConfirmar() || this.mostraFalta() || this.podeReagendar() || this.podeCancelar()
   );
 
   confirmarCancelamento(): void {

@@ -1,0 +1,134 @@
+.reagendar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mv-esp-4);
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 1.25rem var(--mv-esp-4) var(--mv-esp-6);
+}
+
+.reagendar__voltar {
+  align-self: flex-start;
+}
+
+.reagendar__cabecalho {
+  margin-bottom: 0;
+}
+
+.reagendar__estado {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--mv-esp-3);
+  padding: 1.25rem;
+  color: var(--mv-cor-texto-suave);
+}
+
+.reagendar__bloqueado p {
+  color: var(--mv-cor-texto);
+}
+
+.passo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mv-esp-3);
+  padding: 1.25rem;
+
+  h2 {
+    color: var(--mv-cor-marinho);
+    font-size: var(--mv-texto-md);
+    font-weight: var(--mv-peso-forte);
+  }
+
+  > .mv-botao {
+    align-self: flex-start;
+  }
+}
+
+.atual {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mv-esp-2);
+  margin: 0;
+}
+
+.atual__linha {
+  display: grid;
+  grid-template-columns: minmax(5.5rem, auto) 1fr;
+  gap: var(--mv-esp-3);
+
+  dt {
+    color: var(--mv-cor-texto-suave);
+    font-size: var(--mv-texto-sm);
+  }
+
+  dd {
+    margin: 0;
+    color: var(--mv-cor-texto);
+    font-weight: var(--mv-peso-medio);
+    overflow-wrap: anywhere;
+  }
+}
+
+.passo__nota,
+.passo__vazio {
+  color: var(--mv-cor-texto-suave);
+  font-size: 0.95rem;
+}
+
+.passo__semana {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mv-esp-2);
+  color: var(--mv-cor-texto-suave);
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.seta {
+  flex-shrink: 0;
+  width: 2.75rem;
+  min-height: 2.75rem;
+  border: 1px solid var(--mv-cor-borda-campo);
+  border-radius: var(--mv-raio-md);
+  background: var(--mv-cor-superficie);
+  color: var(--mv-cor-texto);
+  font-size: 1.25rem;
+  cursor: pointer;
+
+  &:not(:disabled):hover {
+    border-color: var(--mv-cor-primaria);
+    background: var(--mv-cor-primaria-suave);
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+}
+
+.passo__falha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mv-esp-3);
+}
+
+.troca {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--mv-esp-2) var(--mv-esp-3);
+  color: var(--mv-cor-texto);
+}
+
+.troca__rotulo {
+  color: var(--mv-cor-texto-suave);
+  font-size: var(--mv-texto-sm);
+}
+
+.troca__seta {
+  color: var(--mv-cor-primaria);
+  font-weight: var(--mv-peso-forte);
+}

@@ -1,0 +1,126 @@
+<section class="reagendar">
+  <a class="mv-voltar reagendar__voltar" routerLink="/agenda" [queryParams]="voltarParams()">
+    <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+    Voltar para a agenda
+  </a>
+
+  <header class="mv-cabecalho-pagina reagendar__cabecalho">
+    <h1>Reagendar consulta</h1>
+  </header>
+
+  @switch (estado()) {
+    @case ('carregando') {
+      <p class="mv-cartao reagendar__estado" role="status">Carregando o agendamento...</p>
+    }
+
+    @case ('nao-encontrado') {
+      <div class="mv-cartao reagendar__estado" role="alert">
+        <p>Agendamento não encontrado.</p>
+        <a routerLink="/agenda" class="mv-botao mv-botao--secundario">Ver a agenda</a>
+      </div>
+    }
+
+    @case ('erro') {
+      <div class="mv-cartao reagendar__estado" role="alert">
+        <p>Não foi possível carregar o agendamento.</p>
+        <button type="button" class="mv-botao mv-botao--primario" (click)="carregar()">Tentar novamente</button>
+      </div>
+    }
+
+    @case ('pronto') {
+      @if (agendamento(); as agendamento) {
+        @if (aviso()) {
+          <div #avisoEl class="mv-aviso reagendar__aviso" role="alert" tabindex="-1">{{ aviso() }}</div>
+        }
+
+        <section class="mv-cartao passo" aria-labelledby="titulo-atual">
+          <h2 id="titulo-atual">Agendamento atual</h2>
+          <dl class="atual">
+            <div class="atual__linha">
+              <dt>Dia</dt>
+              <dd>{{ rotuloDoDia(diaAtual() ?? hoje) }}</dd>
+            </div>
+            <div class="atual__linha">
+              <dt>Horário</dt>
+              <dd>{{ hora(agendamento.inicio) }} – {{ hora(agendamento.fim) }}</dd>
+            </div>
+            <div class="atual__linha">
+              <dt>Médico</dt>
+              <dd>{{ medicoComEspecialidade() }}</dd>
+            </div>
+            <div class="atual__linha">
+              <dt>Paciente</dt>
+              <dd>{{ agendamento.paciente_nome ?? '—' }}</dd>
+            </div>
+          </dl>
+          <p class="passo__nota">{{ mensagemTrocaDePessoa }}</p>
+        </section>
+
+        @if (!reagendavel()) {
+          <div class="mv-cartao reagendar__estado reagendar__bloqueado" role="alert">
+            <p>{{ motivo() }}</p>
+            <a routerLink="/agenda" [queryParams]="voltarParams()" class="mv-botao mv-botao--secundario">Ver a agenda</a>
+          </div>
+        } @else {
+          <section class="mv-cartao passo" aria-labelledby="titulo-dia">
+            <h2 id="titulo-dia">Novo dia</h2>
+            <div class="passo__semana">
+              <button type="button" class="seta" aria-label="Semana anterior" [disabled]="!podeVoltarSemana()" (click)="semanaAnterior()">‹</button>
+              <span>{{ rotuloDoDia(semana()[0]) }} a {{ rotuloDoDia(semana()[6]) }}</span>
+              <button type="button" class="seta" aria-label="Próxima semana" (click)="proximaSemana()">›</button>
+            </div>
+            <app-faixa-de-dias
+              [dias]="semana()"
+              [selecionado]="dia() ?? ''"
+              [hoje]="hoje"
+              (escolher)="escolherDia($event)"></app-faixa-de-dias>
+          </section>
+
+          @if (dia(); as dia) {
+            <section class="mv-cartao passo" aria-labelledby="titulo-horario">
+              <h2 id="titulo-horario">Novo horário · {{ rotuloDoDia(dia) }}</h2>
+              @if (carregandoHorarios()) {
+                <p class="passo__vazio" role="status">Carregando os horários...</p>
+              } @else if (falhaNosHorarios()) {
+                <div class="passo__falha" role="alert">
+                  <p>Não foi possível carregar os horários.</p>
+                  <button type="button" class="mv-botao mv-botao--secundario" (click)="carregarHorarios()">Tentar novamente</button>
+                </div>
+              } @else {
+                <app-slot-picker
+                  [horarios]="horarios()"
+                  [selecionado]="horario()"
+                  [desabilitado]="enviando()"
+                  (escolher)="escolherHorario($event)"></app-slot-picker>
+              }
+            </section>
+          }
+
+          @if (horario()) {
+            <section class="mv-cartao passo" aria-labelledby="titulo-confirmar">
+              <h2 id="titulo-confirmar">Confirmar</h2>
+              <p class="troca">
+                <span class="troca__item"><span class="troca__rotulo">De </span>{{ de() }}</span>
+                <span class="troca__seta" aria-hidden="true"> → </span>
+                <span class="troca__item"><span class="troca__rotulo">Para </span><strong>{{ para() }}</strong></span>
+              </p>
+              <button type="button" class="mv-botao mv-botao--primario" [disabled]="!podeConfirmar()" (click)="pedirConfirmacao($event)">Confirmar reagendamento</button>
+            </section>
+          }
+        }
+      }
+    }
+  }
+</section>
+
+@if (confirmando()) {
+  <app-confirmacao-modal
+    titulo="Confirme o reagendamento"
+    rotuloConfirmar="Reagendar"
+    rotuloCancelar="Voltar e alterar"
+    rotuloOcupado="Reagendando..."
+    [linhas]="resumo()"
+    [ocupado]="enviando()"
+    (confirmar)="confirmar()"
+    (cancelar)="cancelarConfirmacao()"></app-confirmacao-modal>
+}

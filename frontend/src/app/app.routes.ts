@@ -56,6 +56,11 @@ export const routes: Routes = [
     canActivate: [papelGuard('paciente', 'recepcionista')]
   },
   {
+    path: 'agenda/:id/reagendar',
+    loadComponent: () => import('./pages/reagendar/reagendar.component').then(m => m.ReagendarComponent),
+    canActivate: [papelGuard('recepcionista')]
+  },
+  {
     path: 'buscar-laudos',
     loadComponent: () => import('./pages/consultation-search/consultation-search.component').then(m => m.ConsultationSearchComponent),
     canActivate: [medico]

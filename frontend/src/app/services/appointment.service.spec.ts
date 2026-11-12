@@ -161,4 +161,30 @@ describe('AppointmentService', () => {
     expect(pedido.request.method).toBe('PATCH');
     expect(pedido.request.body).toEqual({ status: 'cancelado' });
   });
+
+  it('a recepção lê um agendamento por id em /appointments/{id}', () => {
+    let recebido: Appointment | undefined;
+
+    servicoDo('recepcionista').buscar(12).subscribe(agendamento => (recebido = agendamento));
+    const pedido = controle.expectOne(`${API}/appointments/12`);
+    pedido.flush(AGENDAMENTO);
+
+    expect(pedido.request.method).toBe('GET');
+    expect(pedido.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
+    expect(recebido).toEqual(AGENDAMENTO);
+  });
+
+  it('a recepção reagenda em /appointments/{id}/horario com o corpo só com o início, intacto', () => {
+    const inicio = '2026-11-09T13:30:00-03:00';
+    let recebido: Appointment | undefined;
+
+    servicoDo('recepcionista').reagendar(12, inicio).subscribe(agendamento => (recebido = agendamento));
+    const pedido = controle.expectOne(`${API}/appointments/12/horario`);
+    pedido.flush({ ...AGENDAMENTO, inicio: '2026-11-09T16:30:00Z' });
+
+    expect(pedido.request.method).toBe('PATCH');
+    expect(pedido.request.body).toStrictEqual({ inicio });
+    expect(Object.keys(pedido.request.body as object)).toEqual(['inicio']);
+    expect(recebido?.inicio).toBe('2026-11-09T16:30:00Z');
+  });
 });

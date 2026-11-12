@@ -32,6 +32,7 @@ const CAMINHOS_DAS_ROTAS = routes
 
 const ROTAS_CLINICAS = [
   '/agenda',
+  '/agenda/5/reagendar',
   '/agendar',
   '/buscar-laudos',
   '/patients/5/consultations/new',
@@ -247,6 +248,10 @@ describe('rotas por papel', () => {
       ['/agendar', 'paciente', '/agendar'],
       ['/agendar', 'recepcionista', '/agendar'],
       ['/agendar', 'medico', '/sem-acesso'],
+      ['/agenda/5/reagendar', 'recepcionista', '/agenda/5/reagendar'],
+      ['/agenda/5/reagendar', 'medico', '/sem-acesso'],
+      ['/agenda/5/reagendar', 'paciente', '/sem-acesso'],
+      ['/agenda/5/reagendar', null, '/login?returnUrl=%2Fagenda%2F5%2Freagendar'],
       ['/buscar-laudos', 'medico', '/buscar-laudos'],
       ['/buscar-laudos', 'recepcionista', '/sem-acesso'],
       ['/buscar-laudos', 'paciente', '/sem-acesso'],
