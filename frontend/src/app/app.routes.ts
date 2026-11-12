@@ -9,10 +9,12 @@ import { authGuard, papelGuard, publicOnlyGuard } from './guards/auth.guard';
 import { perfilPacienteGuard } from './guards/perfil-paciente.guard';
 import { AuthService } from './services/auth.service';
 
-const staff = papelGuard('medico', 'recepcionista');
 const medico = papelGuard('medico');
 const paciente = papelGuard('paciente');
+const administrador = papelGuard('administrador');
+const cadastro = papelGuard('medico', 'recepcionista', 'administrador');
 const receituario = () => import('./pages/prescription-form/prescription-form.component').then(m => m.PrescriptionFormComponent);
+const adminConta = () => import('./pages/admin-conta/admin-conta.component').then(m => m.AdminContaComponent);
 const primeiroAcesso = () => import('./pages/primeiro-acesso/primeiro-acesso.component').then(m => m.PrimeiroAcessoComponent);
 
 export const routes: Routes = [
@@ -23,6 +25,11 @@ export const routes: Routes = [
   },
   { path: 'acesso/:token', loadComponent: primeiroAcesso, canActivate: [publicOnlyGuard] },
   { path: 'acesso', loadComponent: primeiroAcesso, canActivate: [publicOnlyGuard] },
+  {
+    path: 'redefinir-senha/:token',
+    loadComponent: () => import('./pages/redefinir-senha/redefinir-senha.component').then(m => m.RedefinirSenhaComponent),
+    canActivate: [publicOnlyGuard]
+  },
   {
     path: 'portal',
     loadComponent: () => import('./pages/portal/portal.component').then(m => m.PortalComponent),
@@ -41,7 +48,7 @@ export const routes: Routes = [
   {
     path: 'agenda',
     loadComponent: () => import('./pages/agenda/agenda.component').then(m => m.AgendaComponent),
-    canActivate: [authGuard]
+    canActivate: [papelGuard('medico', 'recepcionista', 'paciente')]
   },
   {
     path: 'agendar',
@@ -54,6 +61,18 @@ export const routes: Routes = [
     canActivate: [medico]
   },
   {
+    path: 'admin',
+    loadComponent: () => import('./pages/admin-painel/admin-painel.component').then(m => m.AdminPainelComponent),
+    canActivate: [administrador]
+  },
+  {
+    path: 'admin/usuarios',
+    loadComponent: () => import('./pages/admin-usuarios/admin-usuarios.component').then(m => m.AdminUsuariosComponent),
+    canActivate: [administrador]
+  },
+  { path: 'admin/usuarios/novo', loadComponent: adminConta, canActivate: [administrador] },
+  { path: 'admin/usuarios/:id/editar', loadComponent: adminConta, canActivate: [administrador] },
+  {
     path: 'sem-acesso',
     loadComponent: () => import('./pages/access-denied/access-denied.component').then(m => m.AccessDeniedComponent),
     canActivate: [authGuard]
@@ -61,10 +80,10 @@ export const routes: Routes = [
   {
     path: 'patients',
     loadComponent: () => import('./pages/patient-list/patient-list.component').then(m => m.PatientListComponent),
-    canActivate: [staff]
+    canActivate: [cadastro]
   },
-  { path: 'patients/new', component: PatientFormComponent, canActivate: [staff] },
-  { path: 'patients/edit/:id', component: PatientFormComponent, canActivate: [staff] },
+  { path: 'patients/new', component: PatientFormComponent, canActivate: [cadastro] },
+  { path: 'patients/edit/:id', component: PatientFormComponent, canActivate: [cadastro] },
   {
     path: 'patients/:id',
     loadComponent: () => import('./pages/patient-profile/patient-profile.component').then(m => m.PatientProfileComponent),

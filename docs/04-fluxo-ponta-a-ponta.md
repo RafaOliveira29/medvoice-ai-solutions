@@ -102,12 +102,13 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 
 | Rota | Quem | Entrada | Resposta |
 |------|------|---------|----------|
-| `GET /appointments?data_inicio=&data_fim=[&medico_id=]` | médico, recepção | dias `AAAA-MM-DD` no fuso da clínica, de 1 a 31 dias inclusivos (o bastante para um mês inteiro) | **200** lista de agendamentos (abaixo), por início · **400** período inválido · **403** médico pedindo a agenda de outro |
+| `GET /appointments?data_inicio=&data_fim=[&medico_id=][&status=...]` | médico, recepção | dias `AAAA-MM-DD` no fuso da clínica, de 1 a 31 dias inclusivos (o bastante para um mês inteiro); `status` opcional e repetível | **200** lista de agendamentos (abaixo), por início · **400** período ausente, pela metade ou inválido, ou paginação sem paciente · **403** médico pedindo a agenda de outro · **422** status fora da lista |
+| `GET /appointments?paciente_id=[&medico_id=][&status=...][&data_inicio=&data_fim=][&limit=&offset=]` | médico, recepção | o paciente; período opcional (os dois juntos, sem o teto de 31 dias); `limit` de 1 a 100 (padrão 50) e `offset` até 1.000.000 | **200** o histórico do paciente, do mais recente ao mais antigo, em páginas · **400** período pela metade ou fim antes do início · **403** · **422** |
 | `POST /appointments` | recepção | `{"medico_id", "paciente_id", "inicio"}` (`inicio` com fuso) | **201** o agendamento, com origem `recepcao` · **404** · **409** · **422** |
 | `PATCH /appointments/{id}/status` | recepção | `{"status"}` | **200** o agendamento · **400** · **403** · **404** · **409** |
 | `GET /appointments/{id}` | recepção | — | **200** o agendamento · **403** · **404** |
 | `PATCH /appointments/{id}/horario` | recepção | `{"inicio"}` (com fuso; nenhum outro campo) | **200** o mesmo agendamento, no horário novo · **400** mesmo horário · **403** · **404** · **409** · **422** |
-| `GET /me/appointments?data_inicio=&data_fim=` | paciente | igual ao da equipe | **200** só os do próprio prontuário |
+| `GET /me/appointments?data_inicio=&data_fim=[&status=...]` | paciente | igual ao da equipe, com `status` opcional e repetível (sem lista por paciente nem paginação) | **200** só os do próprio prontuário |
 | `POST /me/appointments` | paciente | `{"medico_id", "inicio"}` | **201** com origem `paciente` |
 | `PATCH /me/appointments/{id}/status` | paciente | `{"status": "cancelado"}` | **200** · **404** se não for dele |
 | `GET /doctors[?specialty=]` | os três perfis | especialidade opcional | **200** `[{"id", "name", "specialty"}]`, por nome · **422** especialidade fora da lista |
@@ -116,7 +117,8 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 - **Os médicos que aparecem:** só as contas de médico ativas, com id, nome e especialidade e mais nada: um paciente entra por um link de e-mail, e nada dos dados de funcionário (e-mail, CRM, situação da conta) chega a ele. Não há rota de especialidades: a tela tira as opções da própria lista, e só aparece especialidade que tem médico.
 - **Os horários livres:** só início e fim, nunca quem ocupa os outros horários (a consulta ao banco lê só o início e o status dos agendamentos do dia, sem o paciente). Um horário agendado ou confirmado some da lista; cancelado, volta. Para o **paciente** o corte é agora + `AGENDA_ANTECEDENCIA_MIN`; para a equipe, o horário que ainda não começou — a mesma regra do agendamento, e todo horário oferecido é aceito por ele. Dia que já passou, além de `AGENDA_DIAS_FUTUROS_MAX` ou sem janela de atendimento devolve **200** com a lista vazia: para a tela é um dia sem horário, não um erro.
 - **O agendamento devolvido:** `{"id", "inicio", "fim", "status", "origem", "medico_id", "medico_nome", "medico_especialidade", "paciente_id", "paciente_nome", "consultation_id"}`, com as datas em ISO-8601 com fuso.
-- **Escopo:** a recepção vê a agenda da clínica inteira e filtra por médico; o médico vê só a própria — sem `medico_id`, a dele; com o id de outro, **403** `{"detail": "Você só pode ver a própria agenda."}` (nunca trocado em silêncio pelo dele); o paciente, só pelo `/me`, só os do próprio prontuário.
+- **Filtros:** `status` repete-se para pedir mais de um (`?status=faltou&status=cancelado`); sem ele vêm todos, e um valor fora da lista dá **422**. Sem `paciente_id`, a agenda é a do período, como sempre: período ausente → **400** `"Informe o período (de 1 a 31 dias) ou o paciente."`; só uma das datas → **400** `"Informe o início e o fim do período."`; `limit` ou `offset` → **400** `"A paginação só vale na lista de um paciente."` (a lista do período vem inteira, então a paginação seria ignorada, e é recusada). Com `paciente_id`, vem todo o histórico do paciente (ou o do período, se vierem as duas datas, sem o teto de 31 dias), do mais recente ao mais antigo, em páginas de `limit` (padrão 50, até 100) a partir de `offset`. Paciente inexistente → **200** com a lista vazia, sem revelar se o id existe.
+- **Escopo:** a recepção vê a agenda da clínica inteira e filtra por médico e por paciente, combinados; o médico vê só a própria — sem `medico_id`, a dele; com o id de outro, **403** `{"detail": "Você só pode ver a própria agenda."}` (nunca trocado em silêncio pelo dele); o filtro por paciente também passa por essa regra, então o médico vê o histórico do paciente só com ele mesmo; o paciente, só pelo `/me`, só os do próprio prontuário.
 - **Agendar:** o `fim` sai da duração da consulta do médico, a origem sai da rota e quem criou sai da sessão. O início tem de ser um horário da grade do médico (as janelas de atendimento), ainda não começado e até `AGENDA_DIAS_FUTUROS_MAX` dias à frente; para o **paciente**, também com a antecedência de `AGENDA_ANTECEDENCIA_MIN` minutos (a recepção encaixa quem está no balcão em qualquer horário que ainda não começou). Médico inexistente ou inativo e paciente inexistente → **404**. As três recusas de horário são **409**, cada uma com a sua mensagem — a tela mostra o `detail` e recarrega os horários:
   - `"Esse horário acabou de ser ocupado."` — outro agendamento ativo do mesmo médico no mesmo início, inclusive quando dois pedidos chegam ao mesmo tempo (o banco decide pelo índice único parcial);
   - `"Esse horário não está mais disponível."` — fora da grade, já começado, sem a antecedência ou além do prazo;
@@ -213,31 +215,37 @@ O médico envia o **PDF** de um laudo emitido fora da clínica, e ele entra no m
 
 As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`). Quem não está logado vai para `/login`, guardando a tela pedida.
 
-| Tela | Médico | Recepcionista | Paciente |
-|------|:------:|:-------------:|:--------:|
-| `/` (início) | vai para `/agenda` | vai para `/agenda` | vai para `/portal` |
-| Agenda (`/agenda`) — a mesma tela, três leituras | ✅ a própria | ✅ de todos os médicos | ✅ a própria |
-| Agendar (`/agendar`) | sem acesso | ✅ para um paciente | ✅ para si |
-| Buscar laudos (`/buscar-laudos`) | ✅ os próprios | sem acesso | sem acesso |
-| Lista, cadastro e edição de paciente (`/patients`, `/patients/new`, `/patients/edit/:id`) | ✅ | ✅ | sem acesso |
-| Perfil do paciente (`/patients/:id`, com histórico clínico, receituário e exames) | ✅ | vai para a **edição do cadastro** (`/patients/edit/:id`) | sem acesso |
-| Consulta (iniciar, gravar, processar, importar laudo, laudo) e receita | ✅ | sem acesso | sem acesso |
-| Portal do paciente (`/portal`)¹ | sem acesso | sem acesso | ✅ |
-| Meus exames do paciente (`/portal/exames`)¹ | sem acesso | sem acesso | ✅ |
-| Meus dados do paciente (`/portal/meus-dados`)¹ | sem acesso | sem acesso | ✅ |
-| Primeiro acesso do paciente (`/acesso/:token`), aberto **sem sessão** | vai para `/agenda` | vai para `/agenda` | vai para `/portal` |
+| Tela | Médico | Recepcionista | Paciente | Administrador |
+|------|:------:|:-------------:|:--------:|:-------------:|
+| `/` (início) | vai para `/agenda` | vai para `/agenda` | vai para `/portal` | vai para `/admin` |
+| Painel do administrador (`/admin`) | sem acesso | sem acesso | sem acesso | ✅ |
+| Usuários (`/admin/usuarios`) | sem acesso | sem acesso | sem acesso | ✅ |
+| Nova conta e edição de conta (`/admin/usuarios/novo`, `/admin/usuarios/:id/editar`) | sem acesso | sem acesso | sem acesso | ✅ |
+| Agenda (`/agenda`) — a mesma tela, três leituras | ✅ a própria | ✅ de todos os médicos | ✅ a própria | sem acesso |
+| Agendar (`/agendar`) | sem acesso | ✅ para um paciente | ✅ para si | sem acesso |
+| Buscar laudos (`/buscar-laudos`) | ✅ os próprios | sem acesso | sem acesso | sem acesso |
+| Lista, cadastro e edição de paciente (`/patients`, `/patients/new`, `/patients/edit/:id`) | ✅ | ✅ | sem acesso | ✅ só o cadastro (sem colunas de consultas, sem "Gerar acesso", com **Excluir ficha**) |
+| Perfil do paciente (`/patients/:id`, com histórico clínico, receituário e exames) | ✅ | vai para a **edição do cadastro** (`/patients/edit/:id`) | sem acesso | vai para a **edição do cadastro** (`/patients/edit/:id`) |
+| Consulta (iniciar, gravar, processar, importar laudo, laudo) e receita | ✅ | sem acesso | sem acesso | sem acesso |
+| Portal do paciente (`/portal`)¹ | sem acesso | sem acesso | ✅ | sem acesso |
+| Meus exames do paciente (`/portal/exames`)¹ | sem acesso | sem acesso | ✅ | sem acesso |
+| Meus dados do paciente (`/portal/meus-dados`)¹ | sem acesso | sem acesso | ✅ | sem acesso |
+| Primeiro acesso do paciente (`/acesso/:token`), aberto **sem sessão** | vai para `/agenda` | vai para `/agenda` | vai para `/portal` | vai para `/admin` |
+| Redefinir a senha (`/redefinir-senha/:token`), aberto **sem sessão** | vai para `/agenda` | vai para `/agenda` | vai para `/portal` | vai para `/admin` |
 
 - **"Sem acesso"** é a tela `/sem-acesso`: "Seu perfil não tem acesso a esta área", com "Voltar ao início" — em vez de uma tela em branco ou de dados de outro perfil.
 - **A recepcionista** clica num paciente da lista e cai direto no formulário de cadastro: ela edita os dados do paciente, mas não vê laudos nem receitas.
+- **O administrador** também cai no formulário de cadastro ao abrir um paciente. Na lista, o subtítulo fala só do cadastro e as colunas **Consultas** e **Última Consulta** somem. No formulário, a situação do acesso ao portal aparece em texto (**Acesso ativo** ou **Sem acesso ao portal**), sem o "Gerar acesso" — o link do paciente continua com a recepção e o médico —, e **Excluir ficha** pede confirmação e chama `DELETE /patients/{id}`: **204** volta para a lista; **409** (ficha com histórico) mostra o motivo no próprio modal e tira o botão de excluir. A recepção continua sem excluir ficha.
 - **Endereço que não existe** cai na página 404, com "Voltar ao início".
-- **O administrador** já entra pela API (o login devolve `role: "administrador"`), mas as telas e o menu dele ainda não existem no frontend.
+- **O administrador** entra no **Painel** (`/admin`), gerencia as contas em **Usuários** (`/admin/usuarios`) e, em qualquer tela clínica (agenda, agendar, busca, perfil, consulta, laudo, receita, pedido e portal), cai em "sem acesso"; "Voltar ao início" o leva de volta ao painel. A API recusa o mesmo com 403, como rede de segurança. A sessão dele sobrevive ao recarregar a página, como a dos outros perfis.
+- **Falha fechada:** toda rota de tela lista os perfis que entram, um a um (`papelGuard`); a agenda também (médico, recepção e paciente), então um perfil novo começa sem acesso a ela. Um teste percorre a tabela de rotas inteira como administrador e exige que ele só fique nas telas permitidas a ele: uma rota nova sem a lista de perfis derruba o teste.
 - ¹ O Início do portal mostra os laudos liberados; Meus exames, os pedidos de exame e o envio do PDF do resultado; e Meus dados, o cadastro do paciente (ver "As telas do portal", acima). Os agendamentos dele ficam na agenda (`/agenda`, "Meus agendamentos" no menu).
 
 **O menu lateral também muda com o perfil** (`components/sidebar`), e só aparece com sessão — a tela de login não tem menu:
 
-| Médico | Recepcionista | Paciente |
-|--------|---------------|----------|
-| **Agenda** · **Pacientes** · **Buscar laudos** | **Agenda geral** · **Pacientes** · **Novo paciente** | **Início** · **Meus agendamentos** · **Meus exames** · **Meus dados** |
+| Médico | Recepcionista | Paciente | Administrador |
+|--------|---------------|----------|---------------|
+| **Agenda** · **Pacientes** · **Buscar laudos** | **Agenda geral** · **Pacientes** · **Novo paciente** | **Início** · **Meus agendamentos** · **Meus exames** · **Meus dados** | **Painel** · **Usuários** · **Pacientes** (só o cadastro; nenhuma entrada clínica) |
 
 - Fica aceso o item da tela aberta; dentro do perfil e das consultas de um paciente, "Pacientes" continua aceso.
 - O rodapé mostra o nome e o perfil de quem entrou e o botão **Sair**, que chama o `POST /auth/logout` e, mesmo se ele falhar (sessão já vencida ou servidor fora do ar) ou não responder em 5 segundos, limpa a sessão da aba e vai para `/login` — o botão nunca fica preso em "saindo".
@@ -264,6 +272,52 @@ A tela `pages/prescription-form` serve a três endereços, todos só do médico:
 - **Impressão:** só a folha sai no papel — o cabeçalho com o médico e o CRM (da resposta do servidor), o paciente e a data; os itens numerados; as observações ou a indicação; e a linha de assinatura. Com receita e pedido, cada um sai numa folha (`break-before: page`).
 - **Sessão vencida ao salvar:** o mesmo login na própria tela da receita antiga, sem perder o que foi digitado.
 
+### O painel do administrador (frontend)
+
+A tela `pages/admin-painel` (`/admin`, só do administrador) pede `GET /admin/painel` e mostra só números, nunca conteúdo clínico:
+
+- **Contas:** um cartão por perfil (Médicos, Recepção, Pacientes, Administradores) com as contas ativas em destaque e, abaixo, as inativas e as sem senha.
+- **Pacientes e exames:** as fichas de paciente (com quantas têm acesso ao portal) e os resultados de exame guardados.
+- **Agendamentos de hoje** e **Consultas por situação:** a contagem por status, com o total.
+
+Enquanto carrega, mostra o carregador; se o pedido falha, "Não foi possível carregar o painel." com **Tentar novamente**. Os cartões se reorganizam pela largura da área (container query): dois por linha no celular e na tela de 768 px com o menu aberto.
+
+### A gestão de usuários (`/admin/usuarios`, frontend)
+
+A tela `pages/admin-usuarios` (só do administrador) lista as contas por `GET /admin/users`:
+
+- **Filtros na URL:** abas **Médicos**, **Recepção**, **Pacientes**, **Administradores** e **Todos** (`?role=`) e o seletor **Situação** — Ativos, Inativos ou Todos (`?ativo=true|false`). Sem parâmetro, nada é filtrado; um valor desconhecido vale como "todos". Trocar a aba ou a situação muda a URL e lista de novo, e as setas, Home e End andam entre as abas.
+- **Cada linha:** nome, e-mail, papel, o registro do médico (especialidade, CRM e minutos por consulta) e a situação em texto e ícone — **Ativo** ou **Inativo**, e **Sem senha** quando a conta ainda não criou a senha. No computador é uma tabela; abaixo de 1000 px de área (container query: celular, 768 px com o menu aberto) cada conta vira um cartão.
+- **Ações conforme o papel da conta** (o mesmo contrato do servidor):
+
+| Conta | Ações |
+|-------|-------|
+| Médico ou recepção | **Editar** · **Inativar** ou **Ativar** · **Gerar link de senha** (só ativa e sem senha) · **Excluir** |
+| Paciente | **Inativar** ou **Ativar** (o acesso dele nasce na ficha, pelo "Gerar acesso") |
+| Administrador | nenhuma: "Conta de administrador" |
+
+- **Inativar e ativar** trocam a linha pela resposta do servidor, sem recarregar a lista, e o foco fica no botão. Reativar uma conta sem senha volta a oferecer o **Gerar link de senha** e avisa que falta a senha: inativar invalida os links pendentes, então é preciso um link novo. Recusa do servidor (409, 400) aparece num alerta acima da lista.
+- **Gerar link de senha** abre um modal que pede `POST /admin/users/{id}/link-de-senha`: o e-mail mascarado, a validade (30 minutos) e o resultado do envio; o link com **Copiar** só aparece se o servidor o devolver (modo de demonstração). O 409 (conta com senha, inativa ou acima de 3 links na hora) e o 400 aparecem no próprio modal.
+- **Nova conta** fica no topo da lista e leva à criação (abaixo).
+- **Excluir, com dupla confirmação:** o primeiro passo explica que só se exclui conta sem nenhum registro e oferece **Inativar em vez disso**; o segundo pede o e-mail da conta, e o **Excluir** fica desabilitado até o digitado conferir (sem diferenciar maiúsculas e sem os espaços das pontas, a mesma conferência do servidor). O texto digitado vai como `confirmacao` no `DELETE /admin/users/{id}`. **204** tira a linha e leva o foco ao aviso "Conta de … excluída."; **400** aparece no modal; **409** (conta com registros) mostra o motivo e troca o **Excluir** por **Inativar a conta**. Fechar um modal devolve o foco ao botão que o abriu.
+
+### Criar e editar conta (`/admin/usuarios/novo` e `/admin/usuarios/:id/editar`, frontend)
+
+A tela `pages/admin-conta` serve aos dois endereços, só do administrador:
+
+- **Campos:** nome (2 a 100 caracteres) e e-mail; o **papel** só se escolhe ao criar — **Médico(a)** ou **Recepção** — e depois aparece em texto, porque não muda. Para o médico entram **especialidade**, **CRM** no formato `123456-SP` (de 4 a 7 números, hífen e a UF, conferido antes de enviar) e **duração da consulta**, de 10 a 240 minutos (padrão 30). A conta de recepção não leva nenhum desses três: os campos saem da tela e do pedido.
+- **Criar** (`POST /admin/users`): a conta nasce **sem senha**, e a tela abre a edição dela com o aviso "Conta criada sem senha" e o **Gerar link de senha** (o mesmo modal da lista).
+- **Editar** (`GET` e `PUT /admin/users/{id}`): manda nome e e-mail e, para o médico, especialidade, CRM e duração; o papel nunca vai no corpo. Salvo, mostra "Alterações salvas." na própria tela. O quadro **Acesso** mostra a situação (Ativo ou Inativo, Senha criada ou Sem senha) e oferece o link só para a conta ativa e sem senha; a inativa pede para ser ativada antes. Conta de paciente ou de administrador não abre formulário: a do paciente se edita pela ficha, e a de administrador não é alterada por aqui.
+- **Erros:** o **400** e o **409** mostram o texto do servidor (e-mail ou CRM de outra conta, médico sem CRM); o **422** diz qual campo o servidor recusou (o nome, o e-mail, o CRM ou a duração), sem repetir o valor.
+
+### Redefinir a senha (`/redefinir-senha/:token`, frontend)
+
+O link do e-mail — gerado pelo **Gerar link de senha** do administrador ou pelo "esqueci a senha" de uma conta de equipe sem senha — abre a tela pública `pages/redefinir-senha` (só sem sessão; quem já está logado vai para a própria tela inicial, como no primeiro acesso):
+
+- **Nova senha** e **confirmação**, conferidas antes de enviar: no mínimo 8 caracteres, no máximo 72 bytes UTF-8 (letras acentuadas ocupam 2) e as duas iguais.
+- `POST /auth/redefinir-senha/{token}` com `{"nova_senha"}`, sem token de sessão. **204** → "Senha definida, entre pelo login.", com o botão para o login, e o formulário é limpo na hora; **401** → "Link inválido ou expirado." (usado, vencido ou de conta inativa), sem levar ao login nem mexer em sessão; **422** → a regra da senha.
+- O token fica só na URL e no pedido: não aparece no título, no texto da tela, em mensagem de erro nem no console.
+
 ### O perfil do paciente em abas e a aba Exames (frontend)
 
 O perfil (`pages/patient-profile`) abre com um **cabeçalho de ações**: o nome, a idade e o sexo do paciente e, ao lado, **Nova Consulta**, **Importar Laudo**, **Nova Receita** e **Editar**; **Excluir** fica separado das outras ações por um divisor e continua pedindo confirmação. No celular, e quando a área do perfil fica estreita (em 768 px com o menu aberto), as ações viram uma grade de botões inteiros, com Excluir por último.
@@ -280,22 +334,27 @@ A aba **Exames** (`components/exames-do-paciente`) só pede ao servidor quando �
 
 ### A agenda (`/agenda`, frontend)
 
-Uma tela só (`pages/agenda`) para os três perfis — é o início do médico e da recepcionista. O topo mostra o dia escolhido, os botões **‹ Hoje ›**, um campo de data e a **faixa da semana** (de segunda a domingo), com quantos agendamentos cada dia tem — agendados, confirmados e realizados; cancelados e faltas não contam. Embaixo, os agendamentos do dia em ordem de horário, cada um num cartão com o horário, o status (cor na lateral e no selo), quem agendou e quem é o outro lado.
+Uma tela só (`pages/agenda`) para os três perfis — é o início do médico e da recepcionista. A tela segue a organização padrão: o título (com o dia ou o período mostrado); embaixo, a ação principal (**Agendar consulta**, para a recepção e o paciente); embaixo, a linha de filtros (o **Médico**, para a recepção); depois, o seletor de visão e a navegação **‹ Hoje ›** com um campo de data. Na Dia vem a **faixa da semana** (de segunda a domingo), com quantos agendamentos cada dia tem — agendados, confirmados e realizados; cancelados e faltas não contam. Embaixo, os agendamentos do dia em ordem de horário, cada um num cartão com o horário, o status (cor na lateral e no selo), quem agendou e quem é o outro lado.
 
 | | Médico | Recepcionista | Paciente |
 |---|---|---|---|
-| O que vê | a própria agenda; o nome do paciente | a agenda de todos, com o seletor **Médico** ("Todos os médicos" ou um); paciente e médico | a própria agenda; o médico e a especialidade |
+| O que vê | a própria agenda; o nome do paciente, que leva ao perfil dele | a agenda de todos, com o seletor **Médico** ("Todos os médicos" ou um); paciente e médico | a própria agenda; o médico e a especialidade |
 | Ações | **Atender** (agendado ou confirmado, **só no dia do agendamento**: leva à gravação da consulta) · **Ver laudo** (realizado, quando a consulta existe) | **Confirmar presença** (agendado) · **Marcar falta** (agendado, só depois do fim do horário) · **Cancelar** (agendado ou confirmado) | **Cancelar** (agendado, antes do horário) |
 
-- **Dia, Semana ou Mês (médico e recepção):** acima das setas, o seletor **Dia | Semana | Mês** troca a leitura. Em todas as visões a contagem segue a mesma regra da faixa: agendados, confirmados e realizados; cancelados e faltas não contam. A **Semana** (`components/agenda-semana`) mostra os sete dias, de segunda a domingo, cada um com a contagem e a lista curta dos agendamentos (horário, paciente e status em texto e ícone; cancelados e faltas aparecem na lista com o selo, mas fora da contagem); em telas largas (área de 896 px ou mais, como um computador de 1280 px com o menu aberto) os dias ficam em sete colunas, e abaixo disso, um embaixo do outro. Tocar no dia abre a **Dia** dele. O **Mês** (`components/agenda-mes`) pede do dia 1 ao último dia do mês numa chamada só e, em área de 640 px ou mais, mostra a grade de segunda a domingo, com os dias de fora do mês apagados e sem toque; cada dia traz a contagem por status com ícone (por extenso a partir de 896 px de área; abaixo disso, a legenda acima da grade dá o nome de cada ícone, e o leitor de tela ouve tudo por extenso). Abaixo de 640 px (o celular), vira a lista só dos dias com agendamento, com a contagem por extenso, ou "Nenhum agendamento em novembro.". Tocar no dia abre a **Dia** dele. As setas andam um dia na Dia, sete na Semana e um mês no Mês (do dia 31 para um mês mais curto, para no último dia dele), com os rótulos de cada visão ("Dia anterior", "Próxima semana", "Mês anterior"…), e o topo mostra o período ("09/11 a 15/11", "novembro de 2026"). Semana e Mês são só leitura: as ações ficam nos cartões da Dia.
-- **A visão fica na URL:** trocar grava `?visao=dia`, `?visao=semana` ou `?visao=mes` sem criar entrada nova no histórico, então o F5 e o voltar de outra tela mantêm a visão; valor que não existe abre na Dia. O paciente não tem o seletor e fica sempre na Dia.
+- **Dia, Semana ou Mês (médico e recepção):** acima das setas, o seletor **Dia | Semana | Mês** troca a leitura. Em todas as visões a contagem segue a mesma regra da faixa: agendados, confirmados e realizados; cancelados e faltas não contam. A **Semana** (`components/agenda-semana`) mostra os sete dias, de segunda a domingo, cada um com a contagem e a lista curta dos agendamentos (horário, paciente e status em texto e ícone; cancelados e faltas aparecem na lista com o selo, mas fora da contagem); em telas largas (área de 896 px ou mais, como um computador de 1280 px com o menu aberto) os dias ficam em sete colunas, e abaixo disso, um embaixo do outro. O **Mês** (`components/agenda-mes`) pede do dia 1 ao último dia do mês numa chamada só e, em área de 640 px ou mais, mostra a grade de segunda a domingo, com os dias de fora do mês apagados e sem toque; cada dia traz a contagem por status com ícone (por extenso a partir de 896 px de área; abaixo disso, a legenda acima da grade dá o nome de cada ícone, e o leitor de tela ouve tudo por extenso). Abaixo de 640 px (o celular), vira a lista só dos dias com agendamento, com a contagem por extenso, ou "Nenhum agendamento em novembro.". As setas andam um dia na Dia, sete na Semana e um mês no Mês (do dia 31 para um mês mais curto, para no último dia dele), com os rótulos de cada visão ("Dia anterior", "Próxima semana", "Mês anterior"…), e o topo mostra o período ("09/11 a 15/11", "novembro de 2026").
+- **Tocar num dia mantém a visão:** na Semana e no Mês, o dia tocado fica marcado (sem se confundir com o de hoje) e os cartões dele, com as mesmas ações da Dia, aparecem embaixo da grade, sob o título "Agendamentos de qua, 04/11"; o foco desce até esse título. Ao abrir, o dia marcado é o de hoje (ou o da URL).
+- **Hoje é uma ação, não um filtro:** o botão fica sempre ativo, com o mesmo visual, e leva a visão escolhida (Dia, Semana ou Mês) para a data de hoje, sem trocar a visão.
+- **Filtros:** a **Situação** (Todas, Agendado, Confirmado, Realizado, Cancelado ou Faltou) vale para os três perfis — para o paciente, é o único filtro — e vai ao servidor como `status`, em qualquer visão. O médico e a recepção têm também o **Paciente**: um campo de busca pelo nome (`components/busca-de-paciente`, sobre `GET /patients/busca`, a partir de 2 letras, até 8 sugestões, pelas setas e Enter ou pelo clique). O escolhido vira um selo com o nome e o botão de limpar, que recebe o foco. Os filtros respeitam o que cada papel já vê: o médico continua só com a própria agenda, a recepção com a da clínica (o **Médico** escolhido continua valendo) e o paciente com as próprias, sem nunca mandar id de paciente.
+- **Lista do paciente:** com um paciente escolhido, a agenda deixa as visões e a navegação de datas e mostra todo o histórico dele, do mais recente ao mais antigo, agrupado por dia ("Sex, 20/11/2026"), com os mesmos cartões e ações (`GET /appointments?paciente_id=&limit=50&offset=`, sem período). O **Carregar mais** traz os 50 seguintes pelo `offset`, sem repetir cartão; se falhar, a lista fica e o aviso pede para tentar de novo. Trocar um filtro descarta a página que ainda estava chegando. Limpar o paciente volta à visão de antes, com a situação mantida, e o foco volta ao campo de busca.
+- **O dia e a visão ficam na URL:** trocar grava `?dia=AAAA-MM-DD` e `?visao=semana` ou `?visao=mes` sem criar entrada nova no histórico, então o F5 e o voltar de outra tela reabrem a mesma tela; o paciente escolhido (só o id, nunca o nome) e a situação também vão, como `?paciente=` e `?status=` — é por esse endereço que um atalho abre a agenda já filtrada; o nome do selo vem do cadastro (`GET /patients/{id}`), e paciente que não existe tira o filtro com o aviso "Paciente não encontrado.". Hoje, a Dia e "sem filtro" são o padrão e ficam fora da URL, e valor que não existe (dia inválido, visão desconhecida, paciente ou situação inválidos) cai no padrão, sem erro. O paciente não tem o seletor, fica sempre na Dia e leva só o dia e a situação para a URL.
 - **Recepção na Semana e no Mês, um médico por vez:** essas visões não oferecem "Todos os médicos", para não somar agendas de pessoas diferentes; quem estava em "Todos" entra no primeiro médico da lista, e a escolha continua ao voltar para a Dia. Sem médico cadastrado, a tela diz "Nenhum médico cadastrado para mostrar a semana." (ou "o mês."); se a lista de médicos falhar, o **Tentar novamente** pede os médicos e a agenda.
 - **Uma chamada por período:** na Dia e na Semana, a tela pede a semana inteira (`GET /appointments` para a equipe, `GET /me/appointments` para o paciente) e filtra o dia na própria tela; trocar de dia dentro da semana não chama o servidor, sair dela chama de novo. No Mês, pede o mês inteiro (até 31 dias, o limite da API). As datas vão pelo dia do relógio local, nunca pelo UTC.
 - **Confirmar, cancelar e marcar falta mudam o selo na hora** (`PATCH .../status`); se o servidor recusar, o cartão volta ao que era e o motivo aparece num aviso acima da lista. **Cancelar** pergunta antes, no próprio cartão ("Cancelar este agendamento?").
 - Cancelados e faltas aparecem esmaecidos e sem ações. Um realizado cuja consulta foi apagada fica só com o selo, sem link.
 - A tela tem um relógio de um minuto: **Marcar falta** se libera sozinho quando o horário termina, sem recarregar.
 - Estados: "Carregando a agenda...", erro com **Tentar novamente**, "Nenhum agendamento em sex, 06/11." no dia vazio. O paciente cuja conta ainda não tem ficha vê a mesma orientação do portal.
-- O paciente e a recepcionista têm, no topo, o botão **Agendar consulta** (abaixo). A agenda aberta com `?dia=AAAA-MM-DD` começa nesse dia — é para onde o "Ver na agenda" do agendamento leva.
+- O paciente e a recepcionista têm, logo abaixo do título, o botão **Agendar consulta** (abaixo), que leva junto o endereço da agenda de agora (dia, visão e filtros) para o **Voltar** de depois. A agenda aberta com `?dia=AAAA-MM-DD` começa nesse dia.
+- **Volta do agendamento:** depois de criar, a agenda abre na **Dia**, no dia marcado, com o aviso "Agendado: qui, 12/11 às 14:00 com Dra. Helena Martins para Maria Aparecida Souza." (o paciente lê sem o próprio nome), o cartão novo em destaque e o botão **Voltar**, que devolve a agenda de onde a pessoa saiu, na visão, no dia e com os filtros em que ela estava (sem origem, a agenda de hoje); o foco vai ao aviso e, depois do Voltar, ao título. O destino do Voltar só é aceito se for um endereço da própria agenda.
 - **Atender liga a gravação ao agendamento:** o botão abre o início da consulta com `?appointment_id=N`, a tela repassa esse número à gravação e a gravação o envia ao criar a consulta (Passos 2 a 4). O cartão vira **Realizado** sem nenhum clique a mais, e o laudo oferece **Voltar à Agenda** (Passo 8).
 
 ### Agendar uma consulta (`/agendar`, frontend)
@@ -307,10 +366,10 @@ Uma tela só (`pages/agendar`) para o paciente e para a recepcionista (o médico
 3. **Médico** — os da especialidade escolhida.
 4. **Dia** — a faixa da semana, começando hoje; **‹ ›** troca de semana (não volta antes da semana atual).
 5. **Horário** — os horários livres do médico naquele dia (`GET /doctors/{id}/free-slots?data=`): os ocupados e os que já passaram não aparecem. Dia sem horário: "Nenhum horário livre neste dia."
-6. **Confirmar** — o resumo ("sex, 06/11 às 14:30 com Dra. Helena Martins") e **Confirmar agendamento**: `POST /me/appointments` para o paciente, `POST /appointments` (com o paciente) para a recepcionista. O horário vai ao servidor exatamente como veio da lista de livres.
+6. **Confirmar** — o resumo ("sex, 06/11 às 14:30 com Dra. Helena Martins") e **Confirmar agendamento**, que **não grava**: abre um modal (`components/confirmacao-modal`) com os dados preenchidos — paciente (na recepção), especialidade, médico, dia e horário — e os botões **Voltar e alterar** (com o foco) e **Agendar**. Só o **Agendar** grava: `POST /me/appointments` para o paciente, `POST /appointments` (com o paciente) para a recepcionista. O horário vai ao servidor exatamente como veio da lista de livres. Esc ou **Voltar e alterar** fecham o modal sem gravar e devolvem o foco ao **Confirmar agendamento**; enquanto grava, os botões travam e o Esc não fecha.
 
-- **Deu certo:** a confirmação fica na tela ("Agendado: … — Ver na agenda"), e os horários do dia recarregam: o escolhido já não está mais lá. A recepcionista pode agendar o próximo paciente sem sair da tela.
-- **Alguém pegou o horário antes (409):** a tela mostra o motivo que o servidor deu ("Esse horário acabou de ser ocupado.", "Esse horário não está mais disponível." ou "O paciente já tem um agendamento nesse horário."), desfaz a escolha e recarrega os horários sozinha — é a corrida de duas abas no mesmo horário terminando num comportamento visível, não num erro seco.
+- **Deu certo:** a tela vai para a agenda, na Dia do dia marcado, com o aviso e o **Voltar** (acima, em "Volta do agendamento").
+- **Alguém pegou o horário antes (409):** o modal fecha e a tela mostra o motivo que o servidor deu ("Esse horário acabou de ser ocupado.", "Esse horário não está mais disponível." ou "O paciente já tem um agendamento nesse horário."), desfaz a escolha e recarrega os horários sozinha — é a corrida de duas abas no mesmo horário terminando num comportamento visível, não num erro seco.
 - O paciente cuja conta ainda não tem ficha vê a mesma orientação do portal, sem o formulário.
 
 | Rota | Quem chama | Entrada | Resposta |

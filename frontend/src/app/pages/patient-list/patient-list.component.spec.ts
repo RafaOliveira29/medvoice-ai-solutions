@@ -290,3 +290,47 @@ describe('PatientListComponent', () => {
     expect(tela().querySelector('.date')?.getAttribute('data-label')).toBe('última');
   });
 });
+
+describe('PatientListComponent como administrador', () => {
+  let fixture: ComponentFixture<PatientListComponent>;
+  let controle: HttpTestingController;
+
+  beforeEach(async () => {
+    const usuario = { id: 9, name: 'Ana Gestora', email: 'gestora@medvoice.local', role: 'administrador', specialty: null, patient_id: null };
+    sessionStorage.setItem('medvoice-sessao', JSON.stringify({ access_token: crypto.randomUUID(), usuario }));
+    TestBed.configureTestingModule({
+      imports: [PatientListComponent],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()]
+    });
+    controle = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(PatientListComponent);
+    await fixture.whenStable();
+    controle.expectOne(req => req.url.endsWith('/patients/busca')).flush(pagina(2));
+    await fixture.whenStable();
+  });
+
+  afterEach(() => {
+    controle.verify();
+    sessionStorage.clear();
+  });
+
+  function tela(): HTMLElement {
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('o subtítulo fala só do cadastro, sem prontuário nem histórico clínico', () => {
+    const subtitulo = tela().querySelector('.mv-cabecalho-pagina__subtitulo')?.textContent ?? '';
+
+    expect(subtitulo).toBe('Cadastro dos pacientes: dados pessoais e de contato.');
+    expect(subtitulo).not.toMatch(/prontuário|consulta|clínico/i);
+  });
+
+  it('a tabela não tem as colunas de consultas nem a contagem nas linhas', () => {
+    const cabecalhos = Array.from(tela().querySelectorAll('th')).map(th => th.textContent?.trim());
+
+    expect(cabecalhos).toEqual(['Paciente', 'Idade', 'Sexo', '']);
+    expect(tela().querySelector('.consultation-count')).toBeNull();
+    expect(tela().querySelector('.date')).toBeNull();
+    expect(tela().querySelectorAll('.clickable-row').length).toBe(2);
+  });
+});

@@ -1,4 +1,4 @@
-export const PAPEIS = ['medico', 'recepcionista', 'paciente'] as const;
+export const PAPEIS = ['medico', 'recepcionista', 'paciente', 'administrador'] as const;
 
 export type Papel = (typeof PAPEIS)[number];
 

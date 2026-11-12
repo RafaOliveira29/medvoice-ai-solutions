@@ -1,7 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
+import { Location } from '@angular/common';
+import { Router, provideRouter } from '@angular/router';
 import { AgendarComponent } from './agendar.component';
 import { authInterceptor } from '../../interceptors/auth.interceptor';
 import { MENSAGEM_SEM_PRONTUARIO } from '../../services/me.service';
@@ -10,6 +11,7 @@ import { UsuarioSessao } from '../../models/auth.model';
 import { HorarioLivre, Medico } from '../../models/doctor.model';
 import { Papel } from '../../models/enums';
 import { Patient } from '../../models/patient.model';
+import { ESTADO_DO_AGENDAR } from '../../utils/volta-da-agenda';
 import { environment } from '../../../environments/environment';
 
 const API = environment.apiUrl;
@@ -59,7 +61,7 @@ describe('AgendarComponent', () => {
   let controle: HttpTestingController;
   let tela: HTMLElement;
 
-  async function abrir(role: Papel, patientId: number | null = 9): Promise<void> {
+  async function abrir(role: Papel, patientId: number | null = 9, estado: unknown = null): Promise<void> {
     vi.useFakeTimers({ now: AGORA, toFake: ['Date'] });
     sessionStorage.setItem('medvoice-sessao', JSON.stringify({ access_token: crypto.randomUUID(), usuario: usuario(role, patientId) }));
     TestBed.configureTestingModule({
@@ -67,6 +69,7 @@ describe('AgendarComponent', () => {
       providers: [provideRouter([]), provideHttpClient(withInterceptors([authInterceptor])), provideHttpClientTesting()]
     });
     controle = TestBed.inject(HttpTestingController);
+    if (estado !== null) TestBed.inject(Location).replaceState('/agendar', '', estado);
     fixture = TestBed.createComponent(AgendarComponent);
     tela = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
@@ -80,8 +83,28 @@ describe('AgendarComponent', () => {
     vi.useRealTimers();
   });
 
-  async function carregarComo(role: 'paciente' | 'recepcionista'): Promise<void> {
-    await abrir(role);
+  function navegar(): ReturnType<typeof vi.spyOn> {
+    return vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+  }
+
+  function modal(): HTMLElement | null {
+    return tela.querySelector<HTMLElement>('app-confirmacao-modal');
+  }
+
+  function linhasDoModal(): string[][] {
+    return Array.from(tela.querySelectorAll('.confirmacao__linha')).map(linha => [linha.querySelector('dt')?.textContent ?? '', linha.querySelector('dd')?.textContent ?? '']);
+  }
+
+  function botaoDoModal(texto: string): HTMLButtonElement {
+    return Array.from(tela.querySelectorAll<HTMLButtonElement>('app-confirmacao-modal button')).find(botao => botao.textContent?.trim() === texto)!;
+  }
+
+  async function pedirConfirmacao(): Promise<void> {
+    await clicar(tela.querySelector<HTMLButtonElement>('.passo--resumo .mv-botao--primario')!);
+  }
+
+  async function carregarComo(role: 'paciente' | 'recepcionista', estado: unknown = null): Promise<void> {
+    await abrir(role, 9, estado);
     controle.expectOne(`${API}/doctors`).flush(MEDICOS);
     if (role === 'recepcionista') controle.expectOne(`${API}/patients`).flush(PACIENTES);
     await fixture.whenStable();
@@ -138,37 +161,112 @@ describe('AgendarComponent', () => {
     expect(tela.querySelector('.passo--resumo')).toBeNull();
   });
 
-  it('o paciente agenda pelo /me com o início como veio, vê a confirmação e o horário some da lista', async () => {
+  it('Confirmar agendamento só abre o modal com os dados; o Agendar dele grava pelo /me e leva à agenda no dia', async () => {
     await carregarComo('paciente');
     await ateOHorario();
+    const navegacao = navegar();
 
     expect(tela.querySelector('.passo--resumo p')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('sex, 06/11 às 14:30 com Dra. Helena Martins.');
-    await clicar(botoes('.passo--resumo .mv-botao--primario')[0]);
+    await pedirConfirmacao();
+    controle.expectNone(`${API}/me/appointments`);
+
+    expect(modal()).toBeTruthy();
+    expect(tela.querySelector('[role="dialog"] h3')?.textContent).toBe('Confirme o agendamento');
+    expect(linhasDoModal()).toEqual([
+      ['Especialidade', 'Clínica geral'],
+      ['Médico', 'Dra. Helena Martins'],
+      ['Dia', 'sex, 06/11'],
+      ['Horário', '14:30']
+    ]);
+    expect(document.activeElement).toBe(botaoDoModal('Voltar e alterar'));
+
+    await clicar(botaoDoModal('Agendar'));
     const pedido = controle.expectOne(`${API}/me/appointments`);
     expect(pedido.request.method).toBe('POST');
     expect(pedido.request.body).toEqual({ medico_id: 3, inicio: HORARIOS[2].inicio });
+    expect(botaoDoModal('Agendando...').disabled).toBe(true);
     pedido.flush(agendado(HORARIOS[2].inicio), { status: 201, statusText: 'Created' });
     await fixture.whenStable();
 
-    pedidoDeHorarios('2026-11-06').flush(HORARIOS.slice(0, 2));
+    expect(navegacao).toHaveBeenCalledWith(['/agenda'], {
+      queryParams: { dia: '2026-11-06' },
+      state: { [ESTADO_DO_AGENDAR]: { agendado: 50, voltarPara: null } }
+    });
+  });
+
+  it('Voltar e alterar e o Esc fecham o modal sem gravar, e o foco volta ao Confirmar agendamento', async () => {
+    await carregarComo('paciente');
+    await ateOHorario();
+
+    await pedirConfirmacao();
+    await clicar(botaoDoModal('Voltar e alterar'));
+    expect(modal()).toBeNull();
+    expect(document.activeElement).toBe(tela.querySelector('.passo--resumo .mv-botao--primario'));
+
+    await pedirConfirmacao();
+    tela.querySelector('.modal-overlay')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await fixture.whenStable();
-    expect(tela.querySelector('.agendar__sucesso p')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Agendado: sex, 06/11 às 14:30 com Dra. Helena Martins.');
-    expect(tela.querySelector('.agendar__sucesso a')?.getAttribute('href')).toBe('/agenda?dia=2026-11-06');
-    expect(textos('.horarios__chip')).toEqual(['09:00', '09:30']);
-    expect(tela.querySelector('.passo--resumo')).toBeNull();
+    expect(modal()).toBeNull();
+    controle.expectNone(`${API}/me/appointments`);
+  });
+
+  it('enquanto grava, o Esc não fecha o modal', async () => {
+    await carregarComo('paciente');
+    await ateOHorario();
+    navegar();
+
+    await pedirConfirmacao();
+    await clicar(botaoDoModal('Agendar'));
+    tela.querySelector('.modal-overlay')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await fixture.whenStable();
+
+    expect(modal()).toBeTruthy();
+    controle.expectOne(`${API}/me/appointments`).flush(agendado(HORARIOS[2].inicio), { status: 201, statusText: 'Created' });
+  });
+
+  it('o endereço da agenda de origem segue adiante para o Voltar', async () => {
+    await carregarComo('paciente', { [ESTADO_DO_AGENDAR]: { agendado: null, voltarPara: '/agenda?visao=mes&dia=2026-11-20' } });
+    await ateOHorario();
+    const navegacao = navegar();
+
+    await pedirConfirmacao();
+    await clicar(botaoDoModal('Agendar'));
+    controle.expectOne(`${API}/me/appointments`).flush(agendado(HORARIOS[2].inicio), { status: 201, statusText: 'Created' });
+    await fixture.whenStable();
+
+    expect(navegacao).toHaveBeenCalledWith(['/agenda'], {
+      queryParams: { dia: '2026-11-06' },
+      state: { [ESTADO_DO_AGENDAR]: { agendado: 50, voltarPara: '/agenda?visao=mes&dia=2026-11-20' } }
+    });
+  });
+
+  it('um destino de Voltar fora da agenda não passa adiante', async () => {
+    await carregarComo('paciente', { [ESTADO_DO_AGENDAR]: { agendado: null, voltarPara: 'https://exemplo.test/agenda' } });
+    await ateOHorario();
+    const navegacao = navegar();
+
+    await pedirConfirmacao();
+    await clicar(botaoDoModal('Agendar'));
+    controle.expectOne(`${API}/me/appointments`).flush(agendado(HORARIOS[2].inicio), { status: 201, statusText: 'Created' });
+    await fixture.whenStable();
+
+    expect(navegacao).toHaveBeenCalledWith(['/agenda'], expect.objectContaining({ state: { [ESTADO_DO_AGENDAR]: { agendado: 50, voltarPara: null } } }));
   });
 
   it('quem perde a corrida pelo horário vê o motivo e a lista recarrega sozinha', async () => {
     await carregarComo('paciente');
     await ateOHorario();
 
-    await clicar(botoes('.passo--resumo .mv-botao--primario')[0]);
+    await pedirConfirmacao();
+    await clicar(botaoDoModal('Agendar'));
     controle
       .expectOne(`${API}/me/appointments`)
       .flush({ detail: 'Esse horário acabou de ser ocupado.' }, { status: 409, statusText: 'Conflict' });
     await fixture.whenStable();
 
+    expect(modal()).toBeNull();
     expect(tela.querySelector('.agendar__aviso')?.textContent?.trim()).toBe('Esse horário acabou de ser ocupado.');
+    expect(document.activeElement).toBe(tela.querySelector('.agendar__aviso'));
     expect(tela.querySelector('.passo--resumo')).toBeNull();
     pedidoDeHorarios('2026-11-06').flush(HORARIOS.slice(0, 2));
     await fixture.whenStable();
@@ -191,18 +289,16 @@ describe('AgendarComponent', () => {
     await fixture.whenStable();
     expect(tela.querySelector('.passo--resumo p')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('sex, 06/11 às 14:30 com Dra. Helena Martins para Ana Souza.');
 
-    await clicar(botoes('.passo--resumo .mv-botao--primario')[0]);
+    const navegacao = navegar();
+    await pedirConfirmacao();
+    expect(linhasDoModal()[0]).toEqual(['Paciente', 'Ana Souza']);
+    await clicar(botaoDoModal('Agendar'));
     const pedido = controle.expectOne(`${API}/appointments`);
     expect(pedido.request.body).toEqual({ medico_id: 3, paciente_id: 9, inicio: HORARIOS[2].inicio });
     pedido.flush(agendado(HORARIOS[2].inicio, { origem: 'recepcao' }), { status: 201, statusText: 'Created' });
     await fixture.whenStable();
-    pedidoDeHorarios('2026-11-06').flush([]);
-    await fixture.whenStable();
 
-    expect(tela.querySelector('.agendar__sucesso p')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      'Agendado: sex, 06/11 às 14:30 com Dra. Helena Martins para Ana Souza.'
-    );
-    expect(tela.querySelector('.horarios__vazio')?.textContent).toBe('Nenhum horário livre neste dia.');
+    expect(navegacao).toHaveBeenCalledWith(['/agenda'], expect.objectContaining({ queryParams: { dia: '2026-11-06' } }));
   });
 
   it('trocar a especialidade desfaz o médico, o dia e o horário escolhidos', async () => {
@@ -260,7 +356,8 @@ describe('AgendarComponent', () => {
     await carregarComo('paciente');
     await ateOHorario();
 
-    await clicar(botoes('.passo--resumo .mv-botao--primario')[0]);
+    await pedirConfirmacao();
+    await clicar(botaoDoModal('Agendar'));
     controle.expectOne(`${API}/me/appointments`).flush({ detail: 'Sem ficha' }, { status: 403, statusText: 'Forbidden' });
     await fixture.whenStable();
 

@@ -1,4 +1,5 @@
-from datetime import datetime
+from dataclasses import dataclass
+from datetime import date, datetime
 from typing import Optional
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 from app.models.enums import Especialidade, OrigemAgendamento, StatusAgendamento
@@ -34,3 +35,13 @@ class AppointmentReschedule(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     inicio: AwareDatetime
+
+@dataclass(frozen=True)
+class FiltroDaAgenda:
+    data_inicio: Optional[date] = None
+    data_fim: Optional[date] = None
+    medico_id: Optional[int] = None
+    paciente_id: Optional[int] = None
+    status: tuple[StatusAgendamento, ...] = ()
+    limit: Optional[int] = None
+    offset: Optional[int] = None

@@ -1,0 +1,229 @@
+:host {
+  display: block;
+}
+
+.conta {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 2.5rem var(--mv-esp-6);
+}
+
+.conta__voltar {
+  margin-bottom: var(--mv-esp-3);
+}
+
+.conta__fora,
+.conta__criada {
+  margin-bottom: var(--mv-esp-5);
+}
+
+.conta__criada:focus {
+  outline: 2px solid var(--mv-cor-primaria);
+  outline-offset: 2px;
+}
+
+.conta__acesso {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mv-esp-4);
+  margin-bottom: var(--mv-esp-5);
+  padding: var(--mv-esp-5) var(--mv-esp-6);
+
+  h2 {
+    margin-bottom: var(--mv-esp-2);
+  }
+}
+
+.conta__acesso-texto {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.conta__selos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mv-esp-1);
+  margin-bottom: var(--mv-esp-2);
+}
+
+.conta__dica {
+  color: var(--mv-cor-texto-suave);
+  font-size: var(--mv-texto-sm);
+}
+
+.conta__cartao {
+  container: conta-form / inline-size;
+  padding: var(--mv-esp-6);
+}
+
+h2 {
+  color: var(--mv-cor-marinho);
+  font-size: var(--mv-texto-lg);
+  font-weight: var(--mv-peso-forte);
+}
+
+.conta__secao h2 {
+  margin-bottom: var(--mv-esp-5);
+}
+
+.conta__secao--medico {
+  margin-top: var(--mv-esp-6);
+  padding-top: var(--mv-esp-6);
+  border-top: 1px solid var(--mv-cor-borda);
+}
+
+.conta__grade {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--mv-esp-5);
+}
+
+.conta__inteiro {
+  grid-column: 1 / -1;
+}
+
+.conta__campo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mv-esp-2);
+  min-width: 0;
+
+  label,
+  .conta__rotulo {
+    color: var(--mv-cor-texto);
+    font-size: var(--mv-texto-sm);
+    font-weight: var(--mv-peso-medio);
+  }
+
+  input:not([type='radio']),
+  select {
+    min-height: 2.75rem;
+    padding: var(--mv-esp-2) var(--mv-esp-4);
+    border: 1px solid var(--mv-cor-borda-campo);
+    border-radius: var(--mv-raio-md);
+    background: var(--mv-cor-superficie);
+    color: var(--mv-cor-texto);
+    font: inherit;
+    font-size: var(--mv-texto-sm);
+    outline: none;
+
+    &:focus {
+      border-color: var(--mv-cor-primaria);
+      box-shadow: var(--mv-foco);
+    }
+
+    &.is-invalid {
+      border-color: var(--mv-cor-perigo);
+    }
+  }
+}
+
+.conta__obrigatorio {
+  color: var(--mv-cor-perigo);
+}
+
+.conta__papel-fixo {
+  color: var(--mv-cor-texto);
+  font-weight: var(--mv-peso-forte);
+}
+
+.conta__papeis {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: var(--mv-esp-3);
+  margin: 0;
+  padding: 0;
+  border: none;
+
+  legend {
+    width: 100%;
+    margin-bottom: var(--mv-esp-2);
+    padding: 0;
+  }
+}
+
+.conta__campo .conta__opcao {
+  display: inline-flex;
+  flex: 1 1 10rem;
+  align-items: center;
+  gap: var(--mv-esp-3);
+  min-height: 2.75rem;
+  padding: var(--mv-esp-2) var(--mv-esp-4);
+  border: 1px solid var(--mv-cor-borda-campo);
+  border-radius: var(--mv-raio-md);
+  font-weight: var(--mv-peso-forte);
+  cursor: pointer;
+
+  &:has(input:checked) {
+    border-color: var(--mv-cor-primaria);
+    background: var(--mv-cor-primaria-suave);
+    color: var(--mv-cor-primaria-escura);
+  }
+
+  &:has(input:focus-visible) {
+    box-shadow: var(--mv-foco);
+  }
+
+  input {
+    width: 1.125rem;
+    height: 1.125rem;
+    margin: 0;
+    accent-color: var(--mv-cor-primaria);
+  }
+}
+
+.conta__dica-campo {
+  color: var(--mv-cor-texto-suave);
+  font-size: var(--mv-texto-xs);
+}
+
+.conta__erro-campo {
+  color: var(--mv-cor-perigo);
+  font-size: var(--mv-texto-xs);
+}
+
+.conta__erro,
+.conta__salvo {
+  margin-top: var(--mv-esp-6);
+}
+
+.conta__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--mv-esp-3);
+  margin-top: var(--mv-esp-6);
+  padding-top: var(--mv-esp-5);
+  border-top: 1px solid var(--mv-cor-borda);
+}
+
+.conta__salvar {
+  min-width: 10rem;
+}
+
+@container conta-form (max-width: 480px) {
+  .conta__grade {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .conta__acoes .mv-botao {
+    flex: 1 1 100%;
+  }
+}
+
+@media (max-width: 768px) {
+  .conta {
+    padding: var(--mv-esp-5) var(--mv-esp-4);
+  }
+
+  .conta__cartao,
+  .conta__acesso {
+    padding: var(--mv-esp-5) var(--mv-esp-4);
+  }
+
+  .conta__gerar-link {
+    flex: 1 1 100%;
+  }
+}

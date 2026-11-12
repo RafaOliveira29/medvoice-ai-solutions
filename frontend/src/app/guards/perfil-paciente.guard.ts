@@ -3,9 +3,10 @@ import { CanActivateFn, Router } from '@angular/router';
 import { AuthService } from '../services/auth.service';
 import { papelGuard } from './auth.guard';
 
-// A recepcionista edita o cadastro, mas o perfil traz o histórico clínico: a linha da lista a leva à edição.
+// Recepção e administrador editam o cadastro, mas o perfil traz o histórico clínico: a linha da lista os leva à edição.
 export const perfilPacienteGuard: CanActivateFn = (route, state) => {
-  if (inject(AuthService).papel() === 'recepcionista') {
+  const papel = inject(AuthService).papel();
+  if (papel === 'recepcionista' || papel === 'administrador') {
     return inject(Router).createUrlTree(['/patients/edit', route.paramMap.get('id')]);
   }
   return papelGuard('medico')(route, state);

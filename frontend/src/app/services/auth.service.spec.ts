@@ -98,6 +98,19 @@ describe('AuthService', () => {
     expect(recarregado.rotaInicial()).toBe('/portal');
   });
 
+  it('a sessão do administrador sobrevive ao F5 e abre no painel', () => {
+    const token = crypto.randomUUID();
+    const { auth } = configurar();
+
+    auth.iniciarSessao({ access_token: token, token_type: 'bearer', usuario: { ...USUARIO, role: 'administrador', specialty: null } });
+    TestBed.resetTestingModule();
+    const recarregado = configurar().auth;
+
+    expect(recarregado.logado()).toBe(true);
+    expect(recarregado.papel()).toBe('administrador');
+    expect(recarregado.rotaInicial()).toBe('/admin');
+  });
+
   it('preserva o nome com acento depois do F5, sem decodificar o JWT', () => {
     const decodificar = vi.spyOn(window, 'atob');
     const { auth, controle } = configurar();
@@ -135,7 +148,8 @@ describe('AuthService', () => {
   it.each([
     ['medico', '/agenda'],
     ['recepcionista', '/agenda'],
-    ['paciente', '/portal']
+    ['paciente', '/portal'],
+    ['administrador', '/admin']
   ] as const)('rotaInicial do %s é %s', (role, destino) => {
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ access_token: crypto.randomUUID(), usuario: { ...USUARIO, role } }));
     const { auth } = configurar();

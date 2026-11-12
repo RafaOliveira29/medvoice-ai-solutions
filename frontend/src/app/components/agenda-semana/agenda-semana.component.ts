@@ -28,6 +28,7 @@ export class AgendaSemanaComponent {
   readonly dias = input.required<readonly string[]>();
   readonly agendamentos = input.required<readonly Appointment[]>();
   readonly hoje = input.required<string>();
+  readonly selecionado = input<string | null>(null);
 
   readonly escolher = output<string>();
 

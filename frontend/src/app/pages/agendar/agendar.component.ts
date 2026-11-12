@@ -1,9 +1,23 @@
-import { Component, ChangeDetectionStrategy, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
-import { DatePipe, NgFor } from '@angular/common';
+import {
+  Component,
+  ChangeDetectionStrategy,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  LOCALE_ID,
+  OnInit,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+  viewChild
+} from '@angular/core';
+import { DatePipe, NgFor, formatDate } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription, forkJoin, of } from 'rxjs';
+import { ConfirmacaoModalComponent, LinhaDoResumo } from '../../components/confirmacao-modal/confirmacao-modal.component';
 import { FaixaDeDiasComponent } from '../../components/faixa-de-dias/faixa-de-dias.component';
 import { SlotPickerComponent } from '../../components/slot-picker/slot-picker.component';
 import { AuthService } from '../../services/auth.service';
@@ -11,18 +25,18 @@ import { AppointmentService } from '../../services/appointment.service';
 import { DoctorService } from '../../services/doctor.service';
 import { PatientService } from '../../services/patient.service';
 import { MENSAGEM_SEM_PRONTUARIO, semProntuario } from '../../services/me.service';
-import { Appointment } from '../../models/appointment.model';
 import { HorarioLivre, Medico, ROTULO_ESPECIALIDADE } from '../../models/doctor.model';
 import { Especialidade } from '../../models/enums';
 import { Patient } from '../../models/patient.model';
 import { dataLocal, diaDaSemanaCurto, diaEMes, diaLocalDe, diasDaSemana, somarDias } from '../../utils/data-local';
+import { ESTADO_DO_AGENDAR, EstadoDoAgendar, estadoDaChegada } from '../../utils/volta-da-agenda';
 
 type Estado = 'carregando' | 'pronto' | 'sem-prontuario' | 'erro';
 
 @Component({
   selector: 'app-agendar',
   standalone: true,
-  imports: [DatePipe, NgFor, RouterLink, FaixaDeDiasComponent, SlotPickerComponent],
+  imports: [DatePipe, NgFor, RouterLink, ConfirmacaoModalComponent, FaixaDeDiasComponent, SlotPickerComponent],
   templateUrl: './agendar.component.html',
   styleUrls: ['./agendar.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -33,7 +47,13 @@ export class AgendarComponent implements OnInit {
   private readonly medicosService = inject(DoctorService);
   private readonly pacientesService = inject(PatientService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly router = inject(Router);
+  private readonly locale = inject(LOCALE_ID);
+  private readonly avisoEl = viewChild<ElementRef<HTMLElement>>('avisoEl');
+  private readonly voltarPara = estadoDaChegada().voltarPara;
   private carregamentoDosHorarios: Subscription | null = null;
+  private origemDaConfirmacao: HTMLElement | null = null;
 
   readonly ehRecepcao = computed(() => this.auth.papel() === 'recepcionista');
   readonly mensagemSemProntuario = MENSAGEM_SEM_PRONTUARIO;
@@ -54,7 +74,7 @@ export class AgendarComponent implements OnInit {
   horario = signal<string | null>(null);
   enviando = signal<boolean>(false);
   aviso = signal<string>('');
-  agendado = signal<Appointment | null>(null);
+  confirmando = signal<boolean>(false);
 
   readonly especialidades = computed(() =>
     [...new Set(this.medicos().map(medico => medico.specialty))].sort((a, b) =>
@@ -66,6 +86,20 @@ export class AgendarComponent implements OnInit {
   readonly paciente = computed(() => this.pacientes().find(paciente => paciente.id === this.pacienteId()) ?? null);
   readonly semana = computed(() => diasDaSemana(this.inicioDaSemana()));
   readonly podeVoltarSemana = computed(() => this.inicioDaSemana() > diasDaSemana(this.hoje)[0]);
+  readonly resumo = computed<LinhaDoResumo[]>(() => {
+    const medico = this.medico();
+    const dia = this.dia();
+    const horario = this.horario();
+    if (medico === null || dia === null || horario === null) return [];
+    const paciente = this.paciente();
+    return [
+      ...(this.ehRecepcao() && paciente !== null ? [{ rotulo: 'Paciente', valor: paciente.name }] : []),
+      { rotulo: 'Especialidade', valor: ROTULO_ESPECIALIDADE[medico.specialty] },
+      { rotulo: 'Médico', valor: medico.name },
+      { rotulo: 'Dia', valor: this.rotuloDoDia(dia) },
+      { rotulo: 'Horário', valor: formatDate(horario, 'HH:mm', this.locale) }
+    ];
+  });
   readonly podeConfirmar = computed(
     () => this.horario() !== null && this.medicoId() !== null && (!this.ehRecepcao() || this.pacienteId() !== null) && !this.enviando()
   );
@@ -98,7 +132,6 @@ export class AgendarComponent implements OnInit {
   aoEscolherPaciente(evento: Event): void {
     const valor = (evento.target as HTMLSelectElement).value;
     this.pacienteId.set(valor === '' ? null : Number(valor));
-    this.agendado.set(null);
   }
 
   escolherEspecialidade(especialidade: Especialidade): void {
@@ -131,7 +164,6 @@ export class AgendarComponent implements OnInit {
 
   escolherHorario(inicio: string): void {
     this.horario.set(inicio);
-    this.agendado.set(null);
     this.aviso.set('');
   }
 
@@ -157,23 +189,38 @@ export class AgendarComponent implements OnInit {
       });
   }
 
+  pedirConfirmacao(evento: Event): void {
+    if (!this.podeConfirmar()) return;
+    this.origemDaConfirmacao = evento.currentTarget instanceof HTMLElement ? evento.currentTarget : null;
+    this.aviso.set('');
+    this.confirmando.set(true);
+  }
+
+  cancelarConfirmacao(): void {
+    if (this.enviando()) return;
+    this.confirmando.set(false);
+    const origem = this.origemDaConfirmacao;
+    if (origem?.isConnected) afterNextRender(() => origem.focus(), { injector: this.injector });
+  }
+
+  // Só o "Agendar" do modal grava: abrir o modal e voltar dele não chamam o servidor.
   confirmar(): void {
     const medicoId = this.medicoId();
     const inicio = this.horario();
-    if (!this.podeConfirmar() || medicoId === null || inicio === null) return;
+    if (!this.confirmando() || !this.podeConfirmar() || medicoId === null || inicio === null) return;
     this.enviando.set(true);
     this.aviso.set('');
     this.agenda.agendar(medicoId, inicio, this.pacienteId())
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: agendamento => {
-          this.enviando.set(false);
-          this.agendado.set(agendamento);
-          this.horario.set(null);
-          this.carregarHorarios();
+          const estado: EstadoDoAgendar = { agendado: agendamento.id, voltarPara: this.voltarPara };
+          void this.router.navigate(['/agenda'], { queryParams: { dia: diaLocalDe(agendamento.inicio) }, state: { [ESTADO_DO_AGENDAR]: estado } });
         },
         error: (err: unknown) => {
           this.enviando.set(false);
+          this.confirmando.set(false);
+          afterNextRender(() => this.avisoEl()?.nativeElement.focus(), { injector: this.injector });
           if (this.auth.papel() === 'paciente' && semProntuario(err)) {
             this.estado.set('sem-prontuario');
             return;
@@ -192,10 +239,6 @@ export class AgendarComponent implements OnInit {
 
   rotuloDoDia(dia: string): string {
     return `${diaDaSemanaCurto(dia)}, ${diaEMes(dia)}`;
-  }
-
-  diaDoAgendamento(agendamento: Appointment): string {
-    return diaLocalDe(agendamento.inicio);
   }
 
   private limparHorarios(): void {

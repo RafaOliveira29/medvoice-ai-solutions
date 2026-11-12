@@ -29,6 +29,10 @@ describe('perfilPacienteGuard', () => {
     expect(rodar('recepcionista')).toBe('/patients/edit/5');
   });
 
+  it('leva o administrador à edição do cadastro, sem abrir o perfil clínico', () => {
+    expect(rodar('administrador')).toBe('/patients/edit/5');
+  });
+
   it('manda o paciente para /sem-acesso', () => {
     expect(rodar('paciente')).toBe('/sem-acesso');
   });

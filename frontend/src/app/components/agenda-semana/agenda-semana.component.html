@@ -1,11 +1,16 @@
 <ol class="semana" aria-label="Agendamentos da semana">
   @for (coluna of colunas(); track coluna.dia) {
-    <li class="semana__dia" [class.is-hoje]="coluna.dia === hoje()" [class.is-vazio]="coluna.agendamentos.length === 0">
+    <li
+      class="semana__dia"
+      [class.is-hoje]="coluna.dia === hoje()"
+      [class.is-selecionado]="coluna.dia === selecionado()"
+      [class.is-vazio]="coluna.agendamentos.length === 0">
       <button
         type="button"
         class="semana__abrir"
         [attr.aria-current]="coluna.dia === hoje() ? 'date' : null"
-        [attr.aria-label]="coluna.titulo + ': ' + coluna.quantidade + '. Abrir o dia'"
+        [attr.aria-pressed]="coluna.dia === selecionado()"
+        [attr.aria-label]="coluna.titulo + ': ' + coluna.quantidade + '. Ver os agendamentos do dia'"
         (click)="escolher.emit(coluna.dia)">
         <span class="semana__titulo">{{ coluna.titulo }}</span>
         <span class="semana__quantidade">{{ coluna.quantidade }}</span>

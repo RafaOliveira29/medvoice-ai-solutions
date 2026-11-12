@@ -63,7 +63,7 @@ export class PortalComponent implements OnInit {
   carregarProximas(): void {
     this.estadoDasProximas.set('carregando');
     const hoje = dataLocal(new Date());
-    this.agenda.listar(hoje, somarDias(hoje, DIAS_A_FRENTE))
+    this.agenda.listar({ tipo: 'periodo', inicio: hoje, fim: somarDias(hoje, DIAS_A_FRENTE) })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (agendamentos) => {

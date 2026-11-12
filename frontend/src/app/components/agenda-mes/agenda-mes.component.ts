@@ -41,6 +41,7 @@ export class AgendaMesComponent {
   readonly dia = input.required<string>();
   readonly agendamentos = input.required<readonly Appointment[]>();
   readonly hoje = input.required<string>();
+  readonly selecionado = input<string | null>(null);
 
   readonly escolher = output<string>();
 
@@ -78,7 +79,7 @@ export class AgendaMesComponent {
         titulo,
         total,
         contagens,
-        rotulo: `${titulo}: ${quantosAgendamentos(total)}${detalhe}. Abrir o dia`
+        rotulo: `${titulo}: ${quantosAgendamentos(total)}${detalhe}. Ver os agendamentos do dia`
       };
     });
   });

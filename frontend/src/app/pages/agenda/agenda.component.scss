@@ -48,19 +48,32 @@
 }
 
 .agenda__cabecalho {
-  align-items: flex-end;
   margin-bottom: 0;
 }
 
-.agenda__agendar {
-  margin-left: auto;
+.agenda__titulo:focus-visible {
+  outline: none;
+  border-radius: var(--mv-raio-sm);
+  box-shadow: var(--mv-foco);
 }
 
-.agenda__medico {
+.agenda__acao {
   display: flex;
+}
+
+.agenda__filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--mv-esp-3);
+}
+
+.agenda__filtro {
+  display: flex;
+  flex: 1 1 12rem;
   flex-direction: column;
   gap: var(--mv-esp-1);
-  width: 100%;
+  min-width: 0;
   max-width: 320px;
   color: var(--mv-cor-texto);
   font-size: var(--mv-texto-sm);
@@ -76,13 +89,81 @@
     font: inherit;
     font-size: var(--mv-texto-md);
     font-weight: var(--mv-peso-normal);
+
+    &:focus-visible {
+      outline: none;
+      border-color: var(--mv-cor-primaria);
+      box-shadow: var(--mv-foco);
+    }
   }
+}
+
+.agenda__filtro--paciente {
+  flex: 2 1 16rem;
+  max-width: 420px;
+}
+
+.agenda__selo-paciente {
+  display: flex;
+  align-items: center;
+  gap: var(--mv-esp-2);
+  min-height: 2.75rem;
+  padding-left: var(--mv-esp-3);
+  border: 1px solid var(--mv-cor-primaria);
+  border-radius: var(--mv-raio-md);
+  background: var(--mv-cor-primaria-suave);
+}
+
+.agenda__nome-do-paciente {
+  flex: 1;
+  min-width: 0;
+  color: var(--mv-cor-marinho);
+  font-size: var(--mv-texto-md);
+  font-weight: var(--mv-peso-forte);
+  overflow-wrap: anywhere;
+}
+
+.agenda__limpar {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 0;
+  border-radius: var(--mv-raio-md);
+  background: transparent;
+  color: var(--mv-cor-marinho);
+  cursor: pointer;
+
+  svg {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+
+  &:hover {
+    background: var(--mv-cor-superficie);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--mv-foco);
+  }
+}
+
+.agenda__barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mv-esp-3);
 }
 
 .agenda__navegacao {
   display: flex;
+  flex: 1 1 18rem;
   align-items: center;
   gap: var(--mv-esp-2);
+  min-width: 0;
 }
 
 %controle {
@@ -114,13 +195,9 @@
   color: var(--mv-cor-primaria);
   font-weight: var(--mv-peso-forte);
 
-  &:not(:disabled):hover {
+  &:hover {
+    border-color: var(--mv-cor-primaria);
     background: var(--mv-cor-primaria-suave);
-  }
-
-  &:disabled {
-    color: var(--mv-cor-texto-suave);
-    cursor: default;
   }
 }
 
@@ -139,6 +216,71 @@
   gap: var(--mv-esp-3);
   padding: var(--mv-esp-5) 1.25rem;
   color: var(--mv-cor-texto-suave);
+}
+
+.agenda__do-dia {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mv-esp-3);
+}
+
+.agenda__titulo-do-dia {
+  color: var(--mv-cor-marinho);
+  font-size: var(--mv-texto-lg);
+  font-weight: var(--mv-peso-titulo);
+
+  &:focus-visible {
+    outline: none;
+    border-radius: var(--mv-raio-sm);
+    box-shadow: var(--mv-foco);
+  }
+}
+
+.agenda__historico {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mv-esp-5);
+  list-style: none;
+}
+
+.agenda__grupo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mv-esp-3);
+}
+
+.agenda__data-do-grupo {
+  color: var(--mv-cor-marinho);
+  font-size: var(--mv-texto-md);
+  font-weight: var(--mv-peso-titulo);
+  text-transform: capitalize;
+}
+
+.agenda__mais {
+  align-self: center;
+}
+
+.agenda__agendado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mv-esp-3);
+
+  p {
+    flex: 1 1 14rem;
+    margin: 0;
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--mv-foco);
+  }
+}
+
+.agenda__novo {
+  border-radius: var(--mv-raio-lg);
+  box-shadow: 0 0 0 2px var(--mv-cor-sucesso);
 }
 
 .agenda__lista {

@@ -13,7 +13,7 @@ from app.repositories.appointment import AppointmentRepository
 from app.repositories.doctor_schedule import DoctorScheduleRepository
 from app.repositories.patient import PatientRepository
 from app.repositories.user import UserRepository
-from app.schemas.appointment import AppointmentCreate, AppointmentReschedule, AppointmentResponse, MeAppointmentCreate
+from app.schemas.appointment import AppointmentCreate, AppointmentReschedule, AppointmentResponse, FiltroDaAgenda, MeAppointmentCreate
 from app.schemas.auth import CurrentUser
 from app.schemas.doctor import DoctorPublicResponse, FreeSlotResponse
 from app.services.policies import (
@@ -41,6 +41,10 @@ MENSAGEM_REAGENDAMENTO_DEPOIS_DO_FIM = "O agendamento já terminou e não pode m
 MENSAGEM_MESMO_HORARIO = "Escolha um horário diferente do atual."
 MENSAGEM_MEDICO_INATIVO = "Esse médico não está mais atendendo; cancele e agende com outro."
 MENSAGEM_PERIODO_INVALIDO = "O período vai de 1 a 31 dias, com o fim igual ou depois do início."
+MENSAGEM_PERIODO_OU_PACIENTE = "Informe o período (de 1 a 31 dias) ou o paciente."
+MENSAGEM_PERIODO_INCOMPLETO = "Informe o início e o fim do período."
+MENSAGEM_PAGINACAO_SEM_PACIENTE = "A paginação só vale na lista de um paciente."
+LIMITE_PADRAO_DA_LISTA_DO_PACIENTE = 50
 DIAS_MAXIMOS_DO_PERIODO = 31
 INDICE_DO_HORARIO_ATIVO = "uq_appointments_medico_id_inicio_ativo"
 STATUS_ATIVOS = [StatusAgendamento(status) for status in sorted(STATUS_QUE_OCUPAM_O_HORARIO)]
@@ -102,17 +106,43 @@ class AppointmentService:
             for slot in slots
         ]
 
-    def listar_agenda(
-        self, usuario: CurrentUser, data_inicio: date, data_fim: date, medico_id: Optional[int]
-    ) -> list[AppointmentResponse]:
-        medico = medico_da_agenda(usuario, medico_id)
-        inicio, fim = self._periodo(data_inicio, data_fim)
-        return [self._resposta(item) for item in self.repository.listar_periodo(inicio, fim, medico_id=medico)]
+    def listar_agenda(self, usuario: CurrentUser, filtro: FiltroDaAgenda) -> list[AppointmentResponse]:
+        # o paciente_id também passa pelo filtro do médico: ele vê o histórico do paciente só com ele mesmo
+        medico = medico_da_agenda(usuario, filtro.medico_id)
+        if (filtro.data_inicio is None) != (filtro.data_fim is None):
+            raise InvalidDataError(MENSAGEM_PERIODO_INCOMPLETO)
+        if filtro.paciente_id is None:
+            # a lista do período vem inteira: a paginação seria ignorada, então é recusada
+            if filtro.limit is not None or filtro.offset is not None:
+                raise InvalidDataError(MENSAGEM_PAGINACAO_SEM_PACIENTE)
+            if filtro.data_inicio is None or filtro.data_fim is None:
+                raise InvalidDataError(MENSAGEM_PERIODO_OU_PACIENTE)
+            inicio, fim = self._periodo(filtro.data_inicio, filtro.data_fim)
+            itens = self.repository.listar(inicio, fim, medico_id=medico, status=filtro.status)
+            return [self._resposta(item) for item in itens]
+        inicio_opcional: Optional[datetime] = None
+        fim_opcional: Optional[datetime] = None
+        if filtro.data_inicio is not None and filtro.data_fim is not None:
+            inicio_opcional, fim_opcional = self._periodo(filtro.data_inicio, filtro.data_fim, com_teto=False)
+        itens = self.repository.listar(
+            inicio_opcional,
+            fim_opcional,
+            medico_id=medico,
+            paciente_id=filtro.paciente_id,
+            status=filtro.status,
+            mais_recentes_primeiro=True,
+            limit=filtro.limit if filtro.limit is not None else LIMITE_PADRAO_DA_LISTA_DO_PACIENTE,
+            offset=filtro.offset or 0,
+        )
+        return [self._resposta(item) for item in itens]
 
-    def listar_do_paciente(self, usuario: CurrentUser, data_inicio: date, data_fim: date) -> list[AppointmentResponse]:
+    def listar_do_paciente(
+        self, usuario: CurrentUser, data_inicio: date, data_fim: date, status: tuple[StatusAgendamento, ...] = ()
+    ) -> list[AppointmentResponse]:
         paciente = prontuario_da_sessao(usuario)
         inicio, fim = self._periodo(data_inicio, data_fim)
-        return [self._resposta(item) for item in self.repository.listar_periodo(inicio, fim, paciente_id=paciente)]
+        itens = self.repository.listar(inicio, fim, paciente_id=paciente, status=status)
+        return [self._resposta(item) for item in itens]
 
     # a recepção encaixa quem está no balcão: qualquer horário da grade que ainda não começou
     def agendar_pela_recepcao(self, dados: AppointmentCreate, usuario: CurrentUser) -> AppointmentResponse:
@@ -258,8 +288,8 @@ class AppointmentService:
         return dia > momento.astimezone(fuso).date() + timedelta(days=settings.AGENDA_DIAS_FUTUROS_MAX)
 
     @staticmethod
-    def _periodo(data_inicio: date, data_fim: date) -> tuple[datetime, datetime]:
-        if data_fim < data_inicio or (data_fim - data_inicio).days >= DIAS_MAXIMOS_DO_PERIODO:
+    def _periodo(data_inicio: date, data_fim: date, com_teto: bool = True) -> tuple[datetime, datetime]:
+        if data_fim < data_inicio or (com_teto and (data_fim - data_inicio).days >= DIAS_MAXIMOS_DO_PERIODO):
             raise InvalidDataError(MENSAGEM_PERIODO_INVALIDO)
         fuso = fuso_local()
         return combinar(data_inicio, time(0, 0), fuso), combinar(data_fim + timedelta(days=1), time(0, 0), fuso)

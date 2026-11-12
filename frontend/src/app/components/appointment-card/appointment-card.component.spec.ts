@@ -76,6 +76,28 @@ describe('AppointmentCardComponent', () => {
     );
   });
 
+  it('para o médico, o nome do paciente leva ao perfil dele', () => {
+    const cartao = montar('medico');
+    const link = cartao.querySelector<HTMLAnchorElement>('.agendamento__paciente a');
+
+    expect(link?.textContent?.trim()).toBe('Ana Souza');
+    expect(link?.getAttribute('href')).toBe('/patients/9');
+    expect(acoes(cartao)).toEqual(['Atender']);
+  });
+
+  it('a recepção vê o nome do paciente como texto, sem link para o perfil', () => {
+    const cartao = montar('recepcionista');
+
+    expect(cartao.querySelector('.agendamento__paciente')?.textContent?.trim()).toBe('Ana Souza');
+    expect(cartao.querySelector('.agendamento__pessoas a')).toBeNull();
+  });
+
+  it('o paciente não vê link nenhum para perfil', () => {
+    const cartao = montar('paciente');
+
+    expect(cartao.querySelector('.agendamento__pessoas a')).toBeNull();
+  });
+
   it('nome de paciente vazio aparece como traço e especialidade vazia some', () => {
     const cartao = montar('recepcionista', agendamento({ paciente_nome: null, medico_especialidade: null }));
 
