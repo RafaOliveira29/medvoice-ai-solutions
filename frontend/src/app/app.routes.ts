@@ -12,6 +12,7 @@ import { AuthService } from './services/auth.service';
 const staff = papelGuard('medico', 'recepcionista');
 const medico = papelGuard('medico');
 const paciente = papelGuard('paciente');
+const administrador = papelGuard('administrador');
 const receituario = () => import('./pages/prescription-form/prescription-form.component').then(m => m.PrescriptionFormComponent);
 const primeiroAcesso = () => import('./pages/primeiro-acesso/primeiro-acesso.component').then(m => m.PrimeiroAcessoComponent);
 
@@ -41,7 +42,7 @@ export const routes: Routes = [
   {
     path: 'agenda',
     loadComponent: () => import('./pages/agenda/agenda.component').then(m => m.AgendaComponent),
-    canActivate: [authGuard]
+    canActivate: [papelGuard('medico', 'recepcionista', 'paciente')]
   },
   {
     path: 'agendar',
@@ -52,6 +53,11 @@ export const routes: Routes = [
     path: 'buscar-laudos',
     loadComponent: () => import('./pages/consultation-search/consultation-search.component').then(m => m.ConsultationSearchComponent),
     canActivate: [medico]
+  },
+  {
+    path: 'admin',
+    loadComponent: () => import('./pages/admin-painel/admin-painel.component').then(m => m.AdminPainelComponent),
+    canActivate: [administrador]
   },
   {
     path: 'sem-acesso',

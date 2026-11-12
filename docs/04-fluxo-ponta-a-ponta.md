@@ -200,31 +200,33 @@ O médico cola o texto de um laudo emitido fora da clínica, e ele entra no mesm
 
 As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`). Quem não está logado vai para `/login`, guardando a tela pedida.
 
-| Tela | Médico | Recepcionista | Paciente |
-|------|:------:|:-------------:|:--------:|
-| `/` (início) | vai para `/agenda` | vai para `/agenda` | vai para `/portal` |
-| Agenda (`/agenda`) — a mesma tela, três leituras | ✅ a própria | ✅ de todos os médicos | ✅ a própria |
-| Agendar (`/agendar`) | sem acesso | ✅ para um paciente | ✅ para si |
-| Buscar laudos (`/buscar-laudos`) | ✅ os próprios | sem acesso | sem acesso |
-| Lista, cadastro e edição de paciente (`/patients`, `/patients/new`, `/patients/edit/:id`) | ✅ | ✅ | sem acesso |
-| Perfil do paciente (`/patients/:id`, com histórico clínico, receituário e exames) | ✅ | vai para a **edição do cadastro** (`/patients/edit/:id`) | sem acesso |
-| Consulta (iniciar, gravar, processar, importar laudo, laudo) e receita | ✅ | sem acesso | sem acesso |
-| Portal do paciente (`/portal`)¹ | sem acesso | sem acesso | ✅ |
-| Meus exames do paciente (`/portal/exames`)¹ | sem acesso | sem acesso | ✅ |
-| Meus dados do paciente (`/portal/meus-dados`)¹ | sem acesso | sem acesso | ✅ |
-| Primeiro acesso do paciente (`/acesso/:token`), aberto **sem sessão** | vai para `/agenda` | vai para `/agenda` | vai para `/portal` |
+| Tela | Médico | Recepcionista | Paciente | Administrador |
+|------|:------:|:-------------:|:--------:|:-------------:|
+| `/` (início) | vai para `/agenda` | vai para `/agenda` | vai para `/portal` | vai para `/admin` |
+| Painel do administrador (`/admin`) | sem acesso | sem acesso | sem acesso | ✅ |
+| Agenda (`/agenda`) — a mesma tela, três leituras | ✅ a própria | ✅ de todos os médicos | ✅ a própria | sem acesso |
+| Agendar (`/agendar`) | sem acesso | ✅ para um paciente | ✅ para si | sem acesso |
+| Buscar laudos (`/buscar-laudos`) | ✅ os próprios | sem acesso | sem acesso | sem acesso |
+| Lista, cadastro e edição de paciente (`/patients`, `/patients/new`, `/patients/edit/:id`) | ✅ | ✅ | sem acesso | sem acesso |
+| Perfil do paciente (`/patients/:id`, com histórico clínico, receituário e exames) | ✅ | vai para a **edição do cadastro** (`/patients/edit/:id`) | sem acesso | sem acesso |
+| Consulta (iniciar, gravar, processar, importar laudo, laudo) e receita | ✅ | sem acesso | sem acesso | sem acesso |
+| Portal do paciente (`/portal`)¹ | sem acesso | sem acesso | ✅ | sem acesso |
+| Meus exames do paciente (`/portal/exames`)¹ | sem acesso | sem acesso | ✅ | sem acesso |
+| Meus dados do paciente (`/portal/meus-dados`)¹ | sem acesso | sem acesso | ✅ | sem acesso |
+| Primeiro acesso do paciente (`/acesso/:token`), aberto **sem sessão** | vai para `/agenda` | vai para `/agenda` | vai para `/portal` | vai para `/admin` |
 
 - **"Sem acesso"** é a tela `/sem-acesso`: "Seu perfil não tem acesso a esta área", com "Voltar ao início" — em vez de uma tela em branco ou de dados de outro perfil.
 - **A recepcionista** clica num paciente da lista e cai direto no formulário de cadastro: ela edita os dados do paciente, mas não vê laudos nem receitas.
 - **Endereço que não existe** cai na página 404, com "Voltar ao início".
-- **O administrador** já entra pela API (o login devolve `role: "administrador"`), mas as telas e o menu dele ainda não existem no frontend.
+- **O administrador** entra no **Painel** (`/admin`) e, em qualquer tela clínica (agenda, agendar, busca, perfil, consulta, laudo, receita, pedido e portal), cai em "sem acesso"; "Voltar ao início" o leva de volta ao painel. A API recusa o mesmo com 403, como rede de segurança. A sessão dele sobrevive ao recarregar a página, como a dos outros perfis.
+- **Falha fechada:** toda rota de tela lista os perfis que entram, um a um (`papelGuard`); a agenda também (médico, recepção e paciente), então um perfil novo começa sem acesso a ela. Um teste percorre a tabela de rotas inteira como administrador e exige que ele só fique nas telas permitidas a ele: uma rota nova sem a lista de perfis derruba o teste.
 - ¹ O Início do portal mostra os laudos liberados; Meus exames, os pedidos de exame e o envio do PDF do resultado; e Meus dados, o cadastro do paciente (ver "As telas do portal", acima). Os agendamentos dele ficam na agenda (`/agenda`, "Meus agendamentos" no menu).
 
 **O menu lateral também muda com o perfil** (`components/sidebar`), e só aparece com sessão — a tela de login não tem menu:
 
-| Médico | Recepcionista | Paciente |
-|--------|---------------|----------|
-| **Agenda** · **Pacientes** · **Buscar laudos** | **Agenda geral** · **Pacientes** · **Novo paciente** | **Início** · **Meus agendamentos** · **Meus exames** · **Meus dados** |
+| Médico | Recepcionista | Paciente | Administrador |
+|--------|---------------|----------|---------------|
+| **Agenda** · **Pacientes** · **Buscar laudos** | **Agenda geral** · **Pacientes** · **Novo paciente** | **Início** · **Meus agendamentos** · **Meus exames** · **Meus dados** | **Painel** (sem nenhuma entrada clínica) |
 
 - Fica aceso o item da tela aberta; dentro do perfil e das consultas de um paciente, "Pacientes" continua aceso.
 - O rodapé mostra o nome e o perfil de quem entrou e o botão **Sair**, que chama o `POST /auth/logout` e, mesmo se ele falhar (sessão já vencida ou servidor fora do ar) ou não responder em 5 segundos, limpa a sessão da aba e vai para `/login` — o botão nunca fica preso em "saindo".
@@ -250,6 +252,16 @@ A tela `pages/prescription-form` serve a três endereços, todos só do médico:
 - **Editar** abre os campos e troca o topo por **Cancelar** e **Salvar**; **Imprimir** some durante a edição, para o papel nunca sair com texto não salvo. **Cancelar** descarta o que foi digitado e volta ao documento salvo, sem chamar o servidor. **Salvar** fica na tela: volta à leitura com o que o servidor devolveu e o aviso "Receita atualizada." ou "Pedido de exame atualizado.", que some sozinho em 4 segundos ou ao clicar **Editar** ou **Excluir pedido**. O 409 do servidor (exame com resultado retirado do pedido) aparece no aviso e a edição continua aberta. **Excluir pedido** pede confirmação; pedido com resultado responde 409, e o motivo aparece no modal.
 - **Impressão:** só a folha sai no papel — o cabeçalho com o médico e o CRM (da resposta do servidor), o paciente e a data; os itens numerados; as observações ou a indicação; e a linha de assinatura. Com receita e pedido, cada um sai numa folha (`break-before: page`).
 - **Sessão vencida ao salvar:** o mesmo login na própria tela da receita antiga, sem perder o que foi digitado.
+
+### O painel do administrador (frontend)
+
+A tela `pages/admin-painel` (`/admin`, só do administrador) pede `GET /admin/painel` e mostra só números, nunca conteúdo clínico:
+
+- **Contas:** um cartão por perfil (Médicos, Recepção, Pacientes, Administradores) com as contas ativas em destaque e, abaixo, as inativas e as sem senha.
+- **Pacientes e exames:** as fichas de paciente (com quantas têm acesso ao portal) e os resultados de exame guardados.
+- **Agendamentos de hoje** e **Consultas por situação:** a contagem por status, com o total.
+
+Enquanto carrega, mostra o carregador; se o pedido falha, "Não foi possível carregar o painel." com **Tentar novamente**. Os cartões se reorganizam pela largura da área (container query): dois por linha no celular e na tela de 768 px com o menu aberto.
 
 ### O perfil do paciente em abas e a aba Exames (frontend)
 

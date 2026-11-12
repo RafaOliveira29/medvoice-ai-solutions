@@ -15,7 +15,8 @@ interface Sessao {
 const ROTA_INICIAL_POR_PAPEL: Record<Papel, string> = {
   medico: '/agenda',
   recepcionista: '/agenda',
-  paciente: '/portal'
+  paciente: '/portal',
+  administrador: '/admin'
 };
 
 @Injectable({

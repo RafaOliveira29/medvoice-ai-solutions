@@ -1,0 +1,86 @@
+<div class="painel">
+  <header class="mv-cabecalho-pagina">
+    <div>
+      <h1>Painel</h1>
+      <p class="mv-cabecalho-pagina__subtitulo">Números do sistema. Nenhum conteúdo clínico aparece aqui.</p>
+    </div>
+  </header>
+
+  @switch (estado()) {
+    @case ('carregando') {
+      <div class="mv-estado" role="status">
+        <div class="mv-carregador"></div>
+        <p>Carregando o painel...</p>
+      </div>
+    }
+
+    @case ('erro') {
+      <div class="mv-estado" role="alert">
+        <h3>Não foi possível carregar o painel.</h3>
+        <button type="button" class="mv-botao mv-botao--secundario" (click)="carregar()">Tentar novamente</button>
+      </div>
+    }
+
+    @case ('pronto') {
+      @if (painel(); as p) {
+        <section class="painel__secao" aria-labelledby="painel-contas">
+          <h2 id="painel-contas">Contas</h2>
+          <ul class="painel__grade">
+            @for (conta of contas(); track conta.role) {
+              <li class="mv-cartao painel__cartao painel__conta">
+                <span class="painel__rotulo">{{ conta.rotulo }}</span>
+                <span class="painel__numero">{{ conta.ativas }}</span>
+                <span class="painel__detalhe">{{ conta.ativas === 1 ? 'ativa' : 'ativas' }}</span>
+                <span class="painel__detalhe">{{ plural(conta.inativas, 'inativa', 'inativas') }} · {{ conta.sem_senha }} sem senha</span>
+              </li>
+            }
+          </ul>
+        </section>
+
+        <section class="painel__secao" aria-labelledby="painel-pacientes">
+          <h2 id="painel-pacientes">Pacientes e exames</h2>
+          <ul class="painel__grade">
+            <li class="mv-cartao painel__cartao painel__fichas">
+              <span class="painel__rotulo">Fichas de paciente</span>
+              <span class="painel__numero">{{ p.fichas_de_paciente.total }}</span>
+              <span class="painel__detalhe">{{ p.fichas_de_paciente.com_acesso_ativo }} com acesso ao portal</span>
+            </li>
+            <li class="mv-cartao painel__cartao painel__resultados">
+              <span class="painel__rotulo">Resultados de exame</span>
+              <span class="painel__numero">{{ p.resultados_de_exame }}</span>
+              <span class="painel__detalhe">PDFs guardados no sistema</span>
+            </li>
+          </ul>
+        </section>
+
+        <div class="painel__duas">
+          <section class="mv-cartao painel__cartao painel__lista-cartao" aria-labelledby="painel-agendamentos">
+            <h2 id="painel-agendamentos">Agendamentos de hoje</h2>
+            <p class="painel__detalhe">{{ plural(agendamentosDeHoje(), 'agendamento', 'agendamentos') }} no total</p>
+            <dl class="painel__lista painel__agendamentos">
+              @for (linha of agendamentos(); track linha.chave) {
+                <div class="painel__linha">
+                  <dt>{{ linha.rotulo }}</dt>
+                  <dd>{{ linha.valor }}</dd>
+                </div>
+              }
+            </dl>
+          </section>
+
+          <section class="mv-cartao painel__cartao painel__lista-cartao" aria-labelledby="painel-consultas">
+            <h2 id="painel-consultas">Consultas por situação</h2>
+            <p class="painel__detalhe">{{ plural(totalDeConsultas(), 'consulta', 'consultas') }} no total</p>
+            <dl class="painel__lista painel__consultas">
+              @for (linha of consultas(); track linha.chave) {
+                <div class="painel__linha">
+                  <dt>{{ linha.rotulo }}</dt>
+                  <dd>{{ linha.valor }}</dd>
+                </div>
+              }
+            </dl>
+          </section>
+        </div>
+      }
+    }
+  }
+</div>

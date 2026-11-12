@@ -56,7 +56,7 @@ const NAVEGACAO: Record<Visao, Navegacao> = {
   mes: { andar: (dia, sentido) => somarMeses(dia, sentido), anterior: 'Mês anterior', proximo: 'Próximo mês' }
 };
 
-const TITULO_POR_PAPEL: Record<Papel, string> = {
+const TITULO_POR_PAPEL: Record<Exclude<Papel, 'administrador'>, string> = {
   medico: 'Agenda',
   recepcionista: 'Agenda geral',
   paciente: 'Meus agendamentos'
@@ -85,7 +85,7 @@ export class AgendaComponent implements OnInit {
   readonly papel = this.auth.papel;
   readonly titulo = computed(() => {
     const papel = this.papel();
-    return papel === null ? '' : TITULO_POR_PAPEL[papel];
+    return papel === null || papel === 'administrador' ? '' : TITULO_POR_PAPEL[papel];
   });
   readonly mensagemSemProntuario = MENSAGEM_SEM_PRONTUARIO;
   readonly rotuloEspecialidade = ROTULO_ESPECIALIDADE;
