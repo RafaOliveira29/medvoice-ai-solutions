@@ -13,6 +13,7 @@ from app.models.prescription import Prescription
 from app.schemas.auth import CurrentUser
 from app.services.policies import (
     assert_pode_editar_consulta,
+    assert_pode_editar_o_proprio_perfil,
     assert_pode_editar_pedido,
     assert_pode_editar_receita,
     assert_pode_gerenciar_contas,
@@ -259,3 +260,12 @@ def test_politica_nao_carrega_o_fastapi() -> None:
     ).stdout
 
     assert saida.strip() == "False"
+
+@pytest.mark.parametrize("papel", [Papel.MEDICO, Papel.RECEPCIONISTA])
+def test_medico_e_recepcionista_editam_o_proprio_perfil(papel: Papel) -> None:
+    assert_pode_editar_o_proprio_perfil(usuario(papel))
+
+@pytest.mark.parametrize("papel", [Papel.PACIENTE, Papel.ADMINISTRADOR])
+def test_paciente_e_administrador_nao_editam_perfil_por_aqui(papel: Papel) -> None:
+    with pytest.raises(ForbiddenError):
+        assert_pode_editar_o_proprio_perfil(usuario(papel, patient_id=PRONTUARIO_DO_PACIENTE if papel is Papel.PACIENTE else None))

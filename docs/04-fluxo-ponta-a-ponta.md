@@ -36,6 +36,7 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 | `GET /doctors` · `GET /doctors/{id}/free-slots` (escolher o médico e o horário) | ✅ | ✅ | ✅ | **403** |
 | `GET` · `POST /admin/users` · `GET` · `PUT` · `DELETE /admin/users/{id}` · `POST /admin/users/{id}/inativar` · `/ativar` · `/link-de-senha` · `GET /admin/painel` (gestão de contas e painel) | **403** | **403** | **403** | ✅ |
 | `GET /auth/me` · `POST /auth/logout` · `POST /auth/senha` (a própria sessão) | ✅ | ✅ | ✅ | ✅ |
+| `GET /perfil` · `PUT /perfil` (Meu perfil: a própria conta) | ✅ | ✅ | — | **403** |
 
 - **Duas checagens, nesta ordem:** o **papel** é conferido na rota (quem está fora da coluna recebe 403); o **dono** do registro, depois, no service. O que um médico não pode alterar — a consulta ou a receita de outro médico — devolve **404**, com a **mesma** resposta de um id que não existe (`{"detail": "Consulta não encontrada"}`, `"Receita não encontrada"`, `"Pedido de exame não encontrado"`, `"Paciente não encontrado"`): a resposta não revela que o registro existe. A regra de produto por trás está no [02-arquitetura.md](02-arquitetura.md#quem-vê-e-quem-altera-o-prontuário).
 - **A recepcionista** cadastra, lista e edita pacientes, mas não lê conteúdo clínico: o histórico de um paciente devolve 403 para ela — a função dela não exige laudo nem receita. Excluir um paciente também não é dela (**403**).
@@ -202,6 +203,20 @@ O médico envia o **PDF** de um laudo emitido fora da clínica, e ele entra no m
 - **Somente leitura:** o texto é o do documento de origem. `PUT /consultations/{id}` com `laudo`, mesmo nulo, devolve **409** e não aplica nada; só `prescription_ids` continua aceito, e vincular receita não libera o laudo. `POST /consultations/{id}/audio` devolve **409** antes de gravar, e o processamento da IA não o altera. O dono pode excluí-lo (**204**), e outro médico lê, mas recebe **404** ao tentar alterar, como em qualquer consulta.
 - **Fora do portal:** `liberado_em` fica nulo para sempre, então o paciente não vê o laudo importado, que nunca passou pela revisão de um médico daqui.
 - **Na lista de pacientes:** `consultation_count` e `last_consultation_date` falam de consultas na clínica e não contam o importado. Mesmo assim, ele é histórico clínico: a ficha que só tem laudo importado continua sem poder ser excluída (**409**).
+
+### Meu perfil da equipe (`/perfil`)
+
+O médico e a recepção leem e alteram os dados da **própria conta**, sem id na URL (`routers/perfil.py` → `PerfilService` → `UserRepository`). O router tem a barreira da equipe no próprio `APIRouter`, e o service confere de novo pela política `assert_pode_editar_o_proprio_perfil`: o paciente (que tem o `/me`) e o administrador recebem **403**.
+
+| Rota | Corpo | Respostas |
+| --- | --- | --- |
+| `GET /perfil` | — | **200** `{"id", "name", "email", "phone", "role", "specialty", "crm"}` (nunca o hash, a versão do token nem os contadores de login) · **401** · **403** |
+| `PUT /perfil` | `{"name", "email", "phone"?, "senha_atual"?}` | **200** o perfil gravado · **400** e-mail trocado sem a senha atual · **409** senha atual errada, ou e-mail de outra conta · **422** · **429** conta travada · **401** · **403** |
+
+- **O que muda:** nome (2 a 100 caracteres), e-mail e telefone (até 20; vazio apaga). **CRM, especialidade e papel são do administrador:** mandados aqui, dão **422** e nada muda (o corpo não aceita campo fora da lista).
+- **Trocar o e-mail pede a senha atual** no mesmo `PUT`, só quando o e-mail muda (o mesmo e-mail em outra caixa não é troca). O e-mail é o login e o destino do link de redefinição: com uma sessão roubada, trocá-lo entregaria a conta. Sem a senha → **400** "Para trocar o e-mail, informe a senha atual."; senha errada → **409** "A senha atual não confere.", a mesma conferência da troca de senha, que conta no bloqueio do login, e nada é gravado. A senha é conferida **antes** do e-mail em uso, para a sessão não descobrir quais e-mails têm conta; e-mail de outra conta (sem diferenciar maiúsculas) → **409** "Este e-mail já pertence a outra conta.".
+- **Trocar o e-mail não derruba a sessão:** o token identifica a conta pelo id, e o próximo login já é pelo e-mail novo. O nome novo aparece no `GET /auth/me` seguinte.
+- **A troca de senha continua pela rota existente** (`POST /auth/senha`, no Passo 0).
 
 ### Quais telas cada perfil abre (frontend)
 

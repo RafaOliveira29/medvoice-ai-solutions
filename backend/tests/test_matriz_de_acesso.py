@@ -79,11 +79,13 @@ MATRIZ = {
     ("DELETE", "/admin/users/{user_id}"): ADMIN,
     ("POST", "/admin/users/{user_id}/link-de-senha"): ADMIN,
     ("GET", "/admin/painel"): ADMIN,
+    ("GET", "/perfil"): STAFF,
+    ("PUT", "/perfil"): STAFF,
 }
 
 PREFIXOS_DE_DOMINIO = (
     "/patients", "/consultations", "/prescriptions", "/exam-requests", "/exam-results", "/me", "/appointments",
-    "/doctors", "/admin",
+    "/doctors", "/admin", "/perfil",
 )
 ID_INEXISTENTE = "999999"
 CORPO_403 = {"detail": str(ForbiddenError())}

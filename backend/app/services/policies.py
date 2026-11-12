@@ -76,6 +76,11 @@ def assert_pode_gerenciar_contas(usuario: CurrentUser) -> None:
     if usuario.role is not Papel.ADMINISTRADOR:
         raise ForbiddenError()
 
+# o próprio perfil é da equipe: o paciente lê e altera os dados dele pelo /me, e o administrador não se altera por rota alguma
+def assert_pode_editar_o_proprio_perfil(usuario: CurrentUser) -> None:
+    if usuario.role is not Papel.MEDICO and usuario.role is not Papel.RECEPCIONISTA:
+        raise ForbiddenError()
+
 def assert_pode_ver_paciente(usuario: CurrentUser, paciente_id: int) -> None:
     # médico e recepcionista atendem a clínica inteira; o paciente só enxerga o próprio prontuário
     if usuario.role in (Papel.MEDICO, Papel.RECEPCIONISTA):
