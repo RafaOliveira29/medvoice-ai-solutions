@@ -255,4 +255,107 @@ describe('MeusExamesComponent', () => {
     expect(raiz().querySelector('.faixa--erro')?.textContent).toContain('não foi encontrado');
     expect(raiz().querySelector<HTMLButtonElement>('.pedido .resultado__abrir')?.disabled).toBe(false);
   });
+
+  describe('exclusão do próprio resultado', () => {
+    const AVULSO_MEU = resultado({ id: 3, titulo: 'Glicemia de jejum', nome_original: 'glicemia.pdf' });
+    const DE_PEDIDO_ANTIGO = resultado({ id: 4, exam_request_item_id: 999, titulo: 'Exame de pedido antigo' });
+
+    function botoesExcluir(): HTMLElement[] {
+      return todos('.resultado__excluir');
+    }
+
+    function modal(): HTMLElement | null {
+      return raiz().querySelector<HTMLElement>('[role="alertdialog"]');
+    }
+
+    function confirmar(): void {
+      clicar(modal()?.querySelector<HTMLElement>('.btn-primary.danger'));
+    }
+
+    function pedirExclusaoDoAvulso(): void {
+      carregar([PEDIDO], [DO_HEMOGRAMA, AVULSO_MEU]);
+      clicar(botoesExcluir()[0]);
+    }
+
+    it('o botão Excluir só aparece no resultado avulso enviado pelo próprio paciente', () => {
+      carregar([PEDIDO], [DO_HEMOGRAMA, DA_CLINICA, AVULSO_MEU, DE_PEDIDO_ANTIGO]);
+
+      expect(botoesExcluir().map(botao => botao.getAttribute('aria-label'))).toEqual(['Excluir Glicemia de jejum']);
+      expect(modal()).toBeNull();
+    });
+
+    it('confirmado no modal, exclui e o resultado some da lista sem recarregar a página', () => {
+      pedirExclusaoDoAvulso();
+      expect(modal()?.textContent).toContain('glicemia.pdf');
+
+      confirmar();
+      const pedido = controle.expectOne(`${API}/me/exam-results/3`);
+      expect(pedido.request.method).toBe('DELETE');
+      pedido.flush(null, { status: 204, statusText: 'No Content' });
+      fixture.detectChanges();
+
+      expect(modal()).toBeNull();
+      expect(raiz().textContent).not.toContain('Glicemia de jejum');
+      expect(raiz().textContent).toContain('hemo.pdf');
+      expect(raiz().querySelector('.faixa--ok')?.textContent).toContain('Resultado excluído.');
+      controle.expectNone(`${API}/me/exam-results`);
+    });
+
+    it('Cancelar fecha o modal sem chamar o servidor', () => {
+      pedirExclusaoDoAvulso();
+
+      clicar(modal()?.querySelector<HTMLElement>('.btn-secondary'));
+
+      expect(modal()).toBeNull();
+      controle.expectNone(`${API}/me/exam-results/3`);
+      expect(raiz().textContent).toContain('Glicemia de jejum');
+    });
+
+    it('o 409 mostra o motivo do servidor dentro do modal e tira o botão de excluir', () => {
+      pedirExclusaoDoAvulso();
+
+      confirmar();
+      controle.expectOne(`${API}/me/exam-results/3`).flush(
+        { detail: 'Este resultado foi anexado pela clínica e fica no prontuário.' },
+        { status: 409, statusText: 'Conflict' }
+      );
+      fixture.detectChanges();
+
+      expect(modal()?.querySelector('.modal-aviso')?.textContent).toContain('Este resultado foi anexado pela clínica e fica no prontuário.');
+      expect(modal()?.querySelector('.btn-primary.danger')).toBeNull();
+      expect(raiz().textContent).toContain('Glicemia de jejum');
+
+      clicar(modal()?.querySelector<HTMLElement>('.btn-secondary'));
+      expect(modal()).toBeNull();
+    });
+
+    it('outra falha deixa tentar de novo no próprio modal', () => {
+      pedirExclusaoDoAvulso();
+
+      confirmar();
+      controle.expectOne(`${API}/me/exam-results/3`).flush(null, { status: 500, statusText: 'erro' });
+      fixture.detectChanges();
+      expect(modal()?.querySelector('.modal-aviso')?.textContent).toContain('Tente novamente');
+
+      confirmar();
+      controle.expectOne(`${API}/me/exam-results/3`).flush(null, { status: 204, statusText: 'No Content' });
+      fixture.detectChanges();
+
+      expect(modal()).toBeNull();
+      expect(raiz().textContent).not.toContain('Glicemia de jejum');
+    });
+
+    it('o 404 fecha o modal, avisa e recarrega a lista', () => {
+      pedirExclusaoDoAvulso();
+
+      confirmar();
+      controle.expectOne(`${API}/me/exam-results/3`).flush({ detail: 'Resultado de exame não encontrado' }, { status: 404, statusText: 'Not Found' });
+      fixture.detectChanges();
+
+      expect(modal()).toBeNull();
+      carregar([PEDIDO], [DO_HEMOGRAMA]);
+      expect(raiz().querySelector('.faixa--erro')?.textContent).toContain('não está mais disponível');
+      expect(raiz().textContent).not.toContain('Glicemia de jejum');
+    });
+  });
 });

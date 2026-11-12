@@ -162,6 +162,12 @@
   min-width: 0;
 }
 
+.resultado__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mv-esp-2);
+}
+
 .envio {
   display: flex;
   flex-direction: column;
@@ -217,6 +223,10 @@
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
+  }
+
+  .resultado__acoes {
+    flex-shrink: 0;
   }
 
   .resultado__abrir {
