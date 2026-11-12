@@ -11,7 +11,9 @@ import { environment } from '../../../environments/environment';
 
 const API = environment.apiUrl;
 const URL_DA_IMPORTACAO = `${API}/patients/3/consultations/import`;
-const LAUDO = 'Paciente com dor torácica.\n\nConduta: repouso e retorno em 30 dias.';
+function pdf(): File {
+  return new File(['%PDF-1.4 laudo'], 'eco-2019.pdf', { type: 'application/pdf' });
+}
 const AGORA = new Date(2026, 10, 3, 22, 30);
 
 const MEDICA: UsuarioSessao = { id: 7, name: 'Dra. Helena Martins', email: 'medica@medvoice.local', role: 'medico', specialty: 'clinica_geral', patient_id: null };
@@ -69,11 +71,26 @@ describe('ConsultationImportComponent', () => {
     await fixture.whenStable();
   }
 
-  async function preencher(campos: Partial<Record<'titulo' | 'clinica_origem' | 'medico_externo' | 'data_documento' | 'laudo', string>> = {}): Promise<void> {
-    const valores = { titulo: 'Avaliação cardiológica', clinica_origem: 'Clínica São Lucas', medico_externo: '', data_documento: '2019-05-20', laudo: LAUDO, ...campos };
+  async function escolherArquivo(arquivo: File | null): Promise<void> {
+    const campo = tela().querySelector<HTMLInputElement>('#arquivo')!;
+    Object.defineProperty(campo, 'files', { value: { item: () => arquivo, length: arquivo ? 1 : 0 }, configurable: true });
+    campo.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+  }
+
+  async function preencher(
+    campos: Partial<Record<'titulo' | 'clinica_origem' | 'medico_externo' | 'data_documento', string>> = {},
+    arquivo: File | null = pdf()
+  ): Promise<void> {
+    const valores = { titulo: 'Avaliação cardiológica', clinica_origem: 'Clínica São Lucas', medico_externo: '', data_documento: '2019-05-20', ...campos };
     for (const [campo, valor] of Object.entries(valores)) {
       await digitar(campo, valor);
     }
+    if (arquivo) await escolherArquivo(arquivo);
+  }
+
+  function corpo(requisicao: TestRequest): FormData {
+    return requisicao.request.body as FormData;
   }
 
   async function enviar(): Promise<void> {
@@ -103,29 +120,38 @@ describe('ConsultationImportComponent', () => {
   }
 
   describe('envio', () => {
-    it('manda o POST no contrato, com os campos sem espaço nas bordas e a quebra de linha do laudo preservada', async () => {
-      await preencher({ titulo: '  Avaliação  ', clinica_origem: ' Clínica São Lucas ', medico_externo: ' Dr. Souza ', laudo: `\n${LAUDO}\n` });
+    it('manda o POST em multipart, com o PDF e os campos sem espaço nas bordas', async () => {
+      await preencher({ titulo: '  Avaliação  ', clinica_origem: ' Clínica São Lucas ', medico_externo: ' Dr. Souza ' });
       await enviar();
 
       const requisicao = pedido();
       expect(requisicao.request.method).toBe('POST');
-      expect(requisicao.request.body).toEqual({
-        titulo: 'Avaliação',
-        clinica_origem: 'Clínica São Lucas',
-        medico_externo: 'Dr. Souza',
-        data_documento: '2019-05-20',
-        laudo: LAUDO
-      });
+      const formulario = corpo(requisicao);
+      expect(formulario).toBeInstanceOf(FormData);
+      expect(formulario.get('file')).toBeInstanceOf(File);
+      expect((formulario.get('file') as File).name).toBe('eco-2019.pdf');
+      expect(formulario.get('titulo')).toBe('Avaliação');
+      expect(formulario.get('clinica_origem')).toBe('Clínica São Lucas');
+      expect(formulario.get('medico_externo')).toBe('Dr. Souza');
+      expect(formulario.get('data_documento')).toBe('2019-05-20');
+      expect(formulario.has('laudo')).toBe(false);
       requisicao.flush({ id: 11, paciente_id: 3, medico_id: 7, data: '2019-05-20T15:00:00Z', status: 'finalizada', origem: 'importado' }, { status: 201, statusText: 'Created' });
     });
 
-    it('sem médico externo, o campo nem vai no corpo', async () => {
+    it('sem médico externo, o campo nem vai no formulário', async () => {
       await preencher({ medico_externo: '   ' });
       await enviar();
 
       const requisicao = pedido();
-      expect(requisicao.request.body).not.toHaveProperty('medico_externo');
+      expect(corpo(requisicao).has('medico_externo')).toBe(false);
       requisicao.flush({}, { status: 201, statusText: 'Created' });
+    });
+
+    it('mostra o nome e o tamanho do PDF escolhido', async () => {
+      await preencher();
+
+      expect(tela().querySelector('.arquivo-escolhido')?.textContent).toContain('eco-2019.pdf');
+      expect(tela().querySelector('.arquivo-escolhido')?.textContent).toContain('KB');
     });
 
     it('com 201, volta ao prontuário, onde o laudo aparece no histórico', async () => {
@@ -156,16 +182,49 @@ describe('ConsultationImportComponent', () => {
   });
 
   describe('validação', () => {
-    it('sem preencher, mostra as mensagens dos obrigatórios e não envia', async () => {
+    it('sem preencher, mostra as mensagens dos obrigatórios e do PDF e não envia', async () => {
       await enviar();
 
       expect(erros()).toEqual([
         'Informe o título, de 2 a 120 caracteres.',
         'Informe a clínica, de 2 a 120 caracteres.',
         'Informe a data do documento, que não pode ser futura.',
-        'Cole o texto do laudo, com no mínimo 20 e no máximo 100.000 caracteres.'
+        'Escolha o PDF do laudo.'
       ]);
       controle.expectNone(URL_DA_IMPORTACAO);
+    });
+
+    it('sem o PDF, o resto preenchido não basta', async () => {
+      await preencher({}, null);
+      await enviar();
+
+      expect(erros()).toEqual(['Escolha o PDF do laudo.']);
+      controle.expectNone(URL_DA_IMPORTACAO);
+    });
+
+    it('arquivo que não é PDF é recusado antes de enviar', async () => {
+      await preencher({}, new File(['oi'], 'foto.png', { type: 'image/png' }));
+
+      expect(erros()).toEqual(['Escolha um arquivo PDF.']);
+      await enviar();
+      controle.expectNone(URL_DA_IMPORTACAO);
+    });
+
+    it('PDF acima de 10 MB é recusado antes de enviar', async () => {
+      const grande = new File(['%PDF'], 'grande.pdf', { type: 'application/pdf' });
+      Object.defineProperty(grande, 'size', { value: 10 * 1024 * 1024 + 1 });
+      await preencher({}, grande);
+      await enviar();
+
+      expect(erros()).toEqual(['O PDF passa de 10 MB. Escolha um arquivo menor.']);
+      controle.expectNone(URL_DA_IMPORTACAO);
+    });
+
+    it('trocar por um PDF válido limpa o erro do arquivo', async () => {
+      await preencher({}, new File(['oi'], 'foto.png', { type: 'image/png' }));
+      await escolherArquivo(pdf());
+
+      expect(erros()).toEqual([]);
     });
 
     it.each([
@@ -174,10 +233,7 @@ describe('ConsultationImportComponent', () => {
       ['titulo', 'x'.repeat(121), 'Informe o título'],
       ['clinica_origem', 'A', 'Informe a clínica'],
       ['clinica_origem', 'x'.repeat(121), 'Informe a clínica'],
-      ['medico_externo', 'x'.repeat(121), 'máximo 120'],
-      ['laudo', 'x'.repeat(19), 'Cole o texto do laudo'],
-      ['laudo', `${' '.repeat(10)}${'x'.repeat(19)}${' '.repeat(10)}`, 'Cole o texto do laudo'],
-      ['laudo', 'x'.repeat(100001), 'máximo 100.000']
+      ['medico_externo', 'x'.repeat(121), 'máximo 120']
     ])('%s com o valor fora da regra é recusado', async (campo, valor, mensagem) => {
       await preencher({ [campo]: valor });
       await enviar();
@@ -190,28 +246,13 @@ describe('ConsultationImportComponent', () => {
       ['titulo', 'AB'],
       ['titulo', 'x'.repeat(120)],
       ['clinica_origem', 'x'.repeat(120)],
-      ['medico_externo', 'x'.repeat(120)],
-      ['laudo', 'x'.repeat(20)],
-      ['laudo', 'a b c d e f g h i j k'],
-      ['laudo', 'x'.repeat(100000)],
-      ['laudo', `${' '.repeat(10)}${'x'.repeat(100000)}${' '.repeat(10)}`]
+      ['medico_externo', 'x'.repeat(120)]
     ])('%s no limite da regra passa', async (campo, valor) => {
       await preencher({ [campo]: valor });
       await enviar();
 
       expect(erros()).toEqual([]);
       pedido().flush({}, { status: 201, statusText: 'Created' });
-    });
-
-    it('o laudo acima do teto é recusado inteiro, sem cortar o texto colado', async () => {
-      const acimaDoTeto = 'x'.repeat(100001);
-      await preencher({ laudo: acimaDoTeto });
-      await enviar();
-
-      const campo = tela().querySelector<HTMLTextAreaElement>('#laudo')!;
-      const semCorte = campo.value === acimaDoTeto;
-      expect(semCorte).toBe(true);
-      expect(campo.hasAttribute('maxlength')).toBe(false);
     });
 
     it('a data de hoje é a do relógio local: passa às 22h30 de São Paulo, quando em UTC já é amanhã', async () => {
@@ -241,15 +282,30 @@ describe('ConsultationImportComponent', () => {
       [404, 'Paciente não encontrado'],
       [403, 'Esta conta não pode importar laudos'],
       [500, 'Não foi possível importar o laudo agora']
-    ])('o %i avisa na tela, mantém o texto e fica na tela', async (status, mensagem) => {
+    ])('o %i avisa na tela, mantém os dados e fica na tela', async (status, mensagem) => {
       await preencher();
       await enviar();
       await responderComErro(status);
 
       expect(aviso()).toContain(mensagem);
-      expect(tela().querySelector<HTMLTextAreaElement>('#laudo')?.value).toBe(LAUDO);
+      expect(tela().querySelector<HTMLInputElement>('#titulo')?.value).toBe('Avaliação cardiológica');
+      expect(tela().querySelector('.arquivo-escolhido')?.textContent).toContain('eco-2019.pdf');
       expect(router.navigate).not.toHaveBeenCalled();
       expect(tela().querySelector<HTMLButtonElement>('.form-actions button[type="submit"]')?.disabled).toBe(false);
+    });
+
+    it.each([
+      [400, 'O arquivo não é um PDF válido.'],
+      [413, 'O PDF passa do limite de 10 MB e não foi gravado.']
+    ])('o %i do servidor aparece junto do campo do arquivo, com o motivo', async (status, detalhe) => {
+      await preencher();
+      await enviar();
+      pedido().flush({ detail: detalhe }, { status, statusText: 'Erro' });
+      await fixture.whenStable();
+
+      expect(erros()).toEqual([detalhe]);
+      expect(aviso()).toBeUndefined();
+      expect(router.navigate).not.toHaveBeenCalled();
     });
 
     it('sem conexão, avisa e deixa enviar de novo', async () => {
@@ -268,11 +324,11 @@ describe('ConsultationImportComponent', () => {
   });
 
   describe('sessão expirada ao enviar', () => {
-    it('mostra o login na tela, mantém o texto colado e bloqueia o envio', async () => {
+    it('mostra o login na tela, mantém o PDF e os dados e bloqueia o envio', async () => {
       await sessaoExpiradaAoEnviar();
 
       expect(tela().querySelector('app-session-expired')).not.toBeNull();
-      expect(tela().querySelector<HTMLTextAreaElement>('#laudo')?.value).toBe(LAUDO);
+      expect(tela().querySelector('.arquivo-escolhido')?.textContent).toContain('eco-2019.pdf');
       expect(tela().querySelector<HTMLButtonElement>('.form-actions button[type="submit"]')?.disabled).toBe(true);
       expect(router.navigate).not.toHaveBeenCalled();
     });
@@ -282,7 +338,7 @@ describe('ConsultationImportComponent', () => {
       await entrarDeNovo(MEDICA);
 
       const requisicao = pedido();
-      expect(requisicao.request.body).toMatchObject({ laudo: LAUDO });
+      expect((corpo(requisicao).get('file') as File).name).toBe('eco-2019.pdf');
       requisicao.flush({}, { status: 201, statusText: 'Created' });
       expect(router.navigate).toHaveBeenCalledWith(['/patients', 3]);
     });
@@ -293,7 +349,7 @@ describe('ConsultationImportComponent', () => {
 
       controle.expectNone(URL_DA_IMPORTACAO);
       expect(aviso()).toContain('Você entrou com outra conta');
-      expect(tela().querySelector<HTMLTextAreaElement>('#laudo')?.value).toBe(LAUDO);
+      expect(tela().querySelector('.arquivo-escolhido')?.textContent).toContain('eco-2019.pdf');
 
       await enviar();
       pedido().flush({}, { status: 201, statusText: 'Created' });

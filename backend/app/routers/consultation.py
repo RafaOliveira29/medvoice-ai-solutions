@@ -18,6 +18,7 @@ from app.schemas.consultation import (
 )
 from app.schemas.prescription import PrescriptionResponse
 from app.services.consultation import ConsultationService, process_consultation_in_background
+from app.utils.documento import resposta_do_pdf
 from app.utils.file_handler import save_upload_file, tipo_do_audio
 
 router = APIRouter(prefix="/consultations", tags=["consultations"])
@@ -112,6 +113,13 @@ def read_audio(
     caminho = ConsultationService(db).arquivo_de_audio(consultation_id, usuario)
     # gravação de consulta: nenhum cache de navegador ou de proxy pode guardar
     return FileResponse(caminho, media_type=tipo_do_audio(caminho), headers={"Cache-Control": "no-store"})
+
+@router.get("/{consultation_id}/arquivo", response_class=FileResponse)
+def read_imported_file(
+    consultation_id: int, usuario: CurrentUser = Depends(require_medico), db: Session = Depends(get_db)
+) -> FileResponse:
+    caminho = ConsultationService(db).arquivo_do_laudo(consultation_id, usuario)
+    return resposta_do_pdf(caminho, f"laudo-importado-{consultation_id}.pdf")
 
 @router.delete("/{consultation_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_consultation(

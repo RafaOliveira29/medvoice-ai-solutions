@@ -1,4 +1,3 @@
-from pathlib import Path
 from typing import Annotated, Optional
 from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import FileResponse
@@ -11,20 +10,12 @@ from app.schemas.auth import CurrentUser
 from app.schemas.consultation import TermoDaBusca
 from app.schemas.exam_result import BuscaResultadosDeExameResponse, ExamResultResponse
 from app.services.exam_result import ExamResultService
+from app.utils.documento import resposta_do_pdf
 
 router = APIRouter(prefix="/exam-results", tags=["exam-results"])
 
-def resposta_do_pdf(caminho: Path, exam_result_id: int) -> FileResponse:
-    # resultado de exame: baixado, nunca aberto como página nem guardado em cache
-    return FileResponse(
-        caminho,
-        media_type="application/pdf",
-        headers={
-            "Content-Disposition": f'attachment; filename="resultado-exame-{exam_result_id}.pdf"',
-            "Cache-Control": "no-store",
-            "X-Content-Type-Options": "nosniff",
-        },
-    )
+def nome_do_resultado(exam_result_id: int) -> str:
+    return f"resultado-exame-{exam_result_id}.pdf"
 
 # antes de /{exam_result_id}: declarada depois, "busca" casaria como id e a rota responderia 422
 @router.get("/busca", response_model=BuscaResultadosDeExameResponse)
@@ -49,7 +40,7 @@ def read_exam_result_file(
     exam_result_id: int, usuario: CurrentUser = Depends(require_medico), db: Session = Depends(get_db)
 ) -> FileResponse:
     caminho = ExamResultService(db).arquivo_do_resultado(exam_result_id, usuario)
-    return resposta_do_pdf(caminho, exam_result_id)
+    return resposta_do_pdf(caminho, nome_do_resultado(exam_result_id))
 
 @router.delete("/{exam_result_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_exam_result(

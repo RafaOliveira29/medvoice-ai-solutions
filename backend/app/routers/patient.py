@@ -10,12 +10,18 @@ from app.routers.consultation import LIMITE_PADRAO_DA_BUSCA, OFFSET_MAXIMO_DA_BU
 from app.schemas.access import AccessLinkResponse
 from app.schemas.auth import CurrentUser
 from app.schemas.patient import BuscaPacientesResponse, PatientResponse, PatientCreate, PatientUpdate, PatientListResponse
-from app.schemas.consultation import ConsultationImport, ConsultationResponse
+from app.schemas.consultation import (
+    ConsultationImport,
+    ConsultationResponse,
+    DataDoDocumento,
+    MedicoExterno,
+    TextoDoDocumento,
+)
 from app.schemas.exam_request import ExamRequestResponse
 from app.schemas.exam_result import ExamResultResponse, TituloDoResultado
 from app.schemas.prescription import PrescriptionResponse
 from app.services.access import AccessService
-from app.services.consultation import ConsultationService
+from app.services.consultation import ConsultationService, PdfDoLaudo
 from app.services.exam_request import ExamRequestService
 from app.services.exam_result import EnvioDeResultado, ExamResultService
 from app.services.patient import PatientService
@@ -66,11 +72,19 @@ def read_patient_consultations(
 )
 def import_consultation(
     patient_id: int,
-    consultation: ConsultationImport,
+    titulo: Annotated[TextoDoDocumento, Form()],
+    clinica_origem: Annotated[TextoDoDocumento, Form()],
+    data_documento: Annotated[DataDoDocumento, Form()],
+    file: UploadFile = File(...),
+    medico_externo: Annotated[Optional[MedicoExterno], Form()] = None,
     usuario: CurrentUser = Depends(require_medico),
     db: Session = Depends(get_db),
-):
-    return ConsultationService(db).importar_laudo(patient_id, consultation, usuario)
+) -> ConsultationResponse:
+    dados = ConsultationImport(
+        titulo=titulo, clinica_origem=clinica_origem, medico_externo=medico_externo, data_documento=data_documento
+    )
+    pdf = PdfDoLaudo(file.file, file.size, file.filename)
+    return ConsultationService(db).importar_laudo(patient_id, dados, pdf, usuario)
 
 @router.get("/{patient_id}/prescriptions", response_model=List[PrescriptionResponse])
 def read_patient_prescriptions(

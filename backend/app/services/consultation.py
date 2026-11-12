@@ -1,14 +1,15 @@
 import logging
 import traceback
+from dataclasses import dataclass
 from datetime import time
 from pathlib import Path
-from typing import Any, Optional, Union
+from typing import Any, BinaryIO, Optional, Union
 from fastapi import HTTPException, status
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from app.config import settings
 from app.exceptions import BusinessRuleError, FalhaNaIA, NotFoundError, PayloadTooLargeError
-from app.models.consultation import Consultation
+from app.models.consultation import LAUDO_MAXIMO, Consultation
 from app.models.enums import CausaErroProcessamento, OrigemConsulta, StatusAgendamento, StatusConsulta
 from app.repositories.appointment import AppointmentRepository
 from app.repositories.consultation import ConsultationRepository
@@ -34,6 +35,14 @@ from app.services.policies import (
     assert_pode_ver_consulta,
 )
 from app.utils.datetime import agora, combinar
+from app.utils.documento import (
+    MENSAGEM_DOCUMENTO_NAO_ENCONTRADO,
+    apagar_documento,
+    caminho_do_documento,
+    gravar_pdf,
+    nome_do_envio,
+    validar_pdf,
+)
 from app.utils.file_handler import MENSAGEM_AUDIO_NAO_ENCONTRADO, apagar_audio, caminho_do_audio
 from app.utils.trecho import limpar_trecho
 
@@ -41,6 +50,13 @@ STATUS_QUE_LIBERAM_O_LAUDO = (StatusConsulta.FINALIZADA, StatusConsulta.ERRO_PRO
 HORA_DO_LAUDO_IMPORTADO = time(12)
 MENSAGEM_LAUDO_IMPORTADO_SOMENTE_LEITURA = "O laudo importado é somente leitura: o texto é o do documento de origem."
 MENSAGEM_AUDIO_EM_LAUDO_IMPORTADO = "O laudo importado não recebe áudio."
+NOME_PADRAO_DO_LAUDO = "laudo.pdf"
+
+@dataclass(frozen=True)
+class PdfDoLaudo:
+    arquivo: BinaryIO
+    tamanho: Optional[int]
+    nome_original: Optional[str]
 
 logger = logging.getLogger(__name__)
 
@@ -97,13 +113,36 @@ class ConsultationService:
             return self._atender_agendamento(consultation, usuario)
         return self.repository.create(consultation, medico_id=usuario.id)
 
-    def importar_laudo(self, paciente_id: int, dados: ConsultationImport, usuario: CurrentUser) -> Consultation:
+    def importar_laudo(
+        self, paciente_id: int, dados: ConsultationImport, pdf: PdfDoLaudo, usuario: CurrentUser
+    ) -> Consultation:
         from app.services.patient import PatientService
 
         PatientService(self.repository.db).get_patient_by_id(paciente_id, usuario)
-        # a data é a do documento: o histórico ordena pelo evento clínico, não pelo momento da importação
-        data = combinar(dados.data_documento, HORA_DO_LAUDO_IMPORTADO)
-        return self.repository.importar(paciente_id, usuario.id, dados, data)
+        texto = validar_pdf(pdf.arquivo, pdf.tamanho)
+        nome_do_arquivo = gravar_pdf(pdf.arquivo)
+        consulta = Consultation(
+            paciente_id=paciente_id,
+            medico_id=usuario.id,
+            # a data é a do documento: o histórico ordena pelo evento clínico, não pelo momento da importação
+            data=combinar(dados.data_documento, HORA_DO_LAUDO_IMPORTADO),
+            status=StatusConsulta.FINALIZADA,
+            origem=OrigemConsulta.IMPORTADO,
+            laudo=texto[:LAUDO_MAXIMO] if texto else None,
+            titulo=dados.titulo,
+            clinica_origem=dados.clinica_origem,
+            medico_externo=dados.medico_externo,
+            data_documento=dados.data_documento,
+            arquivo=nome_do_arquivo,
+            nome_original=nome_do_envio(pdf.nome_original, NOME_PADRAO_DO_LAUDO),
+            tamanho_bytes=pdf.tamanho,
+        )
+        # o arquivo só fica se a linha ficar: sem ela, ninguém mais o alcançaria
+        try:
+            return self.repository.importar(consulta)
+        except BaseException:
+            apagar_documento(nome_do_arquivo)
+            raise
 
     def _atender_agendamento(self, consultation: ConsultationCreate, usuario: CurrentUser) -> Consultation:
         # a linha travada faz o segundo pedido pelo mesmo agendamento esperar e já ler o vínculo gravado pelo primeiro
@@ -201,12 +240,24 @@ class ConsultationService:
             raise NotFoundError(MENSAGEM_AUDIO_NAO_ENCONTRADO)
         return caminho
 
+    # a política vem antes do arquivo, como no áudio: o 404 não revela se o laudo de outro prontuário tem PDF
+    def arquivo_do_laudo(self, consultation_id: int, usuario: CurrentUser) -> Path:
+        consulta = self.get_consultation_by_id(consultation_id, usuario)
+        if not consulta.arquivo:
+            raise NotFoundError(MENSAGEM_DOCUMENTO_NAO_ENCONTRADO)
+        caminho = caminho_do_documento(consulta.arquivo)
+        if not caminho.is_file():
+            raise NotFoundError(MENSAGEM_DOCUMENTO_NAO_ENCONTRADO)
+        return caminho
+
     def delete_consultation(self, consultation_id: int, usuario: CurrentUser) -> dict[str, str]:
         db_consultation = self.get_consultation_to_edit(consultation_id, usuario)
         audio_path = db_consultation.audio_path
+        arquivo = db_consultation.arquivo
         self.repository.delete(db_consultation)
-        # o arquivo só sai depois do commit: se o banco falhar, a gravação continua com a consulta que a referencia
+        # os arquivos só saem depois do commit: se o banco falhar, eles continuam com a consulta que os referencia
         apagar_audio(audio_path)
+        apagar_documento(arquivo)
         return {"detail": "Consulta excluída com sucesso"}
 
     def process_consultation_data(self, consultation_id: int) -> None:

@@ -1,6 +1,7 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date, time
+from pathlib import Path
 from typing import Any
 import pytest
 from fastapi.testclient import TestClient
@@ -8,6 +9,7 @@ from sqlalchemy import event
 from app.database import SessionLocal, engine
 from app.models.consultation import Consultation
 from app.utils.datetime import combinar
+from tests.laudo_importado import importar_laudo_pdf
 
 ROTA = "/patients/busca"
 
@@ -138,16 +140,10 @@ def test_paciente_recebe_403(cliente_medico: TestClient, cliente_paciente: TestC
 
     assert cliente_paciente.get(ROTA).status_code == 403
 
-def test_linha_traz_a_contagem_sem_o_laudo_importado(cliente_medico: TestClient) -> None:
+def test_linha_traz_a_contagem_sem_o_laudo_importado(cliente_medico: TestClient, pasta_de_documentos: Path) -> None:
     patient_id = criar_paciente(cliente_medico, "Paciente Contagem")
     criar_consultas(cliente_medico, patient_id, [10, 12])
-    importado = {
-        "titulo": "Laudo externo",
-        "clinica_origem": "Clínica Externa",
-        "data_documento": "2026-01-15",
-        "laudo": "Laudo emitido por outra clínica.",
-    }
-    assert cliente_medico.post(f"/patients/{patient_id}/consultations/import", json=importado).status_code == 201
+    importar_laudo_pdf(cliente_medico, patient_id, titulo="Laudo externo", data_documento="2026-01-15")
 
     linha = buscar(cliente_medico)["resultados"][0]
 

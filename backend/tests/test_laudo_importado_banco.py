@@ -1,5 +1,6 @@
 from datetime import date
 from typing import Any
+from uuid import uuid4
 import pytest
 from sqlalchemy import Connection, text
 from sqlalchemy.exc import IntegrityError
@@ -80,3 +81,33 @@ def test_o_modelo_le_e_grava_as_colunas_do_laudo_importado(prontuario: dict[str,
         assert importado.origem is OrigemConsulta.IMPORTADO
         assert importado.data_documento == date(2019, 3, 15)
         assert importado.titulo == "Laudo cardiológico"
+
+def arquivo_do_pdf(**colunas: Any) -> dict[str, Any]:
+    return {"arquivo": f"{uuid4().hex}.pdf", "nome_original": "laudo.pdf", "tamanho_bytes": 2048, **colunas}
+
+def test_laudo_importado_por_pdf_sem_texto_e_aceito(prontuario: dict[str, int]) -> None:
+    consulta_id = inserir_consulta(prontuario, **{**IMPORTADO_VALIDO, "laudo": None}, **arquivo_do_pdf())
+    assert origem_da_consulta(consulta_id) == "importado"
+
+@pytest.mark.parametrize(
+    "arquivo",
+    [
+        {"arquivo": "a.pdf"},
+        {"arquivo": "a.pdf", "nome_original": "laudo.pdf"},
+        {"nome_original": "laudo.pdf", "tamanho_bytes": 10},
+        {"arquivo": "a.pdf", "nome_original": "laudo.pdf", "tamanho_bytes": 0},
+    ],
+)
+def test_arquivo_incompleto_no_importado_e_recusado(prontuario: dict[str, int], arquivo: dict[str, Any]) -> None:
+    with pytest.raises(IntegrityError, match="ck_consultations_arquivo"):
+        inserir_consulta(prontuario, **IMPORTADO_VALIDO, **arquivo)
+
+def test_arquivo_em_consulta_da_clinica_e_recusado(prontuario: dict[str, int]) -> None:
+    with pytest.raises(IntegrityError, match="ck_consultations_arquivo"):
+        inserir_consulta(prontuario, laudo="Laudo da IA", **arquivo_do_pdf())
+
+def test_o_mesmo_arquivo_em_dois_laudos_e_recusado(prontuario: dict[str, int]) -> None:
+    arquivo = arquivo_do_pdf()
+    inserir_consulta(prontuario, **IMPORTADO_VALIDO, **arquivo)
+    with pytest.raises(IntegrityError, match="consultations_arquivo_key"):
+        inserir_consulta(prontuario, **IMPORTADO_VALIDO, **arquivo)

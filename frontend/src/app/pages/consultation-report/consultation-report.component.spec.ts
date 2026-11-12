@@ -202,6 +202,71 @@ describe('ConsultationReportComponent — por origem do laudo', () => {
     await fixture.whenStable();
   }
 
+  describe('importado por PDF', () => {
+    const COM_PDF = { ...IMPORTADO, tem_arquivo: true, nome_original: 'eco-2019.pdf' };
+
+    function botaoBaixar(): HTMLButtonElement | null {
+      return tela().querySelector<HTMLButtonElement>('.arquivo-original__baixar');
+    }
+
+    it('mostra o nome do arquivo e o botão de baixar', async () => {
+      await abrir(COM_PDF);
+
+      expect(tela().querySelector('.arquivo-original__nome')?.textContent).toContain('eco-2019.pdf');
+      expect(botaoBaixar()?.textContent).toContain('Baixar PDF');
+    });
+
+    it('PDF sem texto: diz para baixar o arquivo, sem a folha vazia nem o aviso da IA', async () => {
+      await abrir({ ...COM_PDF, laudo: null });
+
+      expect(tela().querySelector('.sem-texto')?.textContent).toContain('Este PDF não tem texto pesquisável; baixe o arquivo para ler.');
+      expect(tela().querySelector('.texto-externo')).toBeNull();
+      expect(tela().textContent).not.toContain('Laudo não disponível');
+    });
+
+    it('o importado como texto, sem arquivo, não mostra o botão nem o aviso de PDF sem texto', async () => {
+      await abrir(IMPORTADO);
+
+      expect(botaoBaixar()).toBeNull();
+      expect(tela().querySelector('.sem-texto')).toBeNull();
+    });
+
+    it('baixar pede o PDF com a sessão e o salva com o nome do laudo', async () => {
+      const criar = vi.fn(() => 'blob:laudo');
+      Object.assign(URL, { createObjectURL: criar, revokeObjectURL: vi.fn() });
+      const nomes: string[] = [];
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+        nomes.push(this.download);
+      });
+      await abrir(COM_PDF);
+
+      botaoBaixar()!.click();
+      await fixture.whenStable();
+      const pedido = controle.expectOne(`${API}/consultations/9/arquivo`);
+      expect(pedido.request.responseType).toBe('blob');
+      expect(pedido.request.headers.get('Authorization')).toMatch(/^Bearer /);
+      expect(botaoBaixar()?.disabled).toBe(true);
+      pedido.flush(new Blob(['%PDF-1.4']));
+      await fixture.whenStable();
+
+      expect(nomes).toEqual(['laudo-importado-9.pdf']);
+      expect(botaoBaixar()?.disabled).toBe(false);
+    });
+
+    it('404 no download avisa na tela e deixa tentar de novo', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      await abrir(COM_PDF);
+
+      botaoBaixar()!.click();
+      await fixture.whenStable();
+      controle.expectOne(`${API}/consultations/9/arquivo`).flush(new Blob([]), { status: 404, statusText: 'Not Found' });
+      await fixture.whenStable();
+
+      expect(tela().querySelector('.erro-download')?.textContent).toContain('O PDF deste laudo não foi encontrado.');
+      expect(botaoBaixar()?.disabled).toBe(false);
+    });
+  });
+
   describe('importado', () => {
     it('abre com o texto inteiro visível, com as quebras de linha e os títulos do próprio documento', async () => {
       await abrir(IMPORTADO);

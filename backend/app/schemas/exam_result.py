@@ -4,7 +4,6 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from app.models.exam_result import ExamResult
 
 TITULO_MAXIMO = 200
-NOME_ORIGINAL_MAXIMO = 200
 
 TituloDoResultado = Annotated[str, StringConstraints(strip_whitespace=True, max_length=TITULO_MAXIMO)]
 
