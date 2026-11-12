@@ -37,7 +37,8 @@ export const MENU_POR_PAPEL: Record<Papel, readonly ItemMenu[]> = {
   ],
   administrador: [
     { rotulo: 'Painel', icone: ICONE.painel, rota: '/admin' },
-    { rotulo: 'Usuários', icone: ICONE.usuarios, rota: '/admin/usuarios' }
+    { rotulo: 'Usuários', icone: ICONE.usuarios, rota: '/admin/usuarios' },
+    { rotulo: 'Pacientes', icone: ICONE.pacientes, rota: '/patients' }
   ]
 };
 

@@ -14,7 +14,16 @@ interface Chegada {
   harness: RouterTestingHarness;
 }
 
-const PERMITIDAS_AO_ADMINISTRADOR = new Set(['/admin', '/admin/usuarios', '/admin/usuarios/novo', '/admin/usuarios/5/editar', '/sem-acesso']);
+const PERMITIDAS_AO_ADMINISTRADOR = new Set([
+  '/admin',
+  '/admin/usuarios',
+  '/admin/usuarios/novo',
+  '/admin/usuarios/5/editar',
+  '/patients',
+  '/patients/new',
+  '/patients/edit/5',
+  '/sem-acesso'
+]);
 
 const CAMINHOS_DAS_ROTAS = routes
   .map(rota => rota.path)
@@ -25,10 +34,6 @@ const ROTAS_CLINICAS = [
   '/agenda',
   '/agendar',
   '/buscar-laudos',
-  '/patients',
-  '/patients/new',
-  '/patients/edit/5',
-  '/patients/5',
   '/patients/5/consultations/new',
   '/patients/5/consultations/record',
   '/patients/5/consultations/import',
@@ -201,6 +206,17 @@ describe('rotas por papel', () => {
 
       expect(chegada.url).toBe('/sem-acesso');
       expect(chegada.tela).toContain('Seu perfil não tem acesso a esta área');
+    });
+
+    it.each(['/patients', '/patients/new', '/patients/edit/5'])('%s como administrador abre o cadastro de pacientes', async url => {
+      expect((await navegar(url, 'administrador')).url).toBe(url);
+    });
+
+    it('/patients/5 como administrador vai para a edição do cadastro, nunca para o perfil clínico', async () => {
+      const chegada = await navegar('/patients/5', 'administrador');
+
+      expect(chegada.url).toBe('/patients/edit/5');
+      expect(chegada.harness.routeNativeElement?.tagName.toLowerCase()).toBe('app-patient-form');
     });
 
     it('a lista do que o administrador abre existe na tabela de rotas', () => {

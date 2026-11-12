@@ -9,10 +9,10 @@ import { authGuard, papelGuard, publicOnlyGuard } from './guards/auth.guard';
 import { perfilPacienteGuard } from './guards/perfil-paciente.guard';
 import { AuthService } from './services/auth.service';
 
-const staff = papelGuard('medico', 'recepcionista');
 const medico = papelGuard('medico');
 const paciente = papelGuard('paciente');
 const administrador = papelGuard('administrador');
+const cadastro = papelGuard('medico', 'recepcionista', 'administrador');
 const receituario = () => import('./pages/prescription-form/prescription-form.component').then(m => m.PrescriptionFormComponent);
 const adminConta = () => import('./pages/admin-conta/admin-conta.component').then(m => m.AdminContaComponent);
 const primeiroAcesso = () => import('./pages/primeiro-acesso/primeiro-acesso.component').then(m => m.PrimeiroAcessoComponent);
@@ -80,10 +80,10 @@ export const routes: Routes = [
   {
     path: 'patients',
     loadComponent: () => import('./pages/patient-list/patient-list.component').then(m => m.PatientListComponent),
-    canActivate: [staff]
+    canActivate: [cadastro]
   },
-  { path: 'patients/new', component: PatientFormComponent, canActivate: [staff] },
-  { path: 'patients/edit/:id', component: PatientFormComponent, canActivate: [staff] },
+  { path: 'patients/new', component: PatientFormComponent, canActivate: [cadastro] },
+  { path: 'patients/edit/:id', component: PatientFormComponent, canActivate: [cadastro] },
   {
     path: 'patients/:id',
     loadComponent: () => import('./pages/patient-profile/patient-profile.component').then(m => m.PatientProfileComponent),

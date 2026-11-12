@@ -95,6 +95,8 @@ Itens identificados na análise do código. Marque como ✅ conforme forem resol
 
 ## 🔵 Trabalho futuro — Segurança
 
+- [ ] **A lista de pacientes do administrador ainda recebe a contagem de consultas.** A tela do administrador esconde as colunas **Consultas** e **Última Consulta**, mas o `GET /patients/busca` devolve `consultation_count` e `last_consultation_date` a todo perfil do cadastro, inclusive ao administrador. Não é conteúdo clínico (nem laudo, nem transcrição), mas diz quem se consultou e quando. Caminho: uma resposta própria do cadastro, sem esses dois campos, para o administrador.
+
 Limites conhecidos do controle de acesso atual, aceitos para o escopo do TCC e registrados para quem continuar o sistema.
 
 - [ ] **Refresh token.** A sessão é um JWT de 8 horas, sem renovação: passado o turno, a pessoa entra de novo, e um token vazado vale até expirar — ou até um logout ou troca de senha da conta, que derrubam todas as sessões dela. Um token de acesso curto (minutos), renovado por um refresh token revogável, encurtaria essa janela.

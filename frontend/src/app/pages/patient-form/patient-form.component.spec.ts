@@ -80,6 +80,14 @@ describe('PatientFormComponent', () => {
     expect(router.navigate).toHaveBeenCalledWith(['/patients']);
   });
 
+  it('sem ser administrador, a edição não mostra o Excluir ficha', () => {
+    abrir('42');
+    carregar(MARIA);
+
+    expect(elemento('.excluir-ficha')).toBeNull();
+    expect(elemento('.gerar-acesso')).toBeTruthy();
+  });
+
   it('o cadastro novo não mostra o Gerar acesso', () => {
     abrir(null);
 
@@ -133,5 +141,124 @@ describe('PatientFormComponent', () => {
     fixture.detectChanges();
 
     expect(elemento('app-access-link-modal')).toBeNull();
+  });
+});
+
+describe('PatientFormComponent como administrador', () => {
+  let fixture: ComponentFixture<PatientFormComponent>;
+  let controle: HttpTestingController;
+  let router: Router;
+
+  async function abrir(id: string | null, paciente: Patient = MARIA): Promise<void> {
+    const usuario = { id: 9, name: 'Ana Gestora', email: 'gestora@medvoice.local', role: 'administrador', specialty: null, patient_id: null };
+    sessionStorage.setItem('medvoice-sessao', JSON.stringify({ access_token: crypto.randomUUID(), usuario }));
+    TestBed.configureTestingModule({
+      imports: [PatientFormComponent],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideEnvironmentNgxMask(),
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap(id === null ? {} : { id }) } } }
+      ]
+    });
+    controle = TestBed.inject(HttpTestingController);
+    router = TestBed.inject(Router);
+    vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    fixture = TestBed.createComponent(PatientFormComponent);
+    await fixture.whenStable();
+    if (id !== null) {
+      controle.expectOne(`${API}/patients/${id}`).flush(paciente);
+      await fixture.whenStable();
+    }
+  }
+
+  afterEach(() => {
+    controle.verify();
+    sessionStorage.clear();
+  });
+
+  function elemento<T extends HTMLElement>(seletor: string): T | null {
+    return (fixture.nativeElement as HTMLElement).querySelector<T>(seletor);
+  }
+
+  function botaoDoModal(texto: string): HTMLButtonElement | undefined {
+    return Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.modal-actions button')).find(b => b.textContent?.trim() === texto);
+  }
+
+  async function confirmarExclusao(): Promise<void> {
+    elemento<HTMLButtonElement>('.excluir-ficha')!.click();
+    await fixture.whenStable();
+    botaoDoModal('Excluir ficha')!.click();
+    await fixture.whenStable();
+  }
+
+  it('sem acesso ao portal: mostra a situação em texto e nunca o Gerar acesso', async () => {
+    await abrir('42', { ...MARIA, acesso_ativo: false });
+
+    expect(elemento('.gerar-acesso')).toBeNull();
+    expect(elemento('.selo-sem-acesso')?.textContent?.trim()).toBe('Sem acesso ao portal');
+  });
+
+  it('com acesso ativo: mostra o selo, sem o Gerar acesso', async () => {
+    await abrir('42', { ...MARIA, acesso_ativo: true });
+
+    expect(elemento('.gerar-acesso')).toBeNull();
+    expect(elemento('.selo-acesso-ativo')?.textContent?.trim()).toBe('Acesso ativo');
+  });
+
+  it('o cadastro novo não tem Excluir ficha', async () => {
+    await abrir(null);
+
+    expect(elemento('.excluir-ficha')).toBeNull();
+  });
+
+  it('Excluir ficha pede confirmação e só exclui no segundo clique; 204 volta para a lista', async () => {
+    await abrir('42');
+    elemento<HTMLButtonElement>('.excluir-ficha')!.click();
+    await fixture.whenStable();
+
+    expect(elemento('#excluir-ficha-titulo')?.textContent).toBe('Excluir a ficha de Maria Conceição?');
+    controle.expectNone(req => req.method === 'DELETE');
+    botaoDoModal('Excluir ficha')!.click();
+    const pedido = controle.expectOne(req => req.method === 'DELETE' && req.url === `${API}/patients/42`);
+    pedido.flush(null, { status: 204, statusText: 'No Content' });
+    await fixture.whenStable();
+
+    expect(router.navigate).toHaveBeenCalledWith(['/patients']);
+  });
+
+  it('Cancelar fecha a confirmação sem pedido', async () => {
+    await abrir('42');
+    elemento<HTMLButtonElement>('.excluir-ficha')!.click();
+    await fixture.whenStable();
+    botaoDoModal('Cancelar')!.click();
+    await fixture.whenStable();
+
+    expect(elemento('.modal-overlay')).toBeNull();
+    controle.expectNone(req => req.method === 'DELETE');
+  });
+
+  it('409 (ficha com histórico) mostra o motivo no modal, tira o Excluir e não sai da tela', async () => {
+    await abrir('42');
+    await confirmarExclusao();
+    controle.expectOne(req => req.method === 'DELETE').flush({ detail: 'Paciente com histórico clínico não pode ser excluído.' }, { status: 409, statusText: 'Conflict' });
+    await fixture.whenStable();
+
+    expect(elemento('#excluir-ficha-titulo')?.textContent).toBe('Não é possível excluir');
+    expect(elemento('.modal-aviso[role="alert"]')?.textContent).toBe('Paciente com histórico clínico não pode ser excluído.');
+    expect(botaoDoModal('Excluir ficha')).toBeUndefined();
+    expect(botaoDoModal('Entendi')).toBeTruthy();
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it('sem conexão mostra a mensagem de rede e deixa tentar de novo', async () => {
+    await abrir('42');
+    await confirmarExclusao();
+    controle.expectOne(req => req.method === 'DELETE').error(new ProgressEvent('error'), { status: 0 });
+    await fixture.whenStable();
+
+    expect(elemento('.modal-aviso')?.textContent).toContain('Não foi possível conectar ao servidor');
+    expect(botaoDoModal('Excluir ficha')?.disabled).toBe(false);
   });
 });
