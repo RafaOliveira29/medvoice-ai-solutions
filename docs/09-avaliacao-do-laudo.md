@@ -1,6 +1,6 @@
 # 09 — Avaliação do Laudo Gerado pelo Gemini
 
-**Última atualização:** 2026-11-11
+**Última atualização:** 2026-11-12
 
 ---
 
@@ -50,6 +50,8 @@ Depois de gerar, o back confere o laudo contra a transcrição (`services/report
 - **Sentido clínico:** a verificação confere apoio no texto, não se a conduta está correta.
 
 A verificação é um aviso para a revisão, nunca uma aprovação: o laudo continua sendo um rascunho até o médico salvar.
+
+**Na tela:** com `apoiado: false`, a folha do laudo mostra, acima da Identificação, "Confira na transcrição: Conduta; número 500", nas cores de alerta e não nas de erro, porque a diferença pode ser só de redação (um número escrito por extenso na fala, por exemplo). O aviso fica na leitura e na edição, não sai na impressão e some quando o médico salva o laudo, junto com a verificação (detalhe no Passo 8 do [04](04-fluxo-ponta-a-ponta.md)).
 
 ## Os 10 casos fictícios
 

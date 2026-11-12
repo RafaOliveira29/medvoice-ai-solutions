@@ -226,7 +226,7 @@ export class ConsultationRecordingComponent implements OnInit, OnDestroy {
 
     const bufferLength = this.analyser.frequencyBinCount;
     const dataArray = new Uint8Array(bufferLength);
-    const corDasBarras = getComputedStyle(canvas).getPropertyValue('--mv-cor-primaria').trim() || '#0f6e6e';
+    const corDasBarras = getComputedStyle(canvas).getPropertyValue('--mv-cor-primaria').trim() || '#0b5757';
 
     const draw = () => {
       if (this.state() === 'FINISHED') return;

@@ -1,6 +1,6 @@
 # 06 — Stack Tecnológica
 
-**Última atualização:** 2026-11-11
+**Última atualização:** 2026-11-12
 
 ---
 
@@ -98,9 +98,9 @@ A identidade é de clínica: teal como cor primária, azul-marinho nos títulos 
 |-------|-----|-----|------------------|
 | `--mv-cor-texto` | `#1a2b36` | Texto principal | 13,53:1 sobre o fundo |
 | `--mv-cor-texto-suave` | `#4f5d68` | Texto de apoio | 6,30:1 no fundo · 6,78:1 no branco |
-| `--mv-cor-primaria` | `#0f6e6e` | Botão principal, link, foco | 6,04:1 (texto branco sobre ela, e ela sobre o branco) |
-| `--mv-cor-primaria-escura` | `#0b5757` | Botão principal ao passar o mouse | 8,35:1 com texto branco |
-| `--mv-cor-primaria-suave` | `#e3f1ef` | Fundo do item ativo | 5,21:1 com texto na primária |
+| `--mv-cor-primaria` | `#0b5757` | Botão principal, link, foco | 8,35:1 (texto branco sobre ela, e ela sobre o branco) · 7,76:1 sobre o fundo |
+| `--mv-cor-primaria-escura` | `#084545` | Botão principal ao passar o mouse | 10,78:1 com texto branco |
+| `--mv-cor-primaria-suave` | `#e3efec` | Fundo do item ativo | 7,09:1 com texto na primária |
 | `--mv-cor-marinho` | `#17415f` | Títulos e painel do login | 9,97:1 sobre o fundo · 10,73:1 com texto branco |
 | `--mv-cor-marinho-suave` | `#c9d8e3` | Texto de apoio sobre o marinho | 7,36:1 |
 | `--mv-cor-fundo` / `--mv-cor-superficie` | `#f5f7f6` / `#ffffff` | Fundo da página e dos cartões | — |
@@ -110,6 +110,8 @@ A identidade é de clínica: teal como cor primária, azul-marinho nos títulos 
 | `--mv-cor-perigo` (+ `-suave`, `-escura`) | `#a8281e` / `#fbeae8` / `#8a2018` | Erro, cancelado, excluir | 6,04:1 no suave · 7,03:1 com texto branco |
 | `--mv-cor-info` (+ `-suave`) | `#1e5a85` / `#e7f0f7` | Agendado, informação | 6,37:1 |
 | `--mv-cor-neutro` (+ `-suave`) | `#4f5d68` / `#eef1f3` | Estado neutro | 5,98:1 |
+
+A primária escureceu de `#0f6e6e` para `#0b5757` em 2026-11-12; o tom do hover, do fundo suave e do anel de foco acompanhou na mesma proporção.
 
 Os demais tokens: `--mv-fonte`, a escala de texto (`--mv-texto-xs` a `--mv-texto-2xl`) e de peso (`--mv-peso-*`), o espaçamento (`--mv-esp-1` a `--mv-esp-7`, de 0,25 a 3 rem), os raios (`--mv-raio-*`), as sombras (`--mv-sombra-1` e `-2`), o anel de foco (`--mv-foco`) e o fundo escurecido dos modais (`--mv-cor-sobreposicao`). Sem roxo, degradê, brilho nem emoji. Fontes que não entram: Inter, Geist, Roboto, Poppins, Space Grotesk, DM Sans, Manrope e Plus Jakarta Sans.
 
