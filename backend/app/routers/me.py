@@ -67,6 +67,13 @@ def read_my_exam_result_file(
     caminho = ExamResultService(db).arquivo_da_sessao(exam_result_id, usuario)
     return resposta_do_pdf(caminho, exam_result_id)
 
+# rota de ação com id: o service confere o id contra o prontuário da sessão, e o de outro paciente é 404
+@router.delete("/exam-results/{exam_result_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_my_exam_result(
+    exam_result_id: int, usuario: CurrentUser = Depends(require_paciente), db: Session = Depends(get_db)
+) -> None:
+    ExamResultService(db).excluir_pela_sessao(exam_result_id, usuario)
+
 @router.get("/appointments", response_model=list[AppointmentResponse])
 def read_my_appointments(
     data_inicio: date,
