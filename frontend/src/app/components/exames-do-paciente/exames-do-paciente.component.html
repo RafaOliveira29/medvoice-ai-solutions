@@ -36,7 +36,7 @@
             <header class="pedido__topo">
               <h4>Pedido de {{ pedido.data | date: 'dd/MM/yyyy' }}</h4>
               <span class="pedido__medico">{{ pedido.medico_nome }}@if (pedido.medico_crm) { · CRM {{ pedido.medico_crm }} }</span>
-              <a class="pedido__abrir" [routerLink]="['/patients', pacienteId(), 'exam-requests', pedido.id, 'edit']">{{ ehDono(pedido) ? 'Editar ou imprimir' : 'Ver e imprimir' }}</a>
+              <a class="pedido__abrir" [routerLink]="['/patients', pacienteId(), 'exam-requests', pedido.id, 'edit']">Ver e imprimir</a>
             </header>
             @if (pedido.indicacao_clinica) {
               <p class="pedido__indicacao"><strong>Indicação clínica:</strong> {{ pedido.indicacao_clinica }}</p>

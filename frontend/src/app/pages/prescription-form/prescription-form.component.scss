@@ -194,6 +194,31 @@
   }
 }
 
+.leitura__titulo {
+  font-weight: var(--mv-peso-forte);
+  overflow-wrap: anywhere;
+}
+
+.leitura__lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mv-esp-2);
+  padding-left: var(--mv-esp-5);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.leitura__texto {
+  line-height: 1.5;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.leitura__vazio {
+  color: var(--mv-cor-texto-suave);
+  font-size: var(--mv-texto-sm);
+}
+
 .vinculos {
   margin-top: var(--mv-esp-5);
   padding-top: var(--mv-esp-5);
@@ -214,6 +239,7 @@
 }
 
 .link-list {
+  list-style: none;
   display: flex;
   flex-direction: column;
   gap: var(--mv-esp-2);
@@ -235,6 +261,14 @@
     accent-color: var(--mv-cor-primaria);
     flex-shrink: 0;
   }
+}
+
+.link-list--leitura {
+  margin-top: var(--mv-esp-3);
+}
+
+.link-item--leitura {
+  cursor: default;
 }
 
 .link-info {

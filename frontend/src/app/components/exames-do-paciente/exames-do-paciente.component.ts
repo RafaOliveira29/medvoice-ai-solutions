@@ -8,7 +8,6 @@ import { ExamRequest, ExamRequestItem, ExamResult } from '../../models/exam.mode
 import { ExamRequestService } from '../../services/exam-request.service';
 import { ExamResultService } from '../../services/exam-result.service';
 import { AbrirPdfService } from '../../services/abrir-pdf.service';
-import { AuthService } from '../../services/auth.service';
 import { mensagemDeAbrir, mensagemDoEnvio, tamanhoLegivel, validarArquivoPdf } from '../../utils/arquivo-pdf';
 
 interface OpcaoDeExame {
@@ -30,7 +29,6 @@ export class ExamesDoPacienteComponent implements OnInit {
   private readonly pedidosService = inject(ExamRequestService);
   private readonly resultadosService = inject(ExamResultService);
   private readonly abrirPdf = inject(AbrirPdfService);
-  private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly datas = new DatePipe(inject(LOCALE_ID));
 
@@ -98,10 +96,6 @@ export class ExamesDoPacienteComponent implements OnInit {
           this.carregando.set(false);
         }
       });
-  }
-
-  ehDono(pedido: ExamRequest): boolean {
-    return pedido.medico_id === this.auth.usuario()?.id;
   }
 
   resultadosDo(exame: ExamRequestItem): ExamResult[] {

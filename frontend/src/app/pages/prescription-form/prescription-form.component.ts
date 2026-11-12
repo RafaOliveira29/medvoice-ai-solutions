@@ -93,25 +93,42 @@ export class PrescriptionFormComponent implements OnInit {
   private proximaChave = 1;
   private savingAccountId: number | null = null;
 
+  readonly editando = signal(false);
+  readonly atualizado = signal<string | null>(null);
+  private esconderAtualizado: ReturnType<typeof setTimeout> | null = null;
+
   readonly mostraMedicamentos = computed(() => this.modo() !== 'pedido');
   readonly mostraExames = computed(() => this.modo() !== 'receita');
 
-  readonly somenteLeitura = computed(() => {
-    if (this.salvo()) return true;
-    const autor = this.modo() === 'pedido' ? this.pedidoSalvo()?.medico_id : this.modo() === 'receita' ? this.receitaSalva()?.medico_id : undefined;
-    return autor !== undefined && autor !== this.auth.usuario()?.id;
+  private readonly autor = computed(() => {
+    switch (this.modo()) {
+      case 'receita': return this.receitaSalva()?.medico_id;
+      case 'pedido': return this.pedidoSalvo()?.medico_id;
+      default: return undefined;
+    }
   });
+
+  readonly ehDono = computed(() => this.autor() !== undefined && this.autor() === this.auth.usuario()?.id);
+  readonly outroMedico = computed(() => this.autor() !== undefined && !this.ehDono());
+  readonly emEdicao = computed(() => (this.modo() === 'novo' ? !this.salvo() : this.editando()));
+  readonly somenteLeitura = computed(() => !this.emEdicao());
+
+  readonly podeEditar = computed(() => this.modo() !== 'novo' && !this.isLoading() && !this.hasError() && this.ehDono() && !this.editando());
 
   readonly tituloDaTela = computed(() => {
     switch (this.modo()) {
-      case 'receita': return 'Editar receita';
-      case 'pedido': return this.somenteLeitura() ? 'Pedido de exame' : 'Editar pedido de exame';
+      case 'receita': return this.editando() ? 'Editar receita' : 'Receita';
+      case 'pedido': return this.editando() ? 'Editar pedido de exame' : 'Pedido de exame';
       default: return 'Novo receituário';
     }
   });
 
-  readonly podeImprimir = computed(() => !this.isLoading() && !this.hasError() && (this.modo() !== 'novo' || this.salvo()));
-  readonly podeExcluirPedido = computed(() => this.modo() === 'pedido' && !this.somenteLeitura() && this.pedidoSalvo() !== null);
+  readonly podeImprimir = computed(() => !this.isLoading() && !this.hasError() && !this.emEdicao());
+  readonly podeExcluirPedido = computed(() => this.modo() === 'pedido' && this.ehDono() && !this.editando() && this.pedidoSalvo() !== null);
+
+  readonly leReceita = computed(() => this.mostraMedicamentos() && (this.modo() !== 'novo' || this.receitaSalva() !== null));
+  readonly lePedido = computed(() => this.mostraExames() && (this.modo() !== 'novo' || this.pedidoSalvo() !== null));
+  readonly laudosVinculados = computed(() => this.consultations().filter(c => c.id != null && this.selectedConsultationIds().has(c.id)));
 
   readonly itensParaImprimir = computed(() => itensPreenchidos(this.medicamentos()));
   readonly examesParaImprimir = computed(() => examesPreenchidos(this.exames()));
@@ -129,6 +146,7 @@ export class PrescriptionFormComponent implements OnInit {
   });
 
   ngOnInit(): void {
+    this.destroyRef.onDestroy(() => this.limparAtualizado());
     const parametros = this.route.snapshot.paramMap;
     this.patientId = Number(parametros.get('id'));
     const receita = parametros.get('prescriptionId');
@@ -295,7 +313,7 @@ export class PrescriptionFormComponent implements OnInit {
         this.receitaSalva.set(receita);
         this.prescriptionId = receita.id ?? this.prescriptionId;
         if (this.modo() === 'receita') {
-          this.voltar('receituario');
+          this.concluirEdicao('Receita atualizada.');
           return;
         }
         if (this.temPedido()) {
@@ -319,7 +337,7 @@ export class PrescriptionFormComponent implements OnInit {
       next: pedido => {
         this.pedidoSalvo.set(pedido);
         if (this.modo() === 'pedido') {
-          this.voltar('exames');
+          this.concluirEdicao('Pedido de exame atualizado.');
           return;
         }
         this.requestId = pedido.id;
@@ -332,6 +350,38 @@ export class PrescriptionFormComponent implements OnInit {
   private concluir(): void {
     this.isSaving.set(false);
     this.salvo.set(true);
+  }
+
+  editar(): void {
+    if (!this.podeEditar()) return;
+    this.limparAtualizado();
+    this.aviso.set('');
+    this.etapaQueFalhou.set(null);
+    this.saveNotice.set(null);
+    this.editando.set(true);
+  }
+
+  cancelarEdicao(): void {
+    if (this.isSaving()) return;
+    this.preencher(this.receitaSalva(), this.pedidoSalvo());
+    this.aviso.set('');
+    this.saveNotice.set(null);
+    this.editando.set(false);
+  }
+
+  private concluirEdicao(mensagem: string): void {
+    this.isSaving.set(false);
+    this.preencher(this.receitaSalva(), this.pedidoSalvo());
+    this.editando.set(false);
+    this.limparAtualizado();
+    this.atualizado.set(mensagem);
+    this.esconderAtualizado = setTimeout(() => this.atualizado.set(null), 4000);
+  }
+
+  private limparAtualizado(): void {
+    if (this.esconderAtualizado !== null) clearTimeout(this.esconderAtualizado);
+    this.esconderAtualizado = null;
+    this.atualizado.set(null);
   }
 
   private falhou(err: unknown, etapa: Etapa): void {
@@ -362,6 +412,7 @@ export class PrescriptionFormComponent implements OnInit {
   }
 
   pedirExclusaoDoPedido(): void {
+    this.limparAtualizado();
     this.erroDaExclusao.set('');
     this.confirmandoExclusao.set(true);
   }
