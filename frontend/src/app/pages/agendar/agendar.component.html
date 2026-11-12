@@ -1,28 +1,28 @@
 <section class="agendar">
-  <header class="agendar__cabecalho">
+  <header class="mv-cabecalho-pagina agendar__cabecalho">
     <h1>{{ ehRecepcao() ? 'Agendar consulta' : 'Agendar minha consulta' }}</h1>
-    <a routerLink="/agenda" class="agendar__voltar">Ver a agenda</a>
+    <a routerLink="/agenda" class="mv-botao mv-botao--secundario agendar__voltar">Ver a agenda</a>
   </header>
 
   @switch (estado()) {
     @case ('carregando') {
-      <p class="agendar__estado" role="status">Carregando os médicos...</p>
+      <p class="mv-cartao agendar__estado" role="status">Carregando os médicos...</p>
     }
 
     @case ('sem-prontuario') {
-      <p class="agendar__estado" role="alert">{{ mensagemSemProntuario }}</p>
+      <p class="mv-cartao agendar__estado" role="alert">{{ mensagemSemProntuario }}</p>
     }
 
     @case ('erro') {
-      <div class="agendar__estado" role="alert">
+      <div class="mv-cartao agendar__estado" role="alert">
         <p>Não foi possível carregar os médicos.</p>
-        <button type="button" class="btn-primario" (click)="carregar()">Tentar novamente</button>
+        <button type="button" class="mv-botao mv-botao--primario" (click)="carregar()">Tentar novamente</button>
       </div>
     }
 
     @case ('pronto') {
       @if (agendado(); as agendado) {
-        <div class="agendar__sucesso" role="status">
+        <div class="mv-aviso mv-aviso--sucesso agendar__sucesso" role="status">
           <p>
             Agendado: {{ rotuloDoDia(diaDoAgendamento(agendado)) }} às {{ agendado.inicio | date:'HH:mm' }} com {{ agendado.medico_nome }}@if (ehRecepcao()) { para {{ agendado.paciente_nome ?? '—' }}}.
           </p>
@@ -31,11 +31,11 @@
       }
 
       @if (aviso()) {
-        <div class="agendar__aviso" role="alert">{{ aviso() }}</div>
+        <div class="mv-aviso agendar__aviso" role="alert">{{ aviso() }}</div>
       }
 
       @if (ehRecepcao()) {
-        <section class="passo">
+        <section class="mv-cartao passo">
           <h2>Paciente</h2>
           <select class="passo__select" aria-label="Paciente" (change)="aoEscolherPaciente($event)">
             <option value="" [selected]="pacienteId() === null">Escolha o paciente</option>
@@ -44,7 +44,7 @@
         </section>
       }
 
-      <section class="passo">
+      <section class="mv-cartao passo">
         <h2>Especialidade</h2>
         @if (especialidades().length === 0) {
           <p class="passo__vazio">Nenhum médico disponível para agendamento.</p>
@@ -62,7 +62,7 @@
       </section>
 
       @if (especialidade()) {
-        <section class="passo">
+        <section class="mv-cartao passo">
           <h2>Médico</h2>
           <div class="passo__medicos" role="group" aria-label="Médicos">
             <button
@@ -80,7 +80,7 @@
       }
 
       @if (medico(); as medico) {
-        <section class="passo">
+        <section class="mv-cartao passo">
           <h2>Dia</h2>
           <div class="passo__semana">
             <button type="button" class="seta" aria-label="Semana anterior" [disabled]="!podeVoltarSemana()" (click)="semanaAnterior()">‹</button>
@@ -95,14 +95,14 @@
         </section>
 
         @if (dia(); as dia) {
-          <section class="passo">
+          <section class="mv-cartao passo">
             <h2>Horário · {{ rotuloDoDia(dia) }}</h2>
             @if (carregandoHorarios()) {
               <p class="passo__vazio" role="status">Carregando os horários...</p>
             } @else if (falhaNosHorarios()) {
               <div class="passo__falha" role="alert">
                 <p>Não foi possível carregar os horários.</p>
-                <button type="button" class="btn-outline" (click)="carregarHorarios()">Tentar novamente</button>
+                <button type="button" class="mv-botao mv-botao--secundario" (click)="carregarHorarios()">Tentar novamente</button>
               </div>
             } @else {
               <app-slot-picker
@@ -115,7 +115,7 @@
         }
 
         @if (horario(); as horario) {
-          <section class="passo passo--resumo">
+          <section class="mv-cartao passo passo--resumo">
             <h2>Confirmar</h2>
             <p>
               {{ rotuloDoDia(dia() ?? hoje) }} às {{ horario | date:'HH:mm' }} com {{ medico.name }}@if (paciente(); as paciente) { para {{ paciente.name }}}.
@@ -123,7 +123,7 @@
             @if (ehRecepcao() && pacienteId() === null) {
               <p class="passo__pendente">Escolha o paciente para confirmar.</p>
             }
-            <button type="button" class="btn-primario" [disabled]="!podeConfirmar()" (click)="confirmar()">
+            <button type="button" class="mv-botao mv-botao--primario" [disabled]="!podeConfirmar()" (click)="confirmar()">
               {{ enviando() ? 'Agendando...' : 'Confirmar agendamento' }}
             </button>
           </section>

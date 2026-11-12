@@ -41,60 +41,6 @@
   gap: var(--mv-esp-3);
 }
 
-.botao {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--mv-esp-2);
-  min-height: 2.75rem;
-  padding: 0 var(--mv-esp-4);
-  border-radius: var(--mv-raio-md);
-  font: inherit;
-  font-size: var(--mv-texto-sm);
-  font-weight: var(--mv-peso-forte);
-  cursor: pointer;
-
-  &:disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
-  }
-
-  svg {
-    width: 1.125rem;
-    height: 1.125rem;
-  }
-}
-
-.botao--primario {
-  background: var(--mv-cor-primaria);
-  color: #fff;
-
-  &:hover:not(:disabled) {
-    background: var(--mv-cor-primaria-escura);
-  }
-}
-
-.botao--secundario {
-  background: var(--mv-cor-superficie);
-  color: var(--mv-cor-primaria);
-  border: 1px solid var(--mv-cor-borda-campo);
-
-  &:hover:not(:disabled) {
-    background: var(--mv-cor-primaria-suave);
-  }
-}
-
-.botao--perigo,
-.botao--remover {
-  background: var(--mv-cor-superficie);
-  color: var(--mv-cor-perigo);
-  border: 1px solid var(--mv-cor-perigo);
-
-  &:hover:not(:disabled) {
-    background: var(--mv-cor-perigo-suave);
-  }
-}
-
 %faixa {
   display: flex;
   flex-wrap: wrap;
@@ -356,11 +302,11 @@
   }
 
   .receituario__acoes,
-  .receituario__acoes .botao {
+  .receituario__acoes .mv-botao {
     width: 100%;
   }
 
-  .receituario__acoes .botao {
+  .receituario__acoes .mv-botao {
     flex: 1 1 auto;
   }
 }

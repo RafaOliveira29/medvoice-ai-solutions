@@ -359,6 +359,91 @@ describe('ConsultationReportComponent — por origem do laudo', () => {
       expect(rotulos()).toEqual(['Editar Documento']);
     });
   });
+
+  describe('aviso de verificação do laudo', () => {
+    const NAO_APOIADO = { apoiado: false, secoes_sem_apoio: ['conduta'], numeros_sem_apoio: ['500'] };
+
+    function aviso(): HTMLElement | null {
+      return tela().querySelector<HTMLElement>('.aviso-verificacao');
+    }
+
+    function texto(elemento: HTMLElement | null): string {
+      return (elemento?.textContent ?? '').replace(/\s+/g, ' ').trim();
+    }
+
+    it('sem apoio na transcrição: aviso de alerta dentro da folha, acima da Identificação, com a seção e o número', async () => {
+      await abrir({ ...DE_IA, verificacao_laudo: NAO_APOIADO });
+
+      const elemento = aviso();
+      expect(elemento).not.toBeNull();
+      expect(elemento!.getAttribute('role')).toBe('status');
+      expect(elemento!.classList).toContain('mv-aviso');
+      expect(elemento!.className).not.toMatch(/perigo/);
+      expect(elemento!.querySelector('svg')).not.toBeNull();
+      expect(texto(elemento)).toContain('Confira na transcrição: Conduta; número 500');
+      expect(elemento!.closest('.document-paper')).not.toBeNull();
+      const identificacao = tela().querySelector('.doc-section')!;
+      expect(elemento!.compareDocumentPosition(identificacao) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('nomeia as quatro seções e usa "números" no plural', async () => {
+      await abrir({ ...DE_IA, verificacao_laudo: { apoiado: false, secoes_sem_apoio: ['identificacao', 'queixa_principal', 'historia', 'conduta'], numeros_sem_apoio: ['500', '40'] } });
+
+      expect(texto(aviso())).toContain('Confira na transcrição: Identificação, Queixa principal, História, Conduta; números 500, 40');
+    });
+
+    it('só números sem apoio: o aviso fala só deles', async () => {
+      await abrir({ ...DE_IA, verificacao_laudo: { apoiado: false, secoes_sem_apoio: [], numeros_sem_apoio: ['38'] } });
+
+      expect(texto(aviso())).toContain('Confira na transcrição: número 38');
+    });
+
+    it.each([
+      ['apoiado', { apoiado: true, secoes_sem_apoio: [], numeros_sem_apoio: [] }],
+      ['sem verificação (null)', null],
+      ['sem o campo na resposta', undefined]
+    ])('%s: sem aviso', async (_caso, verificacao) => {
+      await abrir({ ...DE_IA, verificacao_laudo: verificacao });
+
+      expect(aviso()).toBeNull();
+      expect(tela().querySelector('.doc-section h3')?.textContent).toBe('Identificação');
+    });
+
+    it('laudo importado nunca mostra o aviso', async () => {
+      await abrir({ ...IMPORTADO, verificacao_laudo: NAO_APOIADO });
+
+      expect(aviso()).toBeNull();
+    });
+
+    it('continua na edição e some quando o PUT devolve a verificação nula', async () => {
+      await abrir({ ...DE_IA, verificacao_laudo: NAO_APOIADO });
+
+      fixture.componentInstance.toggleEdit();
+      await fixture.whenStable();
+      expect(tela().querySelector('textarea')).not.toBeNull();
+      expect(aviso()).not.toBeNull();
+
+      fixture.componentInstance.saveReport();
+      controle.expectOne(requisicao => requisicao.method === 'PUT' && requisicao.url === URL_DA_CONSULTA).flush({ ...DE_IA, verificacao_laudo: null });
+      await fixture.whenStable();
+
+      expect(tela().querySelector('textarea')).toBeNull();
+      expect(aviso()).toBeNull();
+    });
+
+    it('PUT que falha mantém o aviso', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      await abrir({ ...DE_IA, verificacao_laudo: NAO_APOIADO });
+
+      fixture.componentInstance.toggleEdit();
+      await fixture.whenStable();
+      fixture.componentInstance.saveReport();
+      controle.expectOne(requisicao => requisicao.method === 'PUT' && requisicao.url === URL_DA_CONSULTA).flush({ detail: 'Erro interno' }, { status: 500, statusText: 'Internal Server Error' });
+      await fixture.whenStable();
+
+      expect(aviso()).not.toBeNull();
+    });
+  });
 });
 
 describe('ConsultationReportComponent — voltar', () => {

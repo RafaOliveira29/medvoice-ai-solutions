@@ -143,7 +143,7 @@ describe('AgendarComponent', () => {
     await ateOHorario();
 
     expect(tela.querySelector('.passo--resumo p')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('sex, 06/11 às 14:30 com Dra. Helena Martins.');
-    await clicar(botoes('.passo--resumo .btn-primario')[0]);
+    await clicar(botoes('.passo--resumo .mv-botao--primario')[0]);
     const pedido = controle.expectOne(`${API}/me/appointments`);
     expect(pedido.request.method).toBe('POST');
     expect(pedido.request.body).toEqual({ medico_id: 3, inicio: HORARIOS[2].inicio });
@@ -162,7 +162,7 @@ describe('AgendarComponent', () => {
     await carregarComo('paciente');
     await ateOHorario();
 
-    await clicar(botoes('.passo--resumo .btn-primario')[0]);
+    await clicar(botoes('.passo--resumo .mv-botao--primario')[0]);
     controle
       .expectOne(`${API}/me/appointments`)
       .flush({ detail: 'Esse horário acabou de ser ocupado.' }, { status: 409, statusText: 'Conflict' });
@@ -184,14 +184,14 @@ describe('AgendarComponent', () => {
 
     await ateOHorario();
     expect(tela.querySelector('.passo__pendente')?.textContent).toBe('Escolha o paciente para confirmar.');
-    expect(botoes('.passo--resumo .btn-primario')[0].disabled).toBe(true);
+    expect(botoes('.passo--resumo .mv-botao--primario')[0].disabled).toBe(true);
 
     seletor.value = '9';
     seletor.dispatchEvent(new Event('change'));
     await fixture.whenStable();
     expect(tela.querySelector('.passo--resumo p')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('sex, 06/11 às 14:30 com Dra. Helena Martins para Ana Souza.');
 
-    await clicar(botoes('.passo--resumo .btn-primario')[0]);
+    await clicar(botoes('.passo--resumo .mv-botao--primario')[0]);
     const pedido = controle.expectOne(`${API}/appointments`);
     expect(pedido.request.body).toEqual({ medico_id: 3, paciente_id: 9, inicio: HORARIOS[2].inicio });
     pedido.flush(agendado(HORARIOS[2].inicio, { origem: 'recepcao' }), { status: 201, statusText: 'Created' });
@@ -260,7 +260,7 @@ describe('AgendarComponent', () => {
     await carregarComo('paciente');
     await ateOHorario();
 
-    await clicar(botoes('.passo--resumo .btn-primario')[0]);
+    await clicar(botoes('.passo--resumo .mv-botao--primario')[0]);
     controle.expectOne(`${API}/me/appointments`).flush({ detail: 'Sem ficha' }, { status: 403, statusText: 'Forbidden' });
     await fixture.whenStable();
 

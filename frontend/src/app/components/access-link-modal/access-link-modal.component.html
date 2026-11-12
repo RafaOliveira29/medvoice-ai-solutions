@@ -14,27 +14,27 @@
         }
 
         @case ('falha') {
-          <div class="acesso-aviso falhou" role="alert">{{ errorMessage() }}</div>
+          <div class="mv-aviso" role="alert">{{ errorMessage() }}</div>
         }
 
         @case ('pronto') {
           @if (acesso(); as acesso) {
             @switch (acesso.envio) {
               @case ('enviado') {
-                <div class="acesso-aviso enviado" role="status">Enviado por e-mail para <strong>{{ acesso.email_mascarado }}</strong>.</div>
+                <div class="mv-aviso mv-aviso--sucesso" role="status">Enviado por e-mail para <strong>{{ acesso.email_mascarado }}</strong>.</div>
               }
               @case ('console') {
                 @if (acesso.link) {
-                  <div class="acesso-aviso console" role="status">Modo de demonstração: o e-mail não saiu desta máquina. Use o link abaixo.</div>
+                  <div class="mv-aviso mv-aviso--info" role="status">Modo de demonstração: o e-mail não saiu desta máquina. Use o link abaixo.</div>
                 } @else {
-                  <div class="acesso-aviso console" role="status">Modo de demonstração: o e-mail não saiu desta máquina. O link está no terminal do servidor.</div>
+                  <div class="mv-aviso mv-aviso--info" role="status">Modo de demonstração: o e-mail não saiu desta máquina. O link está no terminal do servidor.</div>
                 }
               }
               @default {
                 @if (acesso.link) {
-                  <div class="acesso-aviso falhou" role="alert">Não foi possível enviar o e-mail para <strong>{{ acesso.email_mascarado }}</strong> — use o link abaixo.</div>
+                  <div class="mv-aviso" role="alert">Não foi possível enviar o e-mail para <strong>{{ acesso.email_mascarado }}</strong> — use o link abaixo.</div>
                 } @else {
-                  <div class="acesso-aviso falhou" role="alert">Não foi possível enviar o e-mail para <strong>{{ acesso.email_mascarado }}</strong>. Gere o acesso de novo em alguns minutos.</div>
+                  <div class="mv-aviso" role="alert">Não foi possível enviar o e-mail para <strong>{{ acesso.email_mascarado }}</strong>. Gere o acesso de novo em alguns minutos.</div>
                 }
               }
             }

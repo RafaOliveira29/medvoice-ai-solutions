@@ -1,35 +1,35 @@
 <div class="report-dashboard">
 
   <header class="dashboard-header">
-    <button class="back-btn" (click)="goBack()">
-      <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+    <button type="button" class="mv-voltar back-btn" (click)="goBack()">
+      <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
       {{ voltaParaAgenda() ? 'Voltar à Agenda' : 'Voltar para Prontuário' }}
     </button>
 
     <div class="header-actions">
       <ng-container *ngIf="!isEditing()">
-        <button class="btn-outline" *ngIf="hasLaudo()" (click)="printReport()">
-          <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+        <button type="button" class="mv-botao mv-botao--contorno" *ngIf="hasLaudo()" (click)="printReport()">
+          <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
           Imprimir
         </button>
-        <button class="btn-outline" *ngIf="podeEditar()" (click)="toggleEdit()">
-          <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+        <button type="button" class="mv-botao mv-botao--contorno" *ngIf="podeEditar()" (click)="toggleEdit()">
+          <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
           Editar Documento
         </button>
       </ng-container>
 
       <ng-container *ngIf="isEditing()">
-        <button class="btn-ghost" (click)="toggleEdit()" [disabled]="isSaving()">Cancelar</button>
-        <button class="btn-primary" (click)="saveReport()" [disabled]="isSaving() || sessionExpired()">
+        <button type="button" class="mv-botao mv-botao--texto" (click)="toggleEdit()" [disabled]="isSaving()">Cancelar</button>
+        <button type="button" class="mv-botao mv-botao--primario" (click)="saveReport()" [disabled]="isSaving() || sessionExpired()">
           <span *ngIf="!isSaving()">Salvar Alterações</span>
-          <span *ngIf="isSaving()"><div class="spinner-mini"></div> Salvando...</span>
+          <span *ngIf="isSaving()" class="loading-content"><span class="spinner-mini"></span> Salvando...</span>
         </button>
       </ng-container>
     </div>
   </header>
 
-  <div class="toast-success" *ngIf="showSuccess()">
-    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+  <div class="toast-success" role="status" *ngIf="showSuccess()">
+    <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
     Laudo atualizado com sucesso.
   </div>
 
@@ -44,10 +44,10 @@
 
   <main class="document-container">
     <div class="document-paper">
-      
+
       <div class="doc-header">
         <div class="brand">
-          <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+          <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
           {{ marca() }}
         </div>
         <div class="doc-meta" *ngIf="!laudoImportado()">
@@ -58,6 +58,14 @@
           <span>Registro #{{ consultationId }}</span>
           <span>Documento: {{ importado.data_documento | date:'dd/MM/yyyy' }}</span>
         </div>
+      </div>
+
+      <div class="mv-aviso aviso-verificacao" role="status" *ngIf="avisoVerificacao() as aviso">
+        <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+        <p>
+          <strong>Confira na transcrição{{ aviso.detalhe ? ':' : '.' }}</strong> {{ aviso.detalhe }}
+          <span class="aviso-verificacao__dica">Esses trechos não foram encontrados na transcrição do áudio. O aviso some ao salvar o laudo.</span>
+        </p>
       </div>
 
       <div class="doc-body" *ngIf="!isEditing()">
@@ -101,7 +109,7 @@
               class="rx-chip"
               *ngFor="let rx of linkedPrescriptions()"
               [routerLink]="['/patients', patientId, 'prescriptions', rx.id, 'edit']">
-              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+              <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
               {{ rx.titulo }}
             </a>
           </div>
