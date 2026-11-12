@@ -90,7 +90,7 @@ describe('ConsultationCardComponent', () => {
       const badge = tela.querySelector('.badge-importado')!;
 
       expect(badge.textContent?.trim()).toBe('IMPORTADO');
-      expect(getComputedStyle(badge).backgroundColor).toBe('rgb(254, 243, 199)');
+      expect(getComputedStyle(badge).backgroundColor).toBe('var(--mv-cor-alerta-suave)');
       expect(tela.querySelector('.clinica-origem')?.textContent?.trim()).toBe('Clínica São Lucas');
       expect(tela.querySelector('.titulo-externo')?.textContent?.trim()).toBe('Avaliação cardiológica');
       expect(tela.querySelector('.laudo-preview')).toBeNull();

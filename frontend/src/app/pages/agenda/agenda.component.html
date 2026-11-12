@@ -1,11 +1,11 @@
 <section class="agenda" [class.agenda--larga]="visao() !== 'dia'">
-  <header class="agenda__cabecalho">
+  <header class="mv-cabecalho-pagina agenda__cabecalho">
     <div>
       <h1>{{ titulo() }}</h1>
-      <p class="agenda__dia">{{ rotuloDoPeriodo() }}</p>
+      <p class="mv-cabecalho-pagina__subtitulo agenda__dia">{{ rotuloDoPeriodo() }}</p>
     </div>
     @if (papel() !== 'medico') {
-      <a routerLink="/agendar" class="agenda__agendar">Agendar consulta</a>
+      <a routerLink="/agendar" class="mv-botao mv-botao--primario agenda__agendar">Agendar consulta</a>
     }
     @if (papel() === 'recepcionista') {
       <label class="agenda__medico">
@@ -51,26 +51,26 @@
   }
 
   @if (aviso()) {
-    <div class="agenda__aviso" role="alert">{{ aviso() }}</div>
+    <div class="mv-aviso agenda__aviso" role="alert">{{ aviso() }}</div>
   }
 
   @switch (estado()) {
     @case ('carregando') {
-      <p class="agenda__estado" role="status">Carregando a agenda...</p>
+      <p class="mv-cartao agenda__estado" role="status">Carregando a agenda...</p>
     }
 
     @case ('sem-prontuario') {
-      <p class="agenda__estado" role="alert">{{ mensagemSemProntuario }}</p>
+      <p class="mv-cartao agenda__estado" role="alert">{{ mensagemSemProntuario }}</p>
     }
 
     @case ('sem-medicos') {
-      <p class="agenda__estado" role="status">{{ mensagemSemMedicos() }}</p>
+      <p class="mv-cartao agenda__estado" role="status">{{ mensagemSemMedicos() }}</p>
     }
 
     @case ('erro') {
-      <div class="agenda__estado" role="alert">
+      <div class="mv-cartao agenda__estado" role="alert">
         <p>Não foi possível carregar a agenda.</p>
-        <button type="button" class="agenda__tentar" (click)="tentarNovamente()">Tentar novamente</button>
+        <button type="button" class="mv-botao mv-botao--primario" (click)="tentarNovamente()">Tentar novamente</button>
       </div>
     }
 
@@ -89,7 +89,7 @@
             [hoje]="hoje()"
             (escolher)="abrirDia($event)"></app-agenda-mes>
         } @else if (doDia().length === 0) {
-          <p class="agenda__estado agenda__vazio">Nenhum agendamento em {{ rotuloDoDia() }}.</p>
+          <p class="mv-cartao agenda__estado agenda__vazio">Nenhum agendamento em {{ rotuloDoDia() }}.</p>
         } @else {
           <ul class="agenda__lista">
             <li *ngFor="let agendamento of doDia(); trackBy: porId">
