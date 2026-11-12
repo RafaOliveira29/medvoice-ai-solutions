@@ -19,23 +19,36 @@ class AppointmentRepository:
             .first()
         )
 
-    def listar_periodo(
+    def listar(
         self,
-        inicio: datetime,
-        fim: datetime,
+        inicio: Optional[datetime] = None,
+        fim: Optional[datetime] = None,
         medico_id: Optional[int] = None,
         paciente_id: Optional[int] = None,
+        status: Collection[StatusAgendamento] = (),
+        mais_recentes_primeiro: bool = False,
+        limit: Optional[int] = None,
+        offset: int = 0,
     ) -> list[Appointment]:
-        consulta = (
-            self.db.query(Appointment)
-            .options(joinedload(Appointment.medico), joinedload(Appointment.paciente))
-            .filter(Appointment.inicio >= inicio, Appointment.inicio < fim)
-        )
+        consulta = self.db.query(Appointment).options(joinedload(Appointment.medico), joinedload(Appointment.paciente))
+        if inicio is not None:
+            consulta = consulta.filter(Appointment.inicio >= inicio)
+        if fim is not None:
+            consulta = consulta.filter(Appointment.inicio < fim)
         if medico_id is not None:
             consulta = consulta.filter(Appointment.medico_id == medico_id)
         if paciente_id is not None:
             consulta = consulta.filter(Appointment.paciente_id == paciente_id)
-        return consulta.order_by(Appointment.inicio, Appointment.id).all()
+        if status:
+            consulta = consulta.filter(Appointment.status.in_(list(status)))
+        if mais_recentes_primeiro:
+            consulta = consulta.order_by(Appointment.inicio.desc(), Appointment.id.desc())
+        else:
+            consulta = consulta.order_by(Appointment.inicio, Appointment.id)
+        consulta = consulta.offset(offset)
+        if limit is not None:
+            consulta = consulta.limit(limit)
+        return consulta.all()
 
     # só início e status: quem pede horários livres não é da equipe, e o paciente do agendamento nem sai do banco
     def ocupacoes_do_medico(

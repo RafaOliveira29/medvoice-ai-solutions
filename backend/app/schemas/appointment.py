@@ -1,4 +1,5 @@
-from datetime import datetime
+from dataclasses import dataclass
+from datetime import date, datetime
 from typing import Optional
 from pydantic import AwareDatetime, BaseModel
 from app.models.enums import Especialidade, OrigemAgendamento, StatusAgendamento
@@ -28,3 +29,13 @@ class MeAppointmentCreate(BaseModel):
 
 class AppointmentStatusUpdate(BaseModel):
     status: StatusAgendamento
+
+@dataclass(frozen=True)
+class FiltroDaAgenda:
+    data_inicio: Optional[date] = None
+    data_fim: Optional[date] = None
+    medico_id: Optional[int] = None
+    paciente_id: Optional[int] = None
+    status: tuple[StatusAgendamento, ...] = ()
+    limit: Optional[int] = None
+    offset: Optional[int] = None

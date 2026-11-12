@@ -1,10 +1,11 @@
 from datetime import date
 from typing import Annotated, Optional
-from fastapi import APIRouter, Depends, File, Form, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.dependencies.auth import require_paciente
+from app.models.enums import StatusAgendamento
 from app.models.exam_result import ExamResult
 from app.routers.exam_result import nome_do_resultado
 from app.utils.documento import resposta_do_pdf
@@ -79,10 +80,11 @@ def delete_my_exam_result(
 def read_my_appointments(
     data_inicio: date,
     data_fim: date,
+    situacoes: list[StatusAgendamento] = Query([], alias="status"),
     usuario: CurrentUser = Depends(require_paciente),
     db: Session = Depends(get_db),
 ) -> list[AppointmentResponse]:
-    return AppointmentService(db).listar_do_paciente(usuario, data_inicio, data_fim)
+    return AppointmentService(db).listar_do_paciente(usuario, data_inicio, data_fim, tuple(situacoes))
 
 @router.post("/appointments", response_model=AppointmentResponse, status_code=status.HTTP_201_CREATED)
 def create_my_appointment(
