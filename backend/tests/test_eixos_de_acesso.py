@@ -212,6 +212,8 @@ ROTAS_CLINICAS_DO_ADMINISTRADOR = [
     ("GET", "/me/appointments", {}),
     ("GET", f"/appointments?data={SEGUNDA}", {}),
     ("PATCH", "/appointments/{agendamento}/status", {"json": {"status": "cancelado"}}),
+    ("GET", "/appointments/{agendamento}", {}),
+    ("PATCH", "/appointments/{agendamento}/horario", {"json": {"inicio": f"{SEGUNDA}T14:00:00+00:00"}}),
     ("GET", "/doctors", {}),
 ]
 

@@ -31,7 +31,7 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 | `/exam-results/…` — ler, baixar o PDF / excluir · `GET /exam-results/busca` | ✅ lê de qualquer médico; exclui só os que enviou; busca nos pacientes que atende | — | — | **403** |
 | `GET /me/patient` · `PUT /me/patient` · `GET /me/consultations` · `GET /me/exam-requests` · `GET /me/exam-results` · `POST /me/exam-results` · `GET /me/exam-results/{id}/arquivo` · `DELETE /me/exam-results/{id}` (portal do paciente) | — | — | ✅ só o próprio | **403** |
 | `GET /appointments` (agenda por período) | ✅ só a própria | ✅ de qualquer médico | — | **403** |
-| `POST /appointments` · `PATCH /appointments/{id}/status` (agendar, confirmar, cancelar, marcar falta) | — | ✅ | — | **403** |
+| `POST /appointments` · `PATCH /appointments/{id}/status` · `GET /appointments/{id}` · `PATCH /appointments/{id}/horario` (agendar, confirmar, cancelar, marcar falta, ler um agendamento, reagendar) | — | ✅ | — | **403** |
 | `GET /me/appointments` · `POST /me/appointments` · `PATCH /me/appointments/{id}/status` (a própria agenda, só cancelar) | — | — | ✅ só o próprio | **403** |
 | `GET /doctors` · `GET /doctors/{id}/free-slots` (escolher o médico e o horário) | ✅ | ✅ | ✅ | **403** |
 | `GET` · `POST /admin/users` · `GET` · `PUT` · `DELETE /admin/users/{id}` · `POST /admin/users/{id}/inativar` · `/ativar` · `/link-de-senha` · `GET /admin/painel` (gestão de contas e painel) | **403** | **403** | **403** | ✅ |
@@ -105,6 +105,8 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 | `GET /appointments?data_inicio=&data_fim=[&medico_id=]` | médico, recepção | dias `AAAA-MM-DD` no fuso da clínica, de 1 a 31 dias inclusivos (o bastante para um mês inteiro) | **200** lista de agendamentos (abaixo), por início · **400** período inválido · **403** médico pedindo a agenda de outro |
 | `POST /appointments` | recepção | `{"medico_id", "paciente_id", "inicio"}` (`inicio` com fuso) | **201** o agendamento, com origem `recepcao` · **404** · **409** · **422** |
 | `PATCH /appointments/{id}/status` | recepção | `{"status"}` | **200** o agendamento · **400** · **403** · **404** · **409** |
+| `GET /appointments/{id}` | recepção | — | **200** o agendamento · **403** · **404** |
+| `PATCH /appointments/{id}/horario` | recepção | `{"inicio"}` (com fuso; nenhum outro campo) | **200** o mesmo agendamento, no horário novo · **400** mesmo horário · **403** · **404** · **409** · **422** |
 | `GET /me/appointments?data_inicio=&data_fim=` | paciente | igual ao da equipe | **200** só os do próprio prontuário |
 | `POST /me/appointments` | paciente | `{"medico_id", "inicio"}` | **201** com origem `paciente` |
 | `PATCH /me/appointments/{id}/status` | paciente | `{"status": "cancelado"}` | **200** · **404** se não for dele |
@@ -120,6 +122,12 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
   - `"Esse horário não está mais disponível."` — fora da grade, já começado, sem a antecedência ou além do prazo;
   - `"O paciente já tem um agendamento nesse horário."` — o mesmo paciente já tem um agendamento ativo nesse início, com outro médico.
 - **Mudar o status:** pela tabela de transições (ver `docs/05`). Transição que não existe → **409** `"Essa mudança de status não é permitida."`; existe, mas não é do perfil → **403**; falta antes do fim do horário → **400**; o paciente cancelando o que já começou → **409**. `realizado` pela rota → **409** `"O atendimento é registrado pela gravação da consulta."`: ele só nasce quando o médico grava a consulta do agendamento. Cancelar grava quando e quem cancelou.
+- **Reagendar (`PATCH /appointments/{id}/horario`):** troca só a data e a hora do **mesmo** agendamento, sem criar outro nem gerar um cancelado; paciente, médico, origem e quem criou ficam iguais. Trocar o médico ou o paciente continua sendo cancelar e agendar de novo: o corpo aceita só `inicio`, e `medico_id` ou `paciente_id` dão **422** (recusados, nunca ignorados em silêncio). Só a recepção reagenda, como só ela agenda; médico, paciente e administrador recebem **403**, e o agendamento inexistente **404**.
+  - Só agendado ou confirmado: os outros status → **409** `"Só um agendamento agendado ou confirmado pode ser reagendado."`. Depois do fim do horário → **409** `"O agendamento já terminou e não pode mais ser reagendado."` (o caso é falta e agendamento novo, para a falta ficar registrada); antes do fim, mesmo já começado, pode.
+  - O mesmo horário de agora → **400** `"Escolha um horário diferente do atual."`, sem gravar nada. Médico inativado depois do agendamento → **409** `"Esse médico não está mais atendendo; cancele e agende com outro."`.
+  - O horário novo passa pelas mesmas regras e pelos mesmos três **409** do agendar (grade, prazo, horário ocupado, paciente já agendado), pelo mesmo código, com a recepção encaixando sem antecedência; dois reagendamentos ou um reagendamento e um agendamento disputando o mesmo horário são decididos pelo índice único parcial (**409** `"Esse horário acabou de ser ocupado."`).
+  - O `fim` sai de novo da duração **atual** da consulta do médico, e o confirmado volta a **agendado**, porque a presença confirmada era do horário antigo. O horário antigo fica livre na hora.
+- **Ler um agendamento (`GET /appointments/{id}`):** só a recepção, para a tela de reagendar abrir pelo endereço (inclusive ao recarregar a página). O médico continua lendo os dele pela agenda (`GET /appointments`), e o paciente pelo `/me`.
 - **Atender:** o `POST /consultations/` aceita o `appointment_id` opcional (ver Passo 4). A consulta, o vínculo e o `realizado` entram juntos, numa transação só. O status `realizado` não precisa de nenhum clique a mais.
 - **O id na URL do portal:** é a única rota de ação do `/me` com id. O id é conferido contra o prontuário da sessão antes de qualquer outra coisa: o agendamento de outro paciente responde **404**, igual ao inexistente. As rotas de leitura do portal continuam sem id.
 - **Nada é apagado:** não existe `DELETE` de agendamento; cancelar e marcar falta são mudanças de status.

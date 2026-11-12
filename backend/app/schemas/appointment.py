@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Optional
-from pydantic import AwareDatetime, BaseModel
+from pydantic import AwareDatetime, BaseModel, ConfigDict
 from app.models.enums import Especialidade, OrigemAgendamento, StatusAgendamento
 
 class AppointmentResponse(BaseModel):
@@ -28,3 +28,9 @@ class MeAppointmentCreate(BaseModel):
 
 class AppointmentStatusUpdate(BaseModel):
     status: StatusAgendamento
+
+# trocar o médico ou o paciente é cancelar e agendar de novo: o campo a mais é recusado, não ignorado em silêncio
+class AppointmentReschedule(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    inicio: AwareDatetime
