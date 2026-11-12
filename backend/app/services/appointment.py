@@ -12,7 +12,13 @@ from app.repositories.appointment import AppointmentRepository
 from app.repositories.doctor_schedule import DoctorScheduleRepository
 from app.repositories.patient import PatientRepository
 from app.repositories.user import UserRepository
-from app.schemas.appointment import AppointmentCreate, AppointmentResponse, FiltroDaAgenda, MeAppointmentCreate
+from app.schemas.appointment import (
+    AppointmentCreate,
+    AppointmentResponse,
+    FiltroDaAgenda,
+    MeAppointmentCreate,
+    ResumoDaAgendaResponse,
+)
 from app.schemas.auth import CurrentUser
 from app.schemas.doctor import DoctorPublicResponse, FreeSlotResponse
 from app.services.policies import MENSAGEM_PACIENTE_NAO_ENCONTRADO, medico_da_agenda, prontuario_da_sessao
@@ -125,6 +131,12 @@ class AppointmentService:
             offset=filtro.offset or 0,
         )
         return [self._resposta(item) for item in itens]
+
+    # o mesmo escopo da lista do paciente na agenda: o médico conta só os agendamentos dele
+    def resumo_do_paciente(self, usuario: CurrentUser, paciente_id: int) -> ResumoDaAgendaResponse:
+        medico = medico_da_agenda(usuario, None)
+        totais = self.repository.contar_por_situacao(medico_id=medico, paciente_id=paciente_id)
+        return ResumoDaAgendaResponse(**{situacao.value: totais.get(situacao, 0) for situacao in StatusAgendamento})
 
     def listar_do_paciente(
         self, usuario: CurrentUser, data_inicio: date, data_fim: date, status: tuple[StatusAgendamento, ...] = ()

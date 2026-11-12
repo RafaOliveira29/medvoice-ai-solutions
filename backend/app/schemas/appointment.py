@@ -30,6 +30,13 @@ class MeAppointmentCreate(BaseModel):
 class AppointmentStatusUpdate(BaseModel):
     status: StatusAgendamento
 
+class ResumoDaAgendaResponse(BaseModel):
+    agendado: int
+    confirmado: int
+    realizado: int
+    faltou: int
+    cancelado: int
+
 @dataclass(frozen=True)
 class FiltroDaAgenda:
     data_inicio: Optional[date] = None
