@@ -34,6 +34,25 @@
   }
 }
 
+.selo-sem-acesso {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mv-esp-2);
+  min-height: 2.75rem;
+  padding: var(--mv-esp-2) var(--mv-esp-4);
+  border: 1px solid var(--mv-cor-borda-campo);
+  border-radius: var(--mv-raio-md);
+  background: var(--mv-cor-neutro-suave);
+  color: var(--mv-cor-neutro);
+  font-size: var(--mv-texto-sm);
+  font-weight: var(--mv-peso-forte);
+
+  .icon {
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+}
+
 .acesso-dica {
   color: var(--mv-cor-texto-suave);
   font-size: var(--mv-texto-xs);

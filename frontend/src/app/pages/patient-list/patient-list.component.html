@@ -2,7 +2,11 @@
   <header class="mv-cabecalho-pagina">
     <div>
       <h1>Pacientes</h1>
-      <p class="mv-cabecalho-pagina__subtitulo">Gerencie o prontuário, consultas e histórico clínico.</p>
+      @if (administrador) {
+        <p class="mv-cabecalho-pagina__subtitulo">Cadastro dos pacientes: dados pessoais e de contato.</p>
+      } @else {
+        <p class="mv-cabecalho-pagina__subtitulo">Gerencie o prontuário, consultas e histórico clínico.</p>
+      }
     </div>
 
     <div class="mv-cabecalho-pagina__acoes lista-acoes">
@@ -33,7 +37,7 @@
   <div class="mv-cartao content-area" #topoDaLista>
     <div class="mv-estado" *ngIf="isLoading() && !hasError()">
       <div class="mv-carregador"></div>
-      <p>Carregando prontuários...</p>
+      <p>{{ administrador ? 'Carregando o cadastro...' : 'Carregando prontuários...' }}</p>
     </div>
 
     <div class="mv-estado error-state" *ngIf="hasError() && !isLoading()">
@@ -64,8 +68,10 @@
             <th>Paciente</th>
             <th>Idade</th>
             <th>Sexo</th>
-            <th>Consultas</th>
-            <th>Última Consulta</th>
+            @if (!administrador) {
+              <th>Consultas</th>
+              <th>Última Consulta</th>
+            }
             <th></th>
           </tr>
         </thead>
@@ -86,12 +92,14 @@
             <td class="celula-dado">
               <span class="gender">{{ patient.gender || '--' }}</span>
             </td>
-            <td class="celula-dado">
-              <span class="consultation-count" [attr.data-label]="(patient.consultation_count || 0) === 1 ? 'consulta' : 'consultas'">{{ patient.consultation_count || 0 }}</span>
-            </td>
-            <td class="celula-dado celula-ultima">
-              <span class="date" data-label="última">{{ patient.last_consultation_date ? (patient.last_consultation_date | date:'dd/MM/yyyy') : '--' }}</span>
-            </td>
+            @if (!administrador) {
+              <td class="celula-dado">
+                <span class="consultation-count" [attr.data-label]="(patient.consultation_count || 0) === 1 ? 'consulta' : 'consultas'">{{ patient.consultation_count || 0 }}</span>
+              </td>
+              <td class="celula-dado celula-ultima">
+                <span class="date" data-label="última">{{ patient.last_consultation_date ? (patient.last_consultation_date | date:'dd/MM/yyyy') : '--' }}</span>
+              </td>
+            }
             <td class="actions">
               <svg class="icon-chevron" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>

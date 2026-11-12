@@ -5,6 +5,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, Observable, Subject, catchError, debounceTime, filter, map, merge, startWith, switchMap, tap } from 'rxjs';
 import { LIMITE_DA_LISTA, PatientService, TERMO_MAXIMO_DA_LISTA } from '../../services/patient.service';
 import { PaginaDePacientes } from '../../models/patient.model';
+import { AuthService } from '../../services/auth.service';
 
 const ESPERA_AO_DIGITAR_MS = 400;
 
@@ -30,6 +31,8 @@ export class PatientListComponent implements OnInit {
   private pedido$ = new Subject<PedidoDaLista>();
   private topoDaLista = viewChild<ElementRef<HTMLElement>>('topoDaLista');
 
+  // o administrador vê só o cadastro: sem as colunas de consultas, que já são dado clínico
+  readonly administrador = inject(AuthService).papel() === 'administrador';
   readonly limite = LIMITE_DA_LISTA;
   readonly termoMaximo = TERMO_MAXIMO_DA_LISTA;
   readonly termoDigitado = signal<string>('');
