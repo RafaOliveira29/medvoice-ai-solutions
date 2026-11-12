@@ -1,6 +1,6 @@
 import { Component, OnInit, signal, computed, ChangeDetectionStrategy, DestroyRef, ElementRef, inject, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterModule } from '@angular/router';
+import { Router, RouterModule } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, Observable, Subject, catchError, debounceTime, filter, map, merge, startWith, switchMap, tap } from 'rxjs';
 import { LIMITE_DA_LISTA, PatientService, TERMO_MAXIMO_DA_LISTA } from '../../services/patient.service';
@@ -24,6 +24,7 @@ interface PedidoDaLista {
 })
 export class PatientListComponent implements OnInit {
   private patientService = inject(PatientService);
+  private router = inject(Router);
   private destroyRef = inject(DestroyRef);
   private digitado$ = new Subject<string>();
   private pedido$ = new Subject<PedidoDaLista>();
@@ -80,6 +81,12 @@ export class PatientListComponent implements OnInit {
   proximaPagina(): void {
     if (!this.temProxima()) return;
     this.pedido$.next({ termo: this.termoBuscado(), offset: this.offset() + LIMITE_DA_LISTA, rolarAoTopo: true });
+  }
+
+  abrir(id: number | undefined): void {
+    // o routerLink da linha só escuta o clique; o Enter da linha focada abre o mesmo perfil
+    if (id === undefined) return;
+    this.router.navigate(['/patients', id]);
   }
 
   loadPatients(): void {

@@ -1,44 +1,29 @@
-@use 'sass:list';
-
-$primary: #0284c7;
-$primary-hover: #0369a1;
-$surface: #ffffff;
-$border: #e2e8f0;
-$text-main: #0f172a;
-$text-muted: #64748b;
-$danger: #dc2626;
-
-$cor-do-status: (
-  agendado: ($primary, #e0f2fe, #075985),
-  confirmado: (#0d9488, #ccfbf1, #115e59),
-  realizado: (#10b981, #d1fae5, #065f46),
-  cancelado: (#94a3b8, #f1f5f9, #475569),
-  faltou: (#f59e0b, #fef3c7, #92400e)
-);
+@use '../status-agendamento' as status;
 
 .agendamento {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
-  padding: 1rem 1.25rem;
-  background: $surface;
-  border: 1px solid $border;
-  border-left: 4px solid $border;
-  border-radius: 0.75rem;
+  gap: var(--mv-esp-3);
+  padding: var(--mv-esp-4) 1.25rem;
+  background: var(--mv-cor-superficie);
+  border: 1px solid var(--mv-cor-borda);
+  border-left: 4px solid var(--mv-cor-borda);
+  border-radius: var(--mv-raio-lg);
+  box-shadow: var(--mv-sombra-1);
   transition: box-shadow 0.2s, border-color 0.2s;
 
   &:hover {
-    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+    box-shadow: var(--mv-sombra-2);
   }
 
-  @each $status, $cores in $cor-do-status {
+  @each $status, $cores in status.$cor-do-status {
     &.#{$status} {
-      border-left-color: list.nth($cores, 1);
+      border-left-color: status.cor($cores);
     }
   }
 
   &.is-encerrado {
-    opacity: 0.6;
+    opacity: 0.7;
   }
 }
 
@@ -46,28 +31,24 @@ $cor-do-status: (
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: var(--mv-esp-3);
 }
 
 .agendamento__horario {
-  color: $text-main;
-  font-size: 1.05rem;
-  font-weight: 600;
+  color: var(--mv-cor-marinho);
+  font-size: var(--mv-texto-lg);
+  font-weight: var(--mv-peso-titulo);
   font-variant-numeric: tabular-nums;
 }
 
 .status-badge {
   flex-shrink: 0;
-  padding: 0.25rem 0.75rem;
-  border-radius: 9999px;
-  font-size: 0.75rem;
-  font-weight: 600;
   text-transform: uppercase;
 
-  @each $status, $cores in $cor-do-status {
+  @each $status, $cores in status.$cor-do-status {
     &.#{$status} {
-      background: list.nth($cores, 2);
-      color: list.nth($cores, 3);
+      background-color: status.fundo($cores);
+      color: status.cor($cores);
     }
   }
 }
@@ -84,93 +65,43 @@ $cor-do-status: (
 }
 
 .agendamento__paciente {
-  color: $text-main;
-  font-weight: 600;
+  color: var(--mv-cor-texto);
+  font-weight: var(--mv-peso-forte);
 }
 
 .agendamento__medico {
-  color: $text-main;
+  color: var(--mv-cor-texto);
   font-size: 0.95rem;
 
   span {
-    color: $text-muted;
+    color: var(--mv-cor-texto-suave);
   }
 }
 
 .agendamento__origem {
-  color: $text-muted;
-  font-size: 0.8rem;
+  color: var(--mv-cor-texto-suave);
+  font-size: var(--mv-texto-sm);
 }
 
 .agendamento__acoes {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--mv-esp-2);
 }
 
 .agendamento__pergunta span {
   flex-basis: 100%;
-  color: $text-main;
+  color: var(--mv-cor-texto);
   font-size: 0.9rem;
-  font-weight: 500;
+  font-weight: var(--mv-peso-medio);
 }
 
-%botao {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 2.5rem;
-  padding: 0.5rem 1rem;
-  border-radius: 0.5rem;
-  font-size: 0.875rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.2s, border-color 0.2s, color 0.2s;
-
-  &:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-}
-
-.btn-primario {
-  @extend %botao;
-  background: $primary;
+.agendamento__confirmar {
+  background: var(--mv-cor-perigo);
   color: #fff;
 
-  &:not(:disabled):hover {
-    background: $primary-hover;
-  }
-}
-
-.btn-outline {
-  @extend %botao;
-  background: $surface;
-  border: 1px solid $border;
-  color: $primary;
-
-  &:not(:disabled):hover {
-    background: #f0f9ff;
-    border-color: #bae6fd;
-  }
-}
-
-.btn-outline--perigo {
-  color: $danger;
-
-  &:not(:disabled):hover {
-    background: #fef2f2;
-    border-color: #fecaca;
-  }
-}
-
-.btn-perigo {
-  @extend %botao;
-  background: $danger;
-  color: #fff;
-
-  &:not(:disabled):hover {
-    background: #b91c1c;
+  &:hover:not(:disabled) {
+    background: var(--mv-cor-perigo-escura);
   }
 }

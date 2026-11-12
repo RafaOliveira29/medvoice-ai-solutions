@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, LOCALE_ID, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { forkJoin } from 'rxjs';
 import { MENSAGEM_SEM_PRONTUARIO, MeService, semProntuario } from '../../services/me.service';
@@ -44,6 +45,11 @@ export class MeusExamesComponent implements OnInit {
   readonly titulo = signal('');
   readonly enviando = signal(false);
   readonly erroDoEnvio = signal('');
+
+  readonly aExcluir = signal<MeuResultadoDeExame | null>(null);
+  readonly excluindo = signal(false);
+  readonly erroDaExclusao = signal('');
+  readonly exclusaoRecusada = signal(false);
 
   readonly resultadosPorExame = computed(() => {
     const mapa = new Map<number, MeuResultadoDeExame[]>();
@@ -97,6 +103,10 @@ export class MeusExamesComponent implements OnInit {
 
   origemDoResultado(resultado: MeuResultadoDeExame): string {
     return resultado.enviado_pelo_paciente ? 'Enviado por você' : 'Anexado pela clínica';
+  }
+
+  podeExcluir(resultado: MeuResultadoDeExame): boolean {
+    return resultado.enviado_pelo_paciente && resultado.exam_request_item_id === null;
   }
 
   tamanho(resultado: MeuResultadoDeExame): string {
@@ -176,4 +186,56 @@ export class MeusExamesComponent implements OnInit {
         }
       });
   }
+
+  pedirExclusao(resultado: MeuResultadoDeExame): void {
+    this.aviso.set('');
+    this.confirmacao.set('');
+    this.erroDaExclusao.set('');
+    this.exclusaoRecusada.set(false);
+    this.aExcluir.set(resultado);
+  }
+
+  cancelarExclusao(): void {
+    if (this.excluindo()) return;
+    this.aExcluir.set(null);
+  }
+
+  excluir(): void {
+    const resultado = this.aExcluir();
+    if (!resultado || this.exclusaoRecusada()) return;
+    this.excluindo.set(true);
+    this.erroDaExclusao.set('');
+    this.me
+      .excluirResultado(resultado.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.excluindo.set(false);
+          this.resultados.update(lista => lista.filter(r => r.id !== resultado.id));
+          this.aExcluir.set(null);
+          this.confirmacao.set('Resultado excluído.');
+        },
+        error: (err: unknown) => {
+          this.excluindo.set(false);
+          if (err instanceof HttpErrorResponse && err.status === 409) {
+            this.exclusaoRecusada.set(true);
+            this.erroDaExclusao.set(detalheDoErro(err) ?? 'Este resultado não pode ser excluído.');
+            return;
+          }
+          if (err instanceof HttpErrorResponse && err.status === 404) {
+            this.aExcluir.set(null);
+            this.aviso.set('O resultado não está mais disponível. A lista foi atualizada.');
+            this.carregar();
+            return;
+          }
+          this.erroDaExclusao.set('Não foi possível excluir o resultado agora. Tente novamente.');
+        }
+      });
+  }
+}
+
+function detalheDoErro(err: HttpErrorResponse): string | null {
+  const corpo: unknown = err.error;
+  if (typeof corpo === 'object' && corpo !== null && 'detail' in corpo && typeof corpo.detail === 'string') return corpo.detail;
+  return null;
 }

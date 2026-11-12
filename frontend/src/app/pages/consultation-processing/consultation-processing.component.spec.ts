@@ -138,7 +138,7 @@ describe('ConsultationProcessingComponent', () => {
     vi.advanceTimersByTime(INTERVALO_MS * (TENTATIVAS + 1));
     fixture.detectChanges();
 
-    const botao = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.btn-secondary')!;
+    const botao = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.processamento-voltar')!;
     expect(botao.textContent?.trim()).toBe(rotulo);
     botao.click();
 

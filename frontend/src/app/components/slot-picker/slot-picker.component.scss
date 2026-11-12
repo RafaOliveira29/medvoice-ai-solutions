@@ -1,47 +1,42 @@
-$primary: #0284c7;
-$surface: #ffffff;
-$border: #e2e8f0;
-$text-main: #0f172a;
-$text-muted: #64748b;
-
 .horarios {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--mv-esp-2);
 }
 
 .horarios__chip {
   min-width: 4.5rem;
-  min-height: 2.5rem;
+  min-height: 2.75rem;
   padding: 0 0.875rem;
-  border: 1px solid $border;
-  border-radius: 9999px;
-  background: $surface;
-  color: $text-main;
+  border: 1px solid var(--mv-cor-borda-campo);
+  border-radius: var(--mv-raio-redondo);
+  background: var(--mv-cor-superficie);
+  color: var(--mv-cor-texto);
   font: inherit;
-  font-weight: 600;
+  font-weight: var(--mv-peso-forte);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
   transition: background 0.2s, border-color 0.2s, color 0.2s;
 
   &:not(:disabled):hover {
-    border-color: #bae6fd;
-    background: #f0f9ff;
+    border-color: var(--mv-cor-primaria);
+    background: var(--mv-cor-primaria-suave);
   }
 
-  &.is-selecionado {
-    border-color: $primary;
-    background: $primary;
+  &.is-selecionado,
+  &.is-selecionado:not(:disabled):hover {
+    border-color: var(--mv-cor-primaria);
+    background: var(--mv-cor-primaria);
     color: #fff;
   }
 
   &:disabled {
-    opacity: 0.5;
+    opacity: 0.55;
     cursor: not-allowed;
   }
 }
 
 .horarios__vazio {
-  color: $text-muted;
+  color: var(--mv-cor-texto-suave);
   font-size: 0.95rem;
 }

@@ -6,7 +6,6 @@ import { RouterModule } from '@angular/router';
   standalone: true,
   imports: [RouterModule],
   templateUrl: './access-denied.component.html',
-  styleUrls: ['./access-denied.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class AccessDeniedComponent {}

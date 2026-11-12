@@ -1,351 +1,285 @@
-$primary: #0284c7;
-$primary-hover: #0369a1;
-$surface: #ffffff;
-$border: #e2e8f0;
-$text-main: #0f172a;
-$text-muted: #64748b;
-$bg-hover: #f8fafc;
-$danger: #ef4444;
-
 .patient-dashboard {
   max-width: 1280px;
   margin: 0 auto;
-  padding: 2.5rem 2rem;
+  padding: 2.5rem var(--mv-esp-6);
+}
 
-  .dashboard-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-end;
-    margin-bottom: 2rem;
+.lista-acoes {
+  flex: 0 1 auto;
+  align-items: center;
+}
 
-    .header-titles {
-      h1 {
-        font-size: 1.875rem;
-        font-weight: 700;
-        color: $text-main;
-        margin-bottom: 0.5rem;
-        letter-spacing: -0.025em;
-      }
-      p {
-        color: $text-muted;
-        font-size: 1rem;
-      }
-    }
+.search-box {
+  position: relative;
 
-    .header-actions {
-      display: flex;
-      gap: 1rem;
-      align-items: center;
-
-      .search-box {
-        position: relative;
-
-        .icon {
-          position: absolute;
-          left: 0.75rem;
-          top: 50%;
-          transform: translateY(-50%);
-          width: 1.25rem;
-          height: 1.25rem;
-          color: #94a3b8;
-        }
-
-        input {
-          padding: 0.625rem 1rem 0.625rem 2.5rem;
-          border: 1px solid $border;
-          border-radius: 0.5rem;
-          font-size: 0.875rem;
-          width: 300px;
-          outline: none;
-          transition: all 0.2s;
-          color: $text-main;
-          background: $surface;
-
-          &::placeholder {
-            color: #94a3b8;
-          }
-
-          &:focus {
-            border-color: $primary;
-            box-shadow: 0 0 0 3px rgba($primary, 0.1);
-          }
-        }
-      }
-
-      .btn-primary {
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-        background-color: $primary;
-        color: white;
-        padding: 0.625rem 1.25rem;
-        border-radius: 0.5rem;
-        font-weight: 500;
-        font-size: 0.875rem;
-        transition: all 0.2s;
-        box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-        cursor: pointer;
-
-        .icon {
-          width: 1.25rem;
-          height: 1.25rem;
-        }
-
-        &:hover {
-          background-color: $primary-hover;
-          transform: translateY(-1px);
-          box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
-        }
-      }
-    }
+  .icon {
+    position: absolute;
+    left: var(--mv-esp-3);
+    top: 50%;
+    transform: translateY(-50%);
+    width: 1.25rem;
+    height: 1.25rem;
+    color: var(--mv-cor-texto-suave);
   }
 
-  .content-area {
-    background: $surface;
-    border-radius: 1rem;
-    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
-    border: 1px solid $border;
-    overflow: hidden;
+  input {
+    width: 300px;
+    min-height: 2.75rem;
+    padding: var(--mv-esp-2) var(--mv-esp-4) var(--mv-esp-2) 2.5rem;
+    border: 1px solid var(--mv-cor-borda-campo);
+    border-radius: var(--mv-raio-md);
+    background: var(--mv-cor-superficie);
+    color: var(--mv-cor-texto);
+    font: inherit;
+    font-size: var(--mv-texto-sm);
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
 
-    .loading-state, .error-state, .empty-state {
-      padding: 5rem 2rem;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
+    &::placeholder {
+      color: var(--mv-cor-texto-suave);
     }
 
-    .loading-state {
-      .spinner {
-        width: 2.5rem;
-        height: 2.5rem;
-        border: 3px solid rgba($primary, 0.2);
-        border-radius: 50%;
-        border-top-color: $primary;
-        animation: spin 1s linear infinite;
-        margin-bottom: 1.5rem;
-      }
-      p {
-        color: $text-muted;
-        font-weight: 500;
-      }
-    }
-
-    .error-state {
-      .icon-error {
-        width: 3rem;
-        height: 3rem;
-        color: $danger;
-        margin-bottom: 1rem;
-      }
-      h3 {
-        color: $text-main;
-        font-size: 1.25rem;
-        margin-bottom: 0.5rem;
-      }
-      p {
-        color: $text-muted;
-        margin-bottom: 1.5rem;
-      }
-      .btn-secondary {
-        background: white;
-        border: 1px solid $border;
-        padding: 0.5rem 1rem;
-        border-radius: 0.5rem;
-        font-weight: 500;
-        cursor: pointer;
-        transition: all 0.2s;
-        &:hover {
-          background: $bg-hover;
-        }
-      }
-    }
-
-    .empty-state {
-      .empty-icon {
-        background: #f1f5f9;
-        width: 4rem;
-        height: 4rem;
-        border-radius: 50%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        margin-bottom: 1.5rem;
-        svg {
-          width: 2rem;
-          height: 2rem;
-          color: #94a3b8;
-        }
-      }
-      h3 {
-        color: $text-main;
-        font-size: 1.25rem;
-        margin-bottom: 0.5rem;
-      }
-      p {
-        color: $text-muted;
-        max-width: 400px;
-      }
-      .mt-4 {
-        margin-top: 1.5rem;
-        display: inline-block;
-      }
-    }
-
-    .table-container {
-      width: 100%;
-      overflow-x: auto;
-
-      .clinical-table {
-        width: 100%;
-        border-collapse: collapse;
-        text-align: left;
-
-        th {
-          background: #f8fafc;
-          padding: 1rem 1.5rem;
-          font-size: 0.75rem;
-          font-weight: 600;
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
-          color: $text-muted;
-          border-bottom: 1px solid $border;
-        }
-
-        td {
-          padding: 1.25rem 1.5rem;
-          border-bottom: 1px solid $border;
-          vertical-align: middle;
-        }
-
-        .clickable-row {
-          cursor: pointer;
-          transition: background-color 0.2s ease;
-
-          &:hover {
-            background-color: $bg-hover;
-
-            .icon-chevron {
-              transform: translateX(4px);
-              color: $primary;
-            }
-          }
-
-          &:last-child td {
-            border-bottom: none;
-          }
-        }
-
-        .patient-info {
-          display: flex;
-          align-items: center;
-          gap: 1rem;
-
-          .avatar {
-            width: 2.5rem;
-            height: 2.5rem;
-            border-radius: 50%;
-            background: $primary;
-            color: white;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-weight: 600;
-            font-size: 1rem;
-            box-shadow: 0 2px 4px rgba(#0ea5e9, 0.2);
-            flex-shrink: 0;
-          }
-
-          .details {
-            display: flex;
-            flex-direction: column;
-
-            .name {
-              font-weight: 600;
-              color: $text-main;
-              font-size: 0.95rem;
-            }
-
-            .contact {
-              font-size: 0.8rem;
-              color: $text-muted;
-              margin-top: 0.125rem;
-            }
-          }
-        }
-
-        .badge {
-          display: inline-flex;
-          align-items: center;
-          padding: 0.25rem 0.625rem;
-          border-radius: 9999px;
-          font-size: 0.75rem;
-          font-weight: 500;
-
-          &.gray {
-            background-color: #f1f5f9;
-            color: #475569;
-          }
-        }
-
-        .gender {
-          font-size: 0.875rem;
-          color: #475569;
-          text-transform: capitalize;
-        }
-
-        .consultation-count {
-          font-weight: 600;
-          color: $text-main;
-          font-size: 0.875rem;
-        }
-
-        .date {
-          font-size: 0.875rem;
-          color: #475569;
-        }
-
-        .actions {
-          text-align: right;
-          color: #cbd5e1;
-
-          .icon-chevron {
-            width: 1.25rem;
-            height: 1.25rem;
-            transition: all 0.2s ease;
-          }
-        }
-      }
+    &:focus {
+      border-color: var(--mv-cor-primaria);
+      box-shadow: var(--mv-foco);
     }
   }
 }
 
-@keyframes spin {
-  to { transform: rotate(360deg); }
+.content-area {
+  container: lista-pacientes / inline-size;
+  overflow: hidden;
+}
+
+.icone-erro {
+  width: 3rem;
+  height: 3rem;
+  color: var(--mv-cor-perigo);
+}
+
+.estado-icone {
+  margin-bottom: var(--mv-esp-2);
+}
+
+.mv-estado p {
+  max-width: 400px;
+}
+
+.estado-acao,
+.error-state .mv-botao {
+  margin-top: var(--mv-esp-3);
+}
+
+.clinical-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+
+  th {
+    padding: var(--mv-esp-4) var(--mv-esp-5);
+    border-bottom: 1px solid var(--mv-cor-borda);
+    background: var(--mv-cor-fundo);
+    color: var(--mv-cor-texto-suave);
+    font-size: var(--mv-texto-xs);
+    font-weight: var(--mv-peso-forte);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+
+  td {
+    padding: var(--mv-esp-4) var(--mv-esp-5);
+    border-bottom: 1px solid var(--mv-cor-borda);
+    color: var(--mv-cor-texto-suave);
+    font-size: var(--mv-texto-sm);
+    vertical-align: middle;
+  }
+}
+
+.clickable-row {
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+
+  &:hover,
+  &:focus-visible {
+    background-color: var(--mv-cor-primaria-suave);
+
+    .icon-chevron {
+      transform: translateX(4px);
+      color: var(--mv-cor-primaria);
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mv-cor-primaria);
+    outline-offset: -2px;
+  }
+
+  &:last-child td {
+    border-bottom: none;
+  }
+}
+
+.patient-info {
+  display: flex;
+  align-items: center;
+  gap: var(--mv-esp-4);
+  min-width: 0;
+}
+
+.avatar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  background: var(--mv-cor-marinho);
+  color: #fff;
+  font-size: var(--mv-texto-md);
+  font-weight: var(--mv-peso-forte);
+}
+
+.details {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name {
+  color: var(--mv-cor-texto);
+  font-size: 0.95rem;
+  font-weight: var(--mv-peso-forte);
+  overflow-wrap: anywhere;
+}
+
+.contact {
+  margin-top: 0.125rem;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.gender {
+  text-transform: capitalize;
+}
+
+.consultation-count {
+  color: var(--mv-cor-texto);
+  font-weight: var(--mv-peso-forte);
+}
+
+.actions {
+  color: var(--mv-cor-borda-campo);
+  text-align: right;
+}
+
+.icon-chevron {
+  display: block;
+  margin-left: auto;
+  width: 1.25rem;
+  height: 1.25rem;
+  transition: transform 0.2s ease, color 0.2s ease;
+}
+
+@container lista-pacientes (max-width: 720px) {
+  .clinical-table,
+  .clinical-table tbody {
+    display: block;
+  }
+
+  .clinical-table thead {
+    display: none;
+  }
+
+  .clickable-row {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--mv-esp-1) 0;
+    padding: var(--mv-esp-4) 3rem var(--mv-esp-4) calc(2.5rem + var(--mv-esp-3) + var(--mv-esp-4));
+    border-bottom: 1px solid var(--mv-cor-borda);
+
+    &:last-child {
+      border-bottom: none;
+    }
+  }
+
+  .clinical-table td {
+    display: block;
+    padding: 0;
+    border: none;
+  }
+
+  .celula-paciente {
+    flex: 0 0 calc(100% + 2.5rem + var(--mv-esp-3));
+    margin-left: calc(-2.5rem - var(--mv-esp-3));
+  }
+
+  .patient-info {
+    gap: var(--mv-esp-3);
+  }
+
+  .celula-dado + .celula-dado::before {
+    content: '·';
+    margin: 0 var(--mv-esp-2);
+  }
+
+  .consultation-count::after {
+    content: attr(data-label);
+    margin-left: 0.25em;
+  }
+
+  .date::before {
+    content: attr(data-label);
+    margin-right: 0.25em;
+  }
+
+  .idade {
+    padding: 0;
+    background: none;
+    color: inherit;
+    font-size: inherit;
+    font-weight: inherit;
+  }
+
+  .consultation-count {
+    color: inherit;
+    font-weight: inherit;
+  }
+
+  .clinical-table .actions {
+    position: absolute;
+    top: 50%;
+    right: var(--mv-esp-4);
+    transform: translateY(-50%);
+    line-height: 0;
+  }
+}
+
+@container lista-pacientes (max-width: 420px) {
+  .celula-ultima {
+    flex-basis: 100%;
+  }
+
+  .celula-dado + .celula-ultima::before {
+    content: none;
+  }
 }
 
 @media (max-width: 768px) {
   .patient-dashboard {
-    padding: 1.5rem 1rem;
+    padding: var(--mv-esp-5) var(--mv-esp-4);
+  }
 
-    .dashboard-header {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 1.5rem;
+  .lista-acoes {
+    flex: 1 1 100%;
+    flex-direction: column;
+    align-items: stretch;
 
-      .header-actions {
-        flex-direction: column;
-
-        .search-box, input {
-          width: 100%;
-        }
-
-        .btn-primary {
-          width: 100%;
-          justify-content: center;
-        }
-      }
+    .search-box,
+    input {
+      width: 100%;
     }
   }
 }

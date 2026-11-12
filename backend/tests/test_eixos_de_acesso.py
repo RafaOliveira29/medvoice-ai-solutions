@@ -13,7 +13,7 @@ from app.routers import consultation as consultation_router
 from app.services.appointment import MENSAGEM_AGENDAMENTO_NAO_ENCONTRADO
 from app.services.auth_token import MENSAGEM_LINK_INVALIDO
 from app.services.consultation import ConsultationService
-from app.services.policies import MENSAGEM_AGENDA_DE_OUTRO_MEDICO
+from app.services.policies import MENSAGEM_AGENDA_DE_OUTRO_MEDICO, MENSAGEM_RESULTADO_NAO_ENCONTRADO
 from tests.conftest import vincular_conta_do_paciente
 from tests.laudo_importado import importar_laudo_pdf
 from tests.pdf_sintetico import pdf_com_texto
@@ -148,6 +148,8 @@ def test_anonimo_recebe_401(client: TestClient, metodo: str, path: str) -> None:
         ("medico", "GET", "/me/exam-results/{resultado}/arquivo"),
         ("recepcionista", "GET", "/me/exam-results"),
         ("recepcionista", "GET", "/me/exam-results/{resultado}/arquivo"),
+        ("medico", "DELETE", "/me/exam-results/{resultado}"),
+        ("recepcionista", "DELETE", "/me/exam-results/{resultado}"),
     ],
     ids=lambda valor: valor,
 )
@@ -206,6 +208,7 @@ ROTAS_CLINICAS_DO_ADMINISTRADOR = [
     ("GET", "/me/exam-requests", {}),
     ("GET", "/me/exam-results", {}),
     ("GET", "/me/exam-results/{resultado}/arquivo", {}),
+    ("DELETE", "/me/exam-results/{resultado}", {}),
     ("GET", "/me/appointments", {}),
     ("GET", f"/appointments?data={SEGUNDA}", {}),
     ("PATCH", "/appointments/{agendamento}/status", {"json": {"status": "cancelado"}}),
@@ -351,6 +354,22 @@ def test_paciente_nao_muda_agendamento_alheio(
         assert conexao.execute(
             text("SELECT status FROM appointments WHERE id = :id"), {"id": alheio}
         ).scalar_one() == "agendado"
+
+def test_paciente_nao_exclui_resultado_de_exame_alheio(
+    cliente_medico: TestClient, cliente_paciente: TestClient, prontuario: dict[str, int], pasta_de_documentos: Path
+) -> None:
+    proprio = cliente_medico.post("/patients/", json={"name": "Paciente da Conta"}).json()["id"]
+    vincular_conta_do_paciente(proprio)
+    antes = estado_do_prontuario()
+    documentos_antes = sorted(pasta_de_documentos.iterdir())
+
+    resposta = cliente_paciente.delete(f"/me/exam-results/{prontuario['resultado']}")
+    inexistente = cliente_paciente.delete(f"/me/exam-results/{ID_INEXISTENTE}")
+
+    assert (resposta.status_code, resposta.json()) == (404, {"detail": MENSAGEM_RESULTADO_NAO_ENCONTRADO})
+    assert resposta.json() == inexistente.json()
+    assert estado_do_prontuario() == antes
+    assert sorted(pasta_de_documentos.iterdir()) == documentos_antes
 
 def test_paciente_le_no_portal_so_o_proprio_prontuario(
     cliente_medico: TestClient, cliente_paciente: TestClient, prontuario: dict[str, int]

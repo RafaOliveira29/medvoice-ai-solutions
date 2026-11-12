@@ -6,7 +6,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { forkJoin, catchError, of } from 'rxjs';
 import { ConsultationService } from '../../services/consultation.service';
 import { PrescriptionService } from '../../services/prescription.service';
-import { Consultation, ehImportado } from '../../models/consultation.model';
+import { Consultation, VerificacaoLaudo, detalheDaVerificacao, ehImportado } from '../../models/consultation.model';
 import { AuthService } from '../../services/auth.service';
 import { Prescription } from '../../models/prescription.model';
 import { UsuarioSessao } from '../../models/auth.model';
@@ -45,6 +45,13 @@ export class ConsultationReportComponent implements OnInit {
   hasLaudo = signal<boolean>(false);
   carregando = signal<boolean>(true);
   laudoImportado = signal<Consultation | null>(null);
+  verificacao = signal<VerificacaoLaudo | null>(null);
+
+  readonly avisoVerificacao = computed(() => {
+    const verificacao = this.verificacao();
+    if (!verificacao || verificacao.apoiado !== false || this.laudoImportado() || !this.hasLaudo()) return null;
+    return { detalhe: detalheDaVerificacao(verificacao) };
+  });
 
   readonly podeEditar = computed(() => !this.carregando() && this.laudoImportado() === null);
   readonly marca = computed(() => {
@@ -93,6 +100,7 @@ export class ConsultationReportComponent implements OnInit {
             this.hasLaudo.set(!!consultation.laudo);
           } else if (consultation.laudo) {
             this.parseReportString(consultation.laudo);
+            this.verificacao.set(consultation.verificacao_laudo ?? null);
             this.hasLaudo.set(true);
           } else {
             this.hasLaudo.set(false);
@@ -203,8 +211,9 @@ export class ConsultationReportComponent implements OnInit {
     this.consultationService.updateConsultation(this.consultationId, { laudo: reportStr, prescription_ids })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: () => {
+        next: (salva) => {
         this.report.set({ ...this.editBuffer });
+        this.verificacao.set(salva?.verificacao_laudo ?? null);
         this.linkedPrescriptionIds.set(new Set(this.editSelectedPrescriptionIds()));
         this.hasLaudo.set(true);
         this.isSaving.set(false);

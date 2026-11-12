@@ -133,6 +133,18 @@ describe('MeService com o interceptor de sessão', () => {
     expect(recebido?.size).toBe(4);
   });
 
+  it('exclui o próprio resultado com DELETE em /me/exam-results/{id}, com o Bearer da sessão', () => {
+    let concluiu = false;
+
+    service.excluirResultado(8).subscribe(() => (concluiu = true));
+    const pedido = controle.expectOne(`${API}/me/exam-results/8`);
+    expect(pedido.request.method).toBe('DELETE');
+    expect(pedido.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
+    pedido.flush(null, { status: 204, statusText: 'No Content' });
+
+    expect(concluiu).toBe(true);
+  });
+
   it('conta sem prontuário recebe 403: reconhecido como tal, sem derrubar a sessão nem navegar', () => {
     const erros: HttpErrorResponse[] = [];
 

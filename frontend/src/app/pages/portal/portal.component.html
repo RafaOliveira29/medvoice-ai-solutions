@@ -9,6 +9,52 @@
     </button>
   </header>
 
+  @if (estado() !== 'sem-prontuario') {
+    <section class="portal-card proximas" aria-labelledby="titulo-proximas">
+      <h2 id="titulo-proximas">Próximas consultas</h2>
+      @switch (estadoDasProximas()) {
+        @case ('carregando') {
+          <p class="portal-vazio" role="status">Carregando as suas próximas consultas...</p>
+        }
+        @case ('erro') {
+          <div class="proximas__falha" role="alert">
+            <p>Não foi possível carregar as suas próximas consultas.</p>
+            <button type="button" class="btn-secundario" (click)="carregarProximas()">Tentar novamente</button>
+          </div>
+        }
+        @case ('pronto') {
+          @if (proximas().length === 0) {
+            <div class="proximas__vazio">
+              <p class="portal-vazio">Nenhuma consulta marcada.</p>
+              <a routerLink="/agendar" class="mv-botao mv-botao--primario">Agendar consulta</a>
+            </div>
+          } @else {
+            <ul class="proximas__lista">
+              @for (agendamento of proximas(); track agendamento.id) {
+                <li class="proxima">
+                  <div class="proxima__quando">
+                    <strong>{{ rotuloDoDia(agendamento) }}</strong>
+                    <span>{{ agendamento.inicio | date: 'HH:mm' }} – {{ agendamento.fim | date: 'HH:mm' }}</span>
+                  </div>
+                  <div class="proxima__medico">
+                    <span>{{ agendamento.medico_nome }}</span>
+                    @if (agendamento.medico_especialidade; as especialidade) {
+                      <span class="proxima__especialidade">{{ rotuloEspecialidade[especialidade] }}</span>
+                    }
+                  </div>
+                  <span class="mv-selo proxima__status" [class.mv-selo--info]="agendamento.status === 'agendado'" [class.mv-selo--primario]="agendamento.status === 'confirmado'">
+                    <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" [attr.d]="iconeStatus[agendamento.status]"></path></svg>
+                    {{ rotuloStatus[agendamento.status] }}
+                  </span>
+                </li>
+              }
+            </ul>
+          }
+        }
+      }
+    </section>
+  }
+
   @switch (estado()) {
     @case ('carregando') {
       <div class="portal-card portal-status" role="status">Carregando os seus laudos...</div>

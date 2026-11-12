@@ -1,5 +1,10 @@
 @use 'portal-comum';
 
+:host {
+  display: block;
+  container-type: inline-size;
+}
+
 .portal-vazio {
   margin-top: var(--mv-esp-3);
   color: var(--mv-cor-texto-suave);
@@ -49,5 +54,94 @@
   .consulta-revisao {
     font-size: var(--mv-texto-xs);
     color: var(--mv-cor-texto-suave);
+  }
+}
+
+.proximas__vazio,
+.proximas__falha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mv-esp-3);
+  margin-top: var(--mv-esp-3);
+
+  .portal-vazio {
+    margin-top: 0;
+  }
+}
+
+.proximas__falha {
+  color: var(--mv-cor-perigo);
+  font-size: var(--mv-texto-sm);
+}
+
+.proximas__lista {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mv-esp-2);
+  margin-top: var(--mv-esp-3);
+}
+
+.proxima {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--mv-esp-2) var(--mv-esp-3);
+  padding: var(--mv-esp-3);
+  border-radius: var(--mv-raio-md);
+  background: var(--mv-cor-fundo);
+  font-size: var(--mv-texto-sm);
+}
+
+.proxima__quando {
+  display: flex;
+  flex-direction: column;
+
+  strong {
+    color: var(--mv-cor-marinho);
+    font-size: var(--mv-texto-md);
+    text-transform: capitalize;
+  }
+
+  span {
+    color: var(--mv-cor-texto);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.proxima__medico {
+  display: flex;
+  flex-direction: column;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  min-width: 0;
+  color: var(--mv-cor-texto);
+  overflow-wrap: anywhere;
+}
+
+.proxima__especialidade {
+  color: var(--mv-cor-texto-suave);
+}
+
+.proxima__status {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+}
+
+@container (min-width: 560px) {
+  .proxima {
+    grid-template-columns: 9rem minmax(0, 1fr) auto;
+  }
+
+  .proxima__medico {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .proxima__status {
+    grid-column: 3;
   }
 }

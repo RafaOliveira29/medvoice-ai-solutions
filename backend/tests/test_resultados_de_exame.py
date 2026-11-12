@@ -5,13 +5,15 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from app.config import settings
 from app.database import SessionLocal, engine
-from app.exceptions import ForbiddenError, NotFoundError
+from app.exceptions import BusinessRuleError, ForbiddenError, NotFoundError
 from app.models.enums import Papel
 from app.repositories.exam_result import ExamResultRepository
 from app.services.exam_request import MENSAGEM_EXAME_COM_RESULTADO, MENSAGEM_PEDIDO_COM_RESULTADO
 from app.services.exam_result import (
+    MENSAGEM_ANEXADO_PELA_CLINICA,
     MENSAGEM_EXAME_DE_OUTRO_PACIENTE,
     MENSAGEM_EXAME_INEXISTENTE,
+    MENSAGEM_LIGADO_A_EXAME,
     NOME_PADRAO,
     ExamResultService,
 )
@@ -484,6 +486,72 @@ def test_o_que_o_paciente_enviou_nenhum_medico_exclui_e_ele_tambem_nao(
     assert (pelo_paciente.status_code, pelo_paciente.json()) == (403, {"detail": str(ForbiddenError())})
     assert len(linhas_de_resultado()) == 1
     assert len(arquivos(pasta_de_documentos)) == 1
+
+def contar_resultados() -> int:
+    with engine.connect() as conexao:
+        return conexao.execute(text("SELECT count(*) FROM exam_results")).scalar_one()
+
+def test_paciente_exclui_o_proprio_resultado_avulso_e_some_do_disco_e_da_ficha(
+    cliente_medico: TestClient, cliente_paciente: TestClient, pasta_de_documentos: Path
+) -> None:
+    proprio = criar_paciente(cliente_medico)
+    vincular_conta_do_paciente(proprio)
+    resultado_id = enviar_pelo_portal(cliente_paciente).json()["id"]
+
+    resposta = cliente_paciente.delete(f"/me/exam-results/{resultado_id}")
+
+    na_ficha = cliente_medico.get(f"/patients/{proprio}/exam-results").json()
+    no_portal = cliente_paciente.get("/me/exam-results").json()
+    assert (resposta.status_code, resposta.content) == (204, b"")
+    assert (na_ficha, no_portal) == ([], [])
+    assert linhas_de_resultado() == []
+    assert arquivos(pasta_de_documentos) == []
+
+def test_paciente_nao_exclui_o_anexado_pela_clinica_nem_o_ligado_a_exame(
+    cliente_medico: TestClient, cliente_paciente: TestClient, pasta_de_documentos: Path
+) -> None:
+    proprio = criar_paciente(cliente_medico)
+    vincular_conta_do_paciente(proprio)
+    da_clinica = enviar(cliente_medico, proprio).json()["id"]
+    exame = criar_pedido(cliente_medico, proprio)["exames"][0]
+    ligado = enviar_pelo_portal(cliente_paciente, exam_request_item_id=exame["id"]).json()["id"]
+
+    pela_clinica = cliente_paciente.delete(f"/me/exam-results/{da_clinica}")
+    pelo_exame = cliente_paciente.delete(f"/me/exam-results/{ligado}")
+
+    assert (pela_clinica.status_code, pela_clinica.json()) == (409, {"detail": MENSAGEM_ANEXADO_PELA_CLINICA})
+    assert (pelo_exame.status_code, pelo_exame.json()) == (409, {"detail": MENSAGEM_LIGADO_A_EXAME})
+    assert contar_resultados() == 2
+    assert len(arquivos(pasta_de_documentos)) == 2
+
+def test_conta_de_paciente_sem_ficha_recebe_403_ao_excluir(
+    cliente_medico: TestClient, cliente_paciente: TestClient, pasta_de_documentos: Path
+) -> None:
+    resultado_id = enviar(cliente_medico, criar_paciente(cliente_medico)).json()["id"]
+
+    resposta = cliente_paciente.delete(f"/me/exam-results/{resultado_id}")
+
+    assert (resposta.status_code, resposta.json()) == (403, CORPO_SEM_PRONTUARIO)
+    assert contar_resultados() == 1
+
+# o service chamado direto, sem a rota: o paciente nunca exclui o que outra conta enviou, mesmo com a origem de paciente
+def test_service_recusa_o_resultado_de_paciente_enviado_por_outra_conta(
+    cliente_medico: TestClient, cliente_paciente: TestClient, pasta_de_documentos: Path
+) -> None:
+    proprio = criar_paciente(cliente_medico)
+    vincular_conta_do_paciente(proprio)
+    resultado_id = enviar_pelo_portal(cliente_paciente).json()["id"]
+    with engine.begin() as conexao:
+        medico = conexao.execute(text("SELECT id FROM users WHERE role = 'medico' LIMIT 1")).scalar_one()
+        conexao.execute(text("UPDATE exam_results SET enviado_por_user_id = :m WHERE id = :id"), {"m": medico, "id": resultado_id})
+        conta = conexao.execute(text("SELECT id FROM users WHERE role = 'paciente'")).scalar_one()
+
+    with SessionLocal() as db, pytest.raises(BusinessRuleError) as erro:
+        ExamResultService(db).excluir_pela_sessao(resultado_id, usuario(Papel.PACIENTE, patient_id=proprio, user_id=conta))
+
+    mensagem = str(erro.value)
+    assert mensagem == MENSAGEM_ANEXADO_PELA_CLINICA
+    assert contar_resultados() == 1
 
 def test_enviado_por_mim_so_para_o_medico_que_enviou(
     cliente_medico: TestClient,

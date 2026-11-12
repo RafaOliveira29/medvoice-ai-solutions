@@ -46,14 +46,14 @@
         }
         @case ('carregando') {
           <div class="busca__aviso">
-            <div class="busca__spinner"></div>
+            <div class="mv-carregador" aria-hidden="true"></div>
             <p>{{ alvo() === 'laudos' ? 'Buscando nos seus laudos...' : 'Buscando nos resultados de exame...' }}</p>
           </div>
         }
         @case ('erro') {
           <div class="busca__aviso busca__aviso--erro">
             <h2>Não foi possível buscar agora</h2>
-            <button type="button" (click)="tentarDeNovo()">Tentar novamente</button>
+            <button type="button" class="mv-botao mv-botao--primario" (click)="tentarDeNovo()">Tentar novamente</button>
           </div>
         }
         @case ('vazio') {
@@ -90,10 +90,10 @@
                     </div>
                     <div class="resultado__origem">
                       @if (resultado.origem === 'importado') {
-                        <span class="selo selo--importado">IMPORTADO</span>
+                        <span class="mv-selo mv-selo--alerta selo--importado">IMPORTADO</span>
                         <span class="resultado__clinica">{{ resultado.clinica_origem }}</span>
                       } @else {
-                        <span class="selo selo--ia">IA</span>
+                        <span class="mv-selo mv-selo--primario selo--ia">IA</span>
                       }
                     </div>
                     <p class="resultado__trecho">@for (parte of resultado.partes; track $index) {@if (parte.destaque) {<mark>{{ parte.texto }}</mark>} @else {<span>{{ parte.texto }}</span>}}</p>
@@ -109,7 +109,7 @@
                       <span class="resultado__data">{{ resultado.data | date:'dd/MM/yyyy' }}</span>
                     </div>
                     <div class="resultado__origem">
-                      <span class="selo selo--exame">PDF</span>
+                      <span class="mv-selo selo--exame">PDF</span>
                       <span class="resultado__clinica">{{ nomeDoExame(resultado) }}</span>
                       @if (resultado.enviado_pelo_paciente) {
                         <span class="resultado__enviado">Enviado pelo paciente</span>

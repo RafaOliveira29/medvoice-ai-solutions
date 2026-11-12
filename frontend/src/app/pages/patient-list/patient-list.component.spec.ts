@@ -270,4 +270,23 @@ describe('PatientListComponent', () => {
 
     expect(tela().querySelector('.search-box input')!.getAttribute('maxlength')).toBe('100');
   });
+
+  it('Enter na linha focada abre o perfil do paciente, como o clique', () => {
+    responder({ total: 1, resultados: [paciente(7, 'Ana Souza')] });
+    const navegar = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const linha = tela().querySelector<HTMLElement>('.clickable-row')!;
+
+    expect(linha.tabIndex).toBe(0);
+    linha.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+
+    expect(navegar).toHaveBeenCalledWith(['/patients', 7]);
+  });
+
+  it('a linha leva os rótulos do cartão do celular, com consulta no singular', () => {
+    responder({ total: 2, resultados: [{ ...paciente(1), consultation_count: 1 }, { ...paciente(2), consultation_count: 3 }] });
+    const rotulos = Array.from(tela().querySelectorAll('.consultation-count')).map(item => item.getAttribute('data-label'));
+
+    expect(rotulos).toEqual(['consulta', 'consultas']);
+    expect(tela().querySelector('.date')?.getAttribute('data-label')).toBe('última');
+  });
 });
