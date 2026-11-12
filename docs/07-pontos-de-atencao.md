@@ -1,6 +1,6 @@
 # 07 — Pontos de Atenção (Backlog Técnico)
 
-**Última atualização:** 2026-11-11
+**Última atualização:** 2026-11-12
 
 Itens identificados na análise do código. Marque como ✅ conforme forem resolvidos.
 
@@ -79,6 +79,7 @@ Itens identificados na análise do código. Marque como ✅ conforme forem resol
 - [ ] **Varredura do início supõe um único processo de servidor.** O `lifespan` encerra como `interrompido` toda consulta em `processando` quando o backend sobe — correto com um processo só, como hoje. Com vários workers (`uvicorn --workers N` ou réplicas), o reinício de um deles marcaria como interrompidas as consultas que outro ainda está processando. Caminho futuro: registrar quem processa (worker e horário de início) e encerrar só o que passou de um prazo, ou levar o processamento a uma fila com confirmação.
 - [x] **2026-09-25 — Migrações com Alembic.** O schema passou a ser versionado em `backend/alembic/versions/`: a revisão `0001_baseline` reproduz as 4 tabelas da parte 1 (comparação por `pg_dump`: idênticas) e o banco existente foi marcado com `alembic stamp 0001`. O `Base.metadata.create_all` saiu do startup — o backend não cria nem altera tabelas ao iniciar. Hoje são doze revisões, de `0001_baseline` a `0012_busca_full_text`, e a suíte testa a subida de um banco vazio até a última, a descida dela e a nova subida (`tests/test_migracoes.py`).
 - [ ] **Corrida entre tirar um exame do pedido e ligar um resultado a ele.** O `PUT` do pedido recusa (**409**) tirar um exame que já tem resultado, e a exclusão do pedido com resultado também. Se o médico tirar o exame no mesmo instante em que um resultado é ligado a ele, as duas operações podem passar; o pior caso é o resultado ficar sem o vínculo (`ON DELETE SET NULL`), nunca perdido. Uma trava na linha do pedido nas duas operações fecharia a janela.
+- [ ] **Médico criado pelo administrador nasce sem agenda.** O `POST /admin/users` cria a conta do médico, mas nenhuma rota cria o horário de atendimento (`doctor_schedules`): até alguém configurar a agenda direto no banco, o médico novo aparece em `GET /doctors` sem nenhum horário livre. Falta uma rota (e a tela) para o administrador definir os dias e as faixas de cada médico.
 
 ## ⚪ Prioridade baixa — Dívidas menores
 
@@ -107,6 +108,7 @@ Limites conhecidos do controle de acesso atual, aceitos para o escopo do TCC e r
 - [ ] **Sem cota de resultados de exame por paciente.** O paciente pode enviar pelo portal quantos PDFs quiser, cada um de até 10 MB, e não há cota por paciente nem por dia: uma conta comprometida (ou um engano repetido) encheria a pasta de documentos. Uma cota por paciente, conferida antes de gravar, fecharia isso; para o volume da clínica do TCC, ficou fora.
 - [ ] **PDF só com imagem fica fora da busca (sem OCR).** O texto vem da camada de texto do PDF (pypdf). O exame escaneado entra com `tem_texto: false`: fica no prontuário e baixa normalmente, mas a busca não o encontra. Um OCR (Tesseract, por exemplo) na hora do envio resolveria, ao custo de uma dependência de sistema e de tempo de processamento.
 - [ ] **O paciente não exclui o resultado que enviou.** Decisão de produto: o que entra no prontuário fica no prontuário, e nenhum médico exclui o que o paciente enviou (só quem enviou exclui, e o paciente não exclui). Um PDF enviado por engano pelo paciente fica, hoje, sem caminho de correção pela tela; falta definir quem o retira (o médico, com registro de quem retirou).
+- [ ] **Inativar a conta não invalida os links pendentes.** O link de primeiro acesso ou de redefinição gerado antes da inativação continua no banco até vencer (48 horas ou 30 minutos). Enquanto a conta estiver inativa ele não abre sessão — o login, a sessão e o primeiro acesso conferem `is_active` —, embora o de redefinição ainda grave a senha nova; e volta a valer por inteiro se a conta for reativada dentro do prazo. Fechar de vez é marcar `invalidado_em` nos links pendentes da conta no mesmo commit da inativação.
 
 ---
 

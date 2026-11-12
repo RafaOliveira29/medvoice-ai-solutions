@@ -356,6 +356,22 @@ def test_recepcao_que_agendou_ou_cancelou_tambem_tem_registro(cliente_admin: Tes
 
     assert (resposta.status_code, detalhe(resposta)) == (409, MENSAGEM_TEM_REGISTROS)
 
+# a FK com RESTRICT daria o mesmo 409: só a ausência do DELETE prova que a conferência vem antes dele
+def test_a_conferencia_dos_registros_vem_antes_do_delete(
+    cliente_admin: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    conta = criar_conta("medico.x@teste.com", Papel.MEDICO)
+    with engine.begin() as conexao:
+        paciente = conexao.execute(text("INSERT INTO patients (name) VALUES ('Paciente') RETURNING id")).scalar_one()
+        conexao.execute(text(REGISTROS_DO_MEDICO["consulta"]), {"conta": conta, "paciente": paciente})
+    excluidas: list[int] = []
+    monkeypatch.setattr(UserRepository, "excluir", lambda _repositorio, user: excluidas.append(user.id))
+
+    resposta = cliente_admin.delete(f"/admin/users/{conta}", params={"confirmacao": "medico.x@teste.com"})
+
+    assert (resposta.status_code, detalhe(resposta)) == (409, MENSAGEM_TEM_REGISTROS)
+    assert excluidas == []
+
 def test_o_link_de_senha_vai_por_email_e_cria_a_primeira_senha(
     client: TestClient, cliente_admin: TestClient, email_falso: EmailFalso
 ) -> None:
