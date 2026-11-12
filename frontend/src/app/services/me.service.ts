@@ -43,6 +43,10 @@ export class MeService extends BaseService {
   arquivoDoResultado(id: number): Observable<Blob> {
     return this.http.get(`${this.apiUrl}/me/exam-results/${id}/arquivo`, { responseType: 'blob' });
   }
+
+  excluirResultado(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.apiUrl}/me/exam-results/${id}`);
+  }
 }
 
 // No portal, o 403 só acontece com a conta de paciente que ainda não foi ligada a uma ficha.

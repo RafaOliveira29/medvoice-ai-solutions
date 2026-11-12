@@ -79,14 +79,15 @@ def test_as_consultas_vem_da_mais_recente_para_a_mais_antiga(
 
     assert [item["id"] for item in resposta.json()] == [recente, antiga]
 
-# as rotas do portal com id são a de cancelar o próprio agendamento e a de baixar o próprio resultado de exame:
+# as rotas do portal com id são a de cancelar o próprio agendamento e as de baixar e excluir o próprio resultado de exame:
 # o service confere a posse antes de tudo
 ROTAS_DO_PORTAL_COM_ID = {
     ("PATCH", "/me/appointments/{appointment_id}/status"),
     ("GET", "/me/exam-results/{exam_result_id}/arquivo"),
+    ("DELETE", "/me/exam-results/{exam_result_id}"),
 }
 
-def test_as_listas_do_portal_nao_recebem_id_e_so_o_cancelamento_e_o_download_recebem() -> None:
+def test_as_listas_do_portal_nao_recebem_id_e_so_as_acoes_e_o_download_recebem() -> None:
     rotas_do_portal = {
         (metodo, rota.path)
         for rota in app.routes

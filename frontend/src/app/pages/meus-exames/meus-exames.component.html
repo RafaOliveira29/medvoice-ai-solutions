@@ -104,9 +104,14 @@
       <span class="resultado__nome">{{ nomeDoResultado(resultado, avulso) }}</span>
       <span class="resultado__meta">{{ resultado.data | date: 'dd/MM/yyyy' }} · {{ origemDoResultado(resultado) }} · {{ tamanho(resultado) }}</span>
     </div>
-    <button type="button" class="btn-secundario resultado__abrir" (click)="abrir(resultado)" [disabled]="abrindo() === resultado.id" [attr.aria-label]="'Abrir PDF de ' + nomeDoResultado(resultado, avulso)">
-      {{ abrindo() === resultado.id ? 'Abrindo...' : 'Abrir PDF' }}
-    </button>
+    <div class="resultado__acoes">
+      <button type="button" class="btn-secundario resultado__abrir" (click)="abrir(resultado)" [disabled]="abrindo() === resultado.id" [attr.aria-label]="'Abrir PDF de ' + nomeDoResultado(resultado, avulso)">
+        {{ abrindo() === resultado.id ? 'Abrindo...' : 'Abrir PDF' }}
+      </button>
+      @if (podeExcluir(resultado)) {
+        <button type="button" class="mv-botao mv-botao--perigo resultado__excluir" (click)="pedirExclusao(resultado)" [attr.aria-label]="'Excluir ' + nomeDoResultado(resultado, avulso)">Excluir</button>
+      }
+    </div>
   </li>
 </ng-template>
 
@@ -139,5 +144,29 @@
         <button type="submit" class="btn-primary" [disabled]="enviando()">{{ enviando() ? 'Enviando...' : 'Enviar' }}</button>
       </div>
     </form>
+  </div>
+}
+
+@if (aExcluir(); as resultado) {
+  <div class="modal-overlay" (click)="cancelarExclusao()">
+    <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="exclusao-titulo" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h3 id="exclusao-titulo">{{ exclusaoRecusada() ? 'Não é possível excluir' : 'Excluir resultado' }}</h3>
+      </div>
+      <div class="modal-body">
+        @if (!exclusaoRecusada()) {
+          <p>O PDF <strong>{{ resultado.nome_original }}</strong> será apagado e não poderá ser recuperado. A clínica também deixa de vê-lo.</p>
+        }
+        @if (erroDaExclusao()) {
+          <p class="modal-aviso" role="alert">{{ erroDaExclusao() }}</p>
+        }
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" (click)="cancelarExclusao()" [disabled]="excluindo()">{{ exclusaoRecusada() ? 'Entendi' : 'Cancelar' }}</button>
+        @if (!exclusaoRecusada()) {
+          <button type="button" class="btn-primary danger" (click)="excluir()" [disabled]="excluindo()">{{ excluindo() ? 'Excluindo...' : 'Excluir' }}</button>
+        }
+      </div>
+    </div>
   </div>
 }
