@@ -204,6 +204,7 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 |------|:------:|:-------------:|:--------:|:-------------:|
 | `/` (início) | vai para `/agenda` | vai para `/agenda` | vai para `/portal` | vai para `/admin` |
 | Painel do administrador (`/admin`) | sem acesso | sem acesso | sem acesso | ✅ |
+| Usuários (`/admin/usuarios`) | sem acesso | sem acesso | sem acesso | ✅ |
 | Agenda (`/agenda`) — a mesma tela, três leituras | ✅ a própria | ✅ de todos os médicos | ✅ a própria | sem acesso |
 | Agendar (`/agendar`) | sem acesso | ✅ para um paciente | ✅ para si | sem acesso |
 | Buscar laudos (`/buscar-laudos`) | ✅ os próprios | sem acesso | sem acesso | sem acesso |
@@ -218,7 +219,7 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 - **"Sem acesso"** é a tela `/sem-acesso`: "Seu perfil não tem acesso a esta área", com "Voltar ao início" — em vez de uma tela em branco ou de dados de outro perfil.
 - **A recepcionista** clica num paciente da lista e cai direto no formulário de cadastro: ela edita os dados do paciente, mas não vê laudos nem receitas.
 - **Endereço que não existe** cai na página 404, com "Voltar ao início".
-- **O administrador** entra no **Painel** (`/admin`) e, em qualquer tela clínica (agenda, agendar, busca, perfil, consulta, laudo, receita, pedido e portal), cai em "sem acesso"; "Voltar ao início" o leva de volta ao painel. A API recusa o mesmo com 403, como rede de segurança. A sessão dele sobrevive ao recarregar a página, como a dos outros perfis.
+- **O administrador** entra no **Painel** (`/admin`), gerencia as contas em **Usuários** (`/admin/usuarios`) e, em qualquer tela clínica (agenda, agendar, busca, perfil, consulta, laudo, receita, pedido e portal), cai em "sem acesso"; "Voltar ao início" o leva de volta ao painel. A API recusa o mesmo com 403, como rede de segurança. A sessão dele sobrevive ao recarregar a página, como a dos outros perfis.
 - **Falha fechada:** toda rota de tela lista os perfis que entram, um a um (`papelGuard`); a agenda também (médico, recepção e paciente), então um perfil novo começa sem acesso a ela. Um teste percorre a tabela de rotas inteira como administrador e exige que ele só fique nas telas permitidas a ele: uma rota nova sem a lista de perfis derruba o teste.
 - ¹ O Início do portal mostra os laudos liberados; Meus exames, os pedidos de exame e o envio do PDF do resultado; e Meus dados, o cadastro do paciente (ver "As telas do portal", acima). Os agendamentos dele ficam na agenda (`/agenda`, "Meus agendamentos" no menu).
 
@@ -226,7 +227,7 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 
 | Médico | Recepcionista | Paciente | Administrador |
 |--------|---------------|----------|---------------|
-| **Agenda** · **Pacientes** · **Buscar laudos** | **Agenda geral** · **Pacientes** · **Novo paciente** | **Início** · **Meus agendamentos** · **Meus exames** · **Meus dados** | **Painel** (sem nenhuma entrada clínica) |
+| **Agenda** · **Pacientes** · **Buscar laudos** | **Agenda geral** · **Pacientes** · **Novo paciente** | **Início** · **Meus agendamentos** · **Meus exames** · **Meus dados** | **Painel** · **Usuários** (sem nenhuma entrada clínica) |
 
 - Fica aceso o item da tela aberta; dentro do perfil e das consultas de um paciente, "Pacientes" continua aceso.
 - O rodapé mostra o nome e o perfil de quem entrou e o botão **Sair**, que chama o `POST /auth/logout` e, mesmo se ele falhar (sessão já vencida ou servidor fora do ar) ou não responder em 5 segundos, limpa a sessão da aba e vai para `/login` — o botão nunca fica preso em "saindo".
@@ -262,6 +263,24 @@ A tela `pages/admin-painel` (`/admin`, só do administrador) pede `GET /admin/pa
 - **Agendamentos de hoje** e **Consultas por situação:** a contagem por status, com o total.
 
 Enquanto carrega, mostra o carregador; se o pedido falha, "Não foi possível carregar o painel." com **Tentar novamente**. Os cartões se reorganizam pela largura da área (container query): dois por linha no celular e na tela de 768 px com o menu aberto.
+
+### A gestão de usuários (`/admin/usuarios`, frontend)
+
+A tela `pages/admin-usuarios` (só do administrador) lista as contas por `GET /admin/users`:
+
+- **Filtros na URL:** abas **Médicos**, **Recepção**, **Pacientes**, **Administradores** e **Todos** (`?role=`) e o seletor **Situação** — Ativos, Inativos ou Todos (`?ativo=true|false`). Sem parâmetro, nada é filtrado; um valor desconhecido vale como "todos". Trocar a aba ou a situação muda a URL e lista de novo, e as setas, Home e End andam entre as abas.
+- **Cada linha:** nome, e-mail, papel, o registro do médico (especialidade, CRM e minutos por consulta) e a situação em texto e ícone — **Ativo** ou **Inativo**, e **Sem senha** quando a conta ainda não criou a senha. No computador é uma tabela; abaixo de 1000 px de área (container query: celular, 768 px com o menu aberto) cada conta vira um cartão.
+- **Ações conforme o papel da conta** (o mesmo contrato do servidor):
+
+| Conta | Ações |
+|-------|-------|
+| Médico ou recepção | **Inativar** ou **Ativar** · **Gerar link de senha** (só ativa e sem senha) · **Excluir** |
+| Paciente | **Inativar** ou **Ativar** (o acesso dele nasce na ficha, pelo "Gerar acesso") |
+| Administrador | nenhuma: "Conta de administrador" |
+
+- **Inativar e ativar** trocam a linha pela resposta do servidor, sem recarregar a lista, e o foco fica no botão. Reativar uma conta sem senha volta a oferecer o **Gerar link de senha** e avisa que falta a senha: inativar invalida os links pendentes, então é preciso um link novo. Recusa do servidor (409, 400) aparece num alerta acima da lista.
+- **Gerar link de senha** abre um modal que pede `POST /admin/users/{id}/link-de-senha`: o e-mail mascarado, a validade (30 minutos) e o resultado do envio; o link com **Copiar** só aparece se o servidor o devolver (modo de demonstração). O 409 (conta com senha, inativa ou acima de 3 links na hora) e o 400 aparecem no próprio modal.
+- **Excluir, com dupla confirmação:** o primeiro passo explica que só se exclui conta sem nenhum registro e oferece **Inativar em vez disso**; o segundo pede o e-mail da conta, e o **Excluir** fica desabilitado até o digitado conferir (sem diferenciar maiúsculas e sem os espaços das pontas, a mesma conferência do servidor). O texto digitado vai como `confirmacao` no `DELETE /admin/users/{id}`. **204** tira a linha e leva o foco ao aviso "Conta de … excluída."; **400** aparece no modal; **409** (conta com registros) mostra o motivo e troca o **Excluir** por **Inativar a conta**. Fechar um modal devolve o foco ao botão que o abriu.
 
 ### O perfil do paciente em abas e a aba Exames (frontend)
 

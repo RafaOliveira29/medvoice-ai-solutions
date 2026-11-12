@@ -135,12 +135,12 @@ describe('SidebarComponent', () => {
     expect(agendamentos.getAttribute('href')).toBe('/agenda');
   });
 
-  it('o administrador tem menu próprio, só com o Painel, sem nenhuma entrada clínica', async () => {
+  it('o administrador tem menu próprio, com Painel e Usuários, sem nenhuma entrada clínica', async () => {
     await entrar('administrador', 'Ana Gestora');
     const itens = elementos('.sidebar__nav .sidebar__item');
 
-    expect(itens.map(item => item.getAttribute('href'))).toEqual(['/admin']);
-    expect(itens.map(item => item.textContent?.trim())).toEqual(['Painel']);
+    expect(itens.map(item => item.getAttribute('href'))).toEqual(['/admin', '/admin/usuarios']);
+    expect(itens.map(item => item.textContent?.trim())).toEqual(['Painel', 'Usuários']);
     expect(fixture.nativeElement.textContent).toContain('Administrador(a)');
   });
 
@@ -161,7 +161,9 @@ describe('SidebarComponent', () => {
     ['medico', '/buscar-laudos', ['Buscar laudos']],
     ['paciente', '/agenda', ['Meus agendamentos']],
     ['paciente', '/portal', ['Início']],
-    ['paciente', '/portal/meus-dados', ['Meus dados']]
+    ['paciente', '/portal/meus-dados', ['Meus dados']],
+    ['administrador', '/admin', ['Painel']],
+    ['administrador', '/admin/usuarios?role=medico', ['Usuários']]
   ] as const)('perfil %s em %s acende só %j', async (role, url, esperado) => {
     await entrar(role, 'Conta de teste');
 

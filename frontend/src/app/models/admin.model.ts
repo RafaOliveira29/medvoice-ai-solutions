@@ -1,4 +1,5 @@
 import { Especialidade, Papel, StatusAgendamento, StatusConsulta } from './enums';
+import { ResultadoDoEnvio } from './access-link.model';
 
 export interface AdminUser {
   id: number;
@@ -32,7 +33,12 @@ export interface LinkDeSenha {
   email_mascarado: string;
   expira_em: string;
   link: string | null;
-  envio: string;
+  envio: ResultadoDoEnvio;
+}
+
+export interface FiltroDeContas {
+  role: Papel | null;
+  ativo: boolean | null;
 }
 
 export const ROTULO_PAPEL_PLURAL: Record<Papel, string> = {

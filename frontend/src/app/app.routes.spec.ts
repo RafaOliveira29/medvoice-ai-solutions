@@ -14,7 +14,7 @@ interface Chegada {
   harness: RouterTestingHarness;
 }
 
-const PERMITIDAS_AO_ADMINISTRADOR = new Set(['/admin', '/sem-acesso']);
+const PERMITIDAS_AO_ADMINISTRADOR = new Set(['/admin', '/admin/usuarios', '/sem-acesso']);
 
 const CAMINHOS_DAS_ROTAS = routes
   .map(rota => rota.path)
@@ -147,6 +147,17 @@ describe('rotas por papel', () => {
 
     it.each(['medico', 'recepcionista', 'paciente'] as const)('/admin como %s chega em /sem-acesso', async role => {
       expect((await navegar('/admin', role)).url).toBe('/sem-acesso');
+    });
+
+    it('/admin/usuarios como administrador abre a gestão de usuários, carregada sob demanda', async () => {
+      const chegada = await navegar('/admin/usuarios?role=medico', 'administrador');
+
+      expect(chegada.url).toBe('/admin/usuarios?role=medico');
+      expect(chegada.harness.routeNativeElement?.tagName.toLowerCase()).toBe('app-admin-usuarios');
+    });
+
+    it.each(['medico', 'recepcionista', 'paciente'] as const)('/admin/usuarios como %s chega em /sem-acesso', async role => {
+      expect((await navegar('/admin/usuarios', role)).url).toBe('/sem-acesso');
     });
 
     it('/admin sem sessão leva a /login com returnUrl', async () => {

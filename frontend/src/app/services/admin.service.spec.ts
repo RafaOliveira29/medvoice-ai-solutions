@@ -4,7 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideRouter } from '@angular/router';
 import { AdminService } from './admin.service';
 import { authInterceptor } from '../interceptors/auth.interceptor';
-import { Painel } from '../models/admin.model';
+import { AdminUser, LinkDeSenha, Painel } from '../models/admin.model';
 import { UsuarioSessao } from '../models/auth.model';
 import { environment } from '../../environments/environment';
 
@@ -48,5 +48,82 @@ describe('AdminService', () => {
     expect(pedido.request.method).toBe('GET');
     expect(pedido.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
     expect(recebido?.fichas_de_paciente.total).toBe(13);
+  });
+
+  describe('contas', () => {
+    let servico: AdminService;
+    let controle: HttpTestingController;
+
+    beforeEach(() => {
+      sessionStorage.setItem('medvoice-sessao', JSON.stringify({ access_token: crypto.randomUUID(), usuario: ADMINISTRADOR }));
+      TestBed.configureTestingModule({
+        providers: [provideRouter([]), provideHttpClient(withInterceptors([authInterceptor])), provideHttpClientTesting()]
+      });
+      servico = TestBed.inject(AdminService);
+      controle = TestBed.inject(HttpTestingController);
+    });
+
+    const CONTA: AdminUser = {
+      id: 6, name: 'Dra. Fernanda Castro', email: 'fernanda@exemplo.test', role: 'medico', specialty: 'pediatria', crm: '345678-SP',
+      duracao_consulta_min: 20, is_active: true, tem_senha: false, created_at: '2026-11-10T12:00:00Z'
+    };
+
+    it('lista sem filtro quando o papel e a situação são "todos"', () => {
+      let recebidas: AdminUser[] | undefined;
+      servico.listarContas({ role: null, ativo: null }).subscribe(contas => (recebidas = contas));
+      const pedido = controle.expectOne(req => req.url === `${API}/admin/users`);
+      pedido.flush([CONTA]);
+
+      expect(pedido.request.method).toBe('GET');
+      expect(pedido.request.params.keys()).toEqual([]);
+      expect(recebidas).toEqual([CONTA]);
+    });
+
+    it.each([
+      [{ role: 'medico', ativo: true } as const, 'role=medico&ativo=true'],
+      [{ role: 'paciente', ativo: false } as const, 'role=paciente&ativo=false'],
+      [{ role: null, ativo: false } as const, 'ativo=false'],
+      [{ role: 'administrador', ativo: null } as const, 'role=administrador']
+    ])('lista com o filtro %j na query', (filtro, query) => {
+      servico.listarContas(filtro).subscribe();
+      const pedido = controle.expectOne(req => req.url === `${API}/admin/users`);
+      pedido.flush([]);
+
+      expect(pedido.request.urlWithParams).toBe(`${API}/admin/users?${query}`);
+    });
+
+    it.each([
+      ['inativar', (id: number) => servico.inativar(id)],
+      ['ativar', (id: number) => servico.ativar(id)]
+    ] as const)('%s faz POST na rota da ação e devolve a conta', (acao, chamar) => {
+      let recebida: AdminUser | undefined;
+      chamar(6).subscribe(conta => (recebida = conta));
+      const pedido = controle.expectOne(`${API}/admin/users/6/${acao}`);
+      pedido.flush({ ...CONTA, is_active: acao === 'ativar' });
+
+      expect(pedido.request.method).toBe('POST');
+      expect(recebida?.is_active).toBe(acao === 'ativar');
+    });
+
+    it('exclui com o e-mail digitado na query confirmacao, sem mexer no texto', () => {
+      let terminou = false;
+      servico.excluir(6, ' Fernanda@Exemplo.test').subscribe(() => (terminou = true));
+      const pedido = controle.expectOne(req => req.url === `${API}/admin/users/6`);
+      pedido.flush(null, { status: 204, statusText: 'No Content' });
+
+      expect(pedido.request.method).toBe('DELETE');
+      expect(pedido.request.params.get('confirmacao')).toBe(' Fernanda@Exemplo.test');
+      expect(terminou).toBe(true);
+    });
+
+    it('gera o link de senha com POST e devolve o envio', () => {
+      let recebido: LinkDeSenha | undefined;
+      servico.gerarLinkDeSenha(6).subscribe(envio => (recebido = envio));
+      const pedido = controle.expectOne(`${API}/admin/users/6/link-de-senha`);
+      pedido.flush({ email_mascarado: 'fe***@exemplo.test', expira_em: '2026-11-12T15:30:00Z', link: null, envio: 'enviado' }, { status: 201, statusText: 'Created' });
+
+      expect(pedido.request.method).toBe('POST');
+      expect(recebido?.email_mascarado).toBe('fe***@exemplo.test');
+    });
   });
 });

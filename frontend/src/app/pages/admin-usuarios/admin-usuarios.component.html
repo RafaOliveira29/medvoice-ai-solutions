@@ -1,0 +1,154 @@
+<div class="usuarios">
+  <header class="mv-cabecalho-pagina">
+    <div>
+      <h1>Usuários</h1>
+      <p class="mv-cabecalho-pagina__subtitulo">Contas de acesso ao sistema. Pacientes ganham acesso pela ficha; aqui a conta deles só é ativada ou inativada.</p>
+    </div>
+  </header>
+
+  <div class="usuarios__filtros">
+    <div class="mv-abas usuarios__abas" role="tablist" aria-label="Papel das contas" (keydown)="aoTeclarNaAba($event)">
+      @for (aba of abas; track aba.rotulo) {
+        <button
+          type="button"
+          role="tab"
+          class="mv-aba"
+          [id]="'aba-' + (aba.valor ?? 'todos')"
+          [attr.aria-selected]="filtro().role === aba.valor"
+          aria-controls="painel-usuarios"
+          [attr.tabindex]="filtro().role === aba.valor ? 0 : -1"
+          (click)="escolherAba(aba.valor)">{{ aba.rotulo }}</button>
+      }
+    </div>
+
+    <div class="usuarios__situacao">
+      <label for="filtro-situacao">Situação</label>
+      <select id="filtro-situacao" #campoSituacao [value]="situacao()" (change)="escolherSituacao(campoSituacao.value)">
+        @for (opcao of situacoes; track opcao.valor) {
+          <option [value]="opcao.valor" [selected]="situacao() === opcao.valor">{{ opcao.rotulo }}</option>
+        }
+      </select>
+    </div>
+  </div>
+
+  @if (aviso(); as aviso) {
+    <p #avisoDaAcao tabindex="-1" class="mv-aviso usuarios__aviso" [class.mv-aviso--sucesso]="aviso.tipo === 'sucesso'" [attr.role]="aviso.tipo === 'erro' ? 'alert' : 'status'">{{ aviso.texto }}</p>
+  }
+
+  <div id="painel-usuarios" role="tabpanel" [attr.aria-labelledby]="'aba-' + (filtro().role ?? 'todos')" class="mv-cartao usuarios__lista">
+    @switch (estado()) {
+      @case ('carregando') {
+        <div class="mv-estado" role="status">
+          <div class="mv-carregador"></div>
+          <p>Carregando as contas...</p>
+        </div>
+      }
+
+      @case ('erro') {
+        <div class="mv-estado" role="alert">
+          <h3>Não foi possível carregar as contas.</h3>
+          <button type="button" class="mv-botao mv-botao--secundario" (click)="recarregar()">Tentar novamente</button>
+        </div>
+      }
+
+      @case ('pronto') {
+        @if (contas().length === 0) {
+          <div class="mv-estado usuarios__vazio">
+            <h3>Nenhuma conta neste filtro.</h3>
+            <p>Troque o papel ou a situação para ver outras contas.</p>
+          </div>
+        } @else {
+          <table class="usuarios__tabela">
+            <thead>
+              <tr>
+                <th scope="col">Conta</th>
+                <th scope="col">Papel</th>
+                <th scope="col">Registro</th>
+                <th scope="col">Situação</th>
+                <th scope="col"><span class="usuarios__so-leitor">Ações</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (conta of contas(); track conta.id) {
+                <tr class="usuarios__linha">
+                  <td class="usuarios__conta">
+                    <span class="usuarios__nome">{{ conta.name }}</span>
+                    <span class="usuarios__email">{{ conta.email }}</span>
+                  </td>
+                  <td class="usuarios__papel">{{ rotuloPapel[conta.role] }}</td>
+                  <td class="usuarios__registro">
+                    @if (conta.role === 'medico') {
+                      <span>{{ conta.specialty ? rotuloEspecialidade[conta.specialty] : 'Sem especialidade' }}</span>
+                      <span>CRM {{ conta.crm ?? '—' }}</span>
+                      <span>{{ conta.duracao_consulta_min ?? 30 }} min por consulta</span>
+                    } @else {
+                      <span class="usuarios__sem-registro">—</span>
+                    }
+                  </td>
+                  <td class="usuarios__situacao-celula">
+                    <span class="usuarios__selos">
+                      @if (conta.is_active) {
+                        <span class="mv-selo mv-selo--sucesso usuarios__selo-situacao">
+                          <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                          Ativo
+                        </span>
+                      } @else {
+                        <span class="mv-selo usuarios__selo-situacao">
+                          <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"></path></svg>
+                          Inativo
+                        </span>
+                      }
+                      @if (!conta.tem_senha) {
+                        <span class="mv-selo mv-selo--alerta usuarios__selo-senha">
+                          <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"></path></svg>
+                          Sem senha
+                        </span>
+                      }
+                    </span>
+                  </td>
+                  <td class="usuarios__acoes">
+                    @if (conta.role === 'administrador') {
+                      <span class="usuarios__conta-admin">Conta de administrador</span>
+                    } @else {
+                      <button
+                        type="button"
+                        class="mv-botao mv-botao--contorno usuarios__alternar"
+                        [attr.aria-label]="(conta.is_active ? 'Inativar' : 'Ativar') + ' a conta de ' + conta.name"
+                        [disabled]="ocupada() !== null"
+                        (click)="alternarSituacao(conta)">{{ ocupada() === conta.id ? 'Salvando...' : conta.is_active ? 'Inativar' : 'Ativar' }}</button>
+                      @if (podeGerarLink(conta)) {
+                        <button
+                          type="button"
+                          class="mv-botao mv-botao--secundario usuarios__link"
+                          [attr.aria-label]="'Gerar link de senha para ' + conta.name"
+                          [disabled]="ocupada() !== null"
+                          (click)="abrirLink(conta, $event)">Gerar link de senha</button>
+                      }
+                      @if (daEquipe(conta)) {
+                        <button
+                          type="button"
+                          class="mv-botao mv-botao--perigo usuarios__excluir"
+                          [attr.aria-label]="'Excluir a conta de ' + conta.name"
+                          [disabled]="ocupada() !== null"
+                          (click)="abrirExclusao(conta, $event)">Excluir</button>
+                      }
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          <p class="usuarios__resumo" aria-live="polite">{{ resumo() }}</p>
+        }
+      }
+    }
+  </div>
+</div>
+
+@if (linkPara(); as conta) {
+  <app-link-de-senha-modal [contaId]="conta.id" [nome]="conta.name" (fechar)="fecharLink()" />
+}
+
+@if (exclusaoDe(); as conta) {
+  <app-excluir-conta-modal [conta]="conta" (fechar)="fecharExclusao()" (excluida)="aoExcluir($event)" (inativar)="inativarEmVezDeExcluir($event)" />
+}

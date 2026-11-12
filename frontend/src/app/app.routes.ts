@@ -60,6 +60,11 @@ export const routes: Routes = [
     canActivate: [administrador]
   },
   {
+    path: 'admin/usuarios',
+    loadComponent: () => import('./pages/admin-usuarios/admin-usuarios.component').then(m => m.AdminUsuariosComponent),
+    canActivate: [administrador]
+  },
+  {
     path: 'sem-acesso',
     loadComponent: () => import('./pages/access-denied/access-denied.component').then(m => m.AccessDeniedComponent),
     canActivate: [authGuard]
