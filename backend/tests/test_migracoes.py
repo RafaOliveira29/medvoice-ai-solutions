@@ -623,3 +623,86 @@ def test_0016_aceita_o_administrador_sem_tocar_as_contas_existentes_e_desce_e_so
     banco_de_migracao.subir("0016")
     with banco_de_migracao.engine.begin() as conexao:
         inserir_conta(conexao, "admin.de.novo@teste.com", "administrador")
+
+IMPORTADO_DE_TEXTO = {
+    "origem": "importado",
+    "status": "finalizada",
+    "laudo": "Laudo colado de outra clínica, com ecocardiograma normal.",
+    "titulo": "Avaliação cardiológica",
+    "clinica_origem": "Clínica Externa",
+    "data_documento": "2019-03-15",
+}
+
+def colunas_do_arquivo(engine: Engine) -> list[str]:
+    with engine.connect() as conexao:
+        return list(
+            conexao.execute(
+                text(
+                    "SELECT column_name FROM information_schema.columns WHERE table_name = 'consultations' "
+                    "AND column_name IN ('arquivo', 'nome_original', 'tamanho_bytes') ORDER BY column_name"
+                )
+            ).scalars()
+        )
+
+def test_0017_aceita_o_laudo_importado_por_pdf_sem_tocar_o_de_texto_e_desce_e_sobe(
+    banco_de_migracao: BancoDeMigracao,
+) -> None:
+    banco_de_migracao.subir("0016")
+    with banco_de_migracao.engine.begin() as conexao:
+        medico_id = inserir_medico(conexao, "medica@teste.com", "000085-SP", ativo=True)
+        paciente_id = inserir(conexao, "patients", name="Paciente")
+        de_texto = inserir(conexao, "consultations", paciente_id=paciente_id, medico_id=medico_id, **IMPORTADO_DE_TEXTO)
+    sem_texto = {**IMPORTADO_DE_TEXTO, "laudo": None}
+    with pytest.raises(IntegrityError, match="ck_consultations_importado"), banco_de_migracao.engine.begin() as conexao:
+        inserir(conexao, "consultations", paciente_id=paciente_id, medico_id=medico_id, **sem_texto)
+
+    banco_de_migracao.subir("0017")
+    arquivo = {"nome_original": "laudo.pdf", "tamanho_bytes": 2048}
+    with banco_de_migracao.engine.begin() as conexao:
+        antes = conexao.execute(
+            text(
+                "SELECT laudo, arquivo, busca_tsv @@ plainto_tsquery('public.medvoice_pt', 'ecocardiograma') "
+                "FROM consultations WHERE id = :id"
+            ),
+            {"id": de_texto},
+        ).one()
+        escaneado = inserir(
+            conexao, "consultations", paciente_id=paciente_id, medico_id=medico_id,
+            **sem_texto, arquivo=gerar_token()[:32], **arquivo,
+        )
+        achado_pelo_titulo = conexao.execute(
+            text("SELECT busca_tsv @@ plainto_tsquery('public.medvoice_pt', 'cardiologica') FROM consultations WHERE id = :id"),
+            {"id": escaneado},
+        ).scalar_one()
+    assert tuple(antes) == (IMPORTADO_DE_TEXTO["laudo"], None, True)
+    assert achado_pelo_titulo is True
+    assert colunas_do_arquivo(banco_de_migracao.engine) == ["arquivo", "nome_original", "tamanho_bytes"]
+
+    recusados = (
+        ({**sem_texto}, "ck_consultations_importado"),
+        ({**IMPORTADO_DE_TEXTO, "arquivo": gerar_token()[:32]}, "ck_consultations_arquivo"),
+        ({**IMPORTADO_DE_TEXTO, "arquivo": gerar_token()[:32], "nome_original": "x.pdf", "tamanho_bytes": 0}, "ck_consultations_arquivo"),
+        ({"status": "finalizada", "laudo": "Laudo", "arquivo": gerar_token()[:32], **arquivo}, "ck_consultations_arquivo"),
+    )
+    for colunas, regra in recusados:
+        with pytest.raises(IntegrityError, match=regra), banco_de_migracao.engine.begin() as conexao:
+            inserir(conexao, "consultations", paciente_id=paciente_id, medico_id=medico_id, **colunas)
+
+    with pytest.raises(RuntimeError, match="importado"):
+        banco_de_migracao.descer("0016")
+    with banco_de_migracao.engine.connect() as conexao:
+        revisao = conexao.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+    assert revisao == "0017"
+
+    with banco_de_migracao.engine.begin() as conexao:
+        conexao.execute(text("DELETE FROM consultations WHERE id = :id"), {"id": escaneado})
+    banco_de_migracao.descer("0016")
+    assert colunas_do_arquivo(banco_de_migracao.engine) == []
+    with banco_de_migracao.engine.connect() as conexao:
+        laudo = conexao.execute(text("SELECT laudo FROM consultations WHERE id = :id"), {"id": de_texto}).scalar_one()
+    assert laudo == IMPORTADO_DE_TEXTO["laudo"]
+    with pytest.raises(IntegrityError, match="ck_consultations_importado"), banco_de_migracao.engine.begin() as conexao:
+        inserir(conexao, "consultations", paciente_id=paciente_id, medico_id=medico_id, **sem_texto)
+
+    banco_de_migracao.subir("0017")
+    assert colunas_do_arquivo(banco_de_migracao.engine) == ["arquivo", "nome_original", "tamanho_bytes"]

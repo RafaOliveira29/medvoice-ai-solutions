@@ -71,6 +71,9 @@ class Consultation(Base):
     clinica_origem = Column(String(120), nullable=True)
     medico_externo = Column(String(120), nullable=True)
     data_documento = Column(Date, nullable=True)
+    arquivo = Column(String(64), nullable=True, unique=True)
+    nome_original = Column(String(200), nullable=True)
+    tamanho_bytes = Column(Integer, nullable=True)
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
     # adiado: só a busca lê o índice, e toda listagem de consultas traria o tsvector de cada linha
     busca_tsv = deferred(Column(TSVECTOR, Computed(EXPRESSAO_DA_BUSCA, persisted=True)))
@@ -78,10 +81,17 @@ class Consultation(Base):
     __table_args__ = (
         Index("ix_consultations_medico_id_data", medico_id, data.desc()),
         Index("ix_consultations_busca", "busca_tsv", postgresql_using="gin"),
+        # o PDF escaneado não tem texto: o arquivo passa a valer pelo laudo
         CheckConstraint(
-            "origem <> 'importado' OR (audio_path IS NULL AND laudo IS NOT NULL AND titulo IS NOT NULL "
-            "AND clinica_origem IS NOT NULL AND data_documento IS NOT NULL)",
+            "origem <> 'importado' OR (audio_path IS NULL AND (laudo IS NOT NULL OR arquivo IS NOT NULL) "
+            "AND titulo IS NOT NULL AND clinica_origem IS NOT NULL AND data_documento IS NOT NULL)",
             name="ck_consultations_importado",
+        ),
+        CheckConstraint(
+            "(arquivo IS NULL AND nome_original IS NULL AND tamanho_bytes IS NULL) OR "
+            "(origem = 'importado' AND arquivo IS NOT NULL AND nome_original IS NOT NULL "
+            "AND tamanho_bytes IS NOT NULL AND tamanho_bytes > 0)",
+            name="ck_consultations_arquivo",
         ),
     )
 
