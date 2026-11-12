@@ -59,6 +59,37 @@ describe('AbrirPdfService', () => {
     expect(revogar).toHaveBeenCalledWith('blob:resultado');
   });
 
+  it('baixar não abre janela: salva o arquivo com o nome dado e revoga o endereço depois', () => {
+    const abrir = vi.spyOn(window, 'open');
+    const cliques: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      cliques.push(`${this.download}|${this.getAttribute('href')}`);
+    });
+    const resposta = new Subject<Blob>();
+    let concluiu = false;
+
+    servico.baixar(resposta, 'laudo-importado-4.pdf').subscribe({ complete: () => (concluiu = true) });
+    resposta.next(new Blob(['%PDF-1.4']));
+
+    expect(abrir).not.toHaveBeenCalled();
+    expect((criar.mock.calls[0][0] as Blob).type).toBe('application/pdf');
+    expect(cliques).toEqual(['laudo-importado-4.pdf|blob:resultado']);
+    expect(concluiu).toBe(true);
+    vi.advanceTimersByTime(TEMPO_ATE_REVOGAR_MS);
+    expect(revogar).toHaveBeenCalledWith('blob:resultado');
+  });
+
+  it('baixar repassa o erro do download sem criar endereço', () => {
+    const resposta = new Subject<Blob>();
+    const erros: unknown[] = [];
+
+    servico.baixar(resposta, 'laudo-importado-4.pdf').subscribe({ error: err => erros.push(err) });
+    resposta.error(new Error('404'));
+
+    expect(erros).toHaveLength(1);
+    expect(criar).not.toHaveBeenCalled();
+  });
+
   it('com a janela bloqueada, baixa o arquivo com o nome do resultado', () => {
     vi.spyOn(window, 'open').mockReturnValue(null);
     const cliques: string[] = [];

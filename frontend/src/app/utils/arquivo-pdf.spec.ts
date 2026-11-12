@@ -3,6 +3,7 @@ import {
   MENSAGEM_NAO_E_PDF,
   MENSAGEM_PDF_GRANDE,
   TAMANHO_MAXIMO_PDF,
+  formularioDoLaudoImportado,
   formularioDoResultado,
   mensagemDoEnvio,
   tamanhoLegivel,
@@ -45,6 +46,20 @@ describe('arquivo-pdf', () => {
 
     expect(formulario.has('titulo')).toBe(false);
     expect(formulario.has('exam_request_item_id')).toBe(false);
+  });
+
+  it('monta o multipart do laudo importado com o PDF e os campos, sem o médico externo vazio', () => {
+    const pdf = arquivo('eco.pdf', 'application/pdf');
+    const completo = formularioDoLaudoImportado({
+      titulo: 'Eco', clinica_origem: 'Clínica X', medico_externo: 'Dr. Y', data_documento: '2019-03-15', arquivo: pdf
+    });
+    const semMedico = formularioDoLaudoImportado({ titulo: 'Eco', clinica_origem: 'Clínica X', data_documento: '2019-03-15', arquivo: pdf });
+
+    expect((completo.get('file') as File).name).toBe('eco.pdf');
+    expect([completo.get('titulo'), completo.get('clinica_origem'), completo.get('medico_externo'), completo.get('data_documento')])
+      .toEqual(['Eco', 'Clínica X', 'Dr. Y', '2019-03-15']);
+    expect(semMedico.has('medico_externo')).toBe(false);
+    expect(completo.has('laudo')).toBe(false);
   });
 
   it('mostra o detail do 400 e do 413 e tem texto próprio para a falta de conexão', () => {

@@ -42,8 +42,7 @@
     color: var(--mv-cor-perigo);
   }
 
-  input,
-  textarea {
+  input {
     min-height: 2.75rem;
     padding: var(--mv-esp-2) var(--mv-esp-4);
     border: 1px solid var(--mv-cor-borda-campo);
@@ -69,10 +68,23 @@
     }
   }
 
-  textarea {
-    min-height: 240px;
+  input[type='file'] {
+    min-width: 0;
+    max-width: 100%;
+    padding: var(--mv-esp-2);
+    cursor: pointer;
+  }
+
+  .arquivo-dica,
+  .arquivo-escolhido {
+    color: var(--mv-cor-texto-suave);
+    font-size: var(--mv-texto-xs);
     line-height: 1.5;
-    resize: vertical;
+  }
+
+  .arquivo-escolhido {
+    color: var(--mv-cor-texto);
+    overflow-wrap: anywhere;
   }
 
   .error-message {

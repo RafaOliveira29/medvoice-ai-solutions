@@ -227,7 +227,7 @@ export class PrescriptionFormComponent implements OnInit {
 
   laudoTitulo(cons: Consultation): string {
     if (ehImportado(cons) && cons.titulo) return cons.titulo;
-    const queixa = extrairQueixa(cons.laudo);
+    const queixa = extrairQueixa(cons.laudo ?? undefined);
     const palavras = queixa.split(/\s+/).filter(palavra => palavra.length > 0);
     if (palavras.length > 0) {
       const titulo = palavras.slice(0, 3).join(' ');

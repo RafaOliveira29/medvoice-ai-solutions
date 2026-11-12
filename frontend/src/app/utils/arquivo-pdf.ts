@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { EnvioDeResultado } from '../models/exam.model';
+import { NovoLaudoImportado } from '../models/consultation.model';
 
 export const TAMANHO_MAXIMO_PDF = 10 * 1024 * 1024;
 
@@ -20,6 +21,16 @@ export function formularioDoResultado(envio: EnvioDeResultado): FormData {
   const titulo = envio.titulo?.trim();
   if (titulo) formulario.append('titulo', titulo);
   if (envio.examRequestItemId != null) formulario.append('exam_request_item_id', String(envio.examRequestItemId));
+  return formulario;
+}
+
+export function formularioDoLaudoImportado(laudo: NovoLaudoImportado): FormData {
+  const formulario = new FormData();
+  formulario.append('file', laudo.arquivo, laudo.arquivo.name);
+  formulario.append('titulo', laudo.titulo);
+  formulario.append('clinica_origem', laudo.clinica_origem);
+  if (laudo.medico_externo) formulario.append('medico_externo', laudo.medico_externo);
+  formulario.append('data_documento', laudo.data_documento);
   return formulario;
 }
 

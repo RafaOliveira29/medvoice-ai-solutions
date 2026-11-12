@@ -21,7 +21,7 @@ export class AbrirPdfService {
           if (janela && !janela.closed) {
             janela.location.href = url;
           } else {
-            this.baixar(url, nomeDoArquivo);
+            this.baixarEndereco(url, nomeDoArquivo);
           }
           setTimeout(() => URL.revokeObjectURL(url), TEMPO_ATE_REVOGAR_MS);
           assinante.next();
@@ -40,6 +40,22 @@ export class AbrirPdfService {
     });
   }
 
+  baixar(arquivo: Observable<Blob>, nomeDoArquivo: string): Observable<void> {
+    return new Observable<void>(assinante => {
+      const inscricao = arquivo.subscribe({
+        next: blob => {
+          const url = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
+          this.baixarEndereco(url, nomeDoArquivo);
+          setTimeout(() => URL.revokeObjectURL(url), TEMPO_ATE_REVOGAR_MS);
+          assinante.next();
+          assinante.complete();
+        },
+        error: (err: unknown) => assinante.error(err)
+      });
+      return () => inscricao.unsubscribe();
+    });
+  }
+
   private abrirJanela(): Window | null {
     const janela = this.documento.defaultView?.open('', '_blank') ?? null;
     if (!janela) return null;
@@ -49,7 +65,7 @@ export class AbrirPdfService {
     return janela;
   }
 
-  private baixar(url: string, nomeDoArquivo: string): void {
+  private baixarEndereco(url: string, nomeDoArquivo: string): void {
     const link = this.documento.createElement('a');
     link.href = url;
     link.download = nomeDoArquivo;
