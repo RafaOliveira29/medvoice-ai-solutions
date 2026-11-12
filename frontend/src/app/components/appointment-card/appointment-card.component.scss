@@ -69,6 +69,25 @@
   font-weight: var(--mv-peso-forte);
 }
 
+.agendamento__perfil {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--mv-cor-primaria);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+
+  &:hover {
+    color: var(--mv-cor-marinho);
+  }
+
+  &:focus-visible {
+    outline: none;
+    border-radius: var(--mv-raio-sm);
+    box-shadow: var(--mv-foco);
+  }
+}
+
 .agendamento__medico {
   color: var(--mv-cor-texto);
   font-size: 0.95rem;

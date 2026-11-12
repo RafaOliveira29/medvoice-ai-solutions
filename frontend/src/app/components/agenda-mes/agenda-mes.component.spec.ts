@@ -68,9 +68,9 @@ describe('AgendaMesComponent', () => {
     expect(textos(quarta, '.mes__quantidade')).toEqual(['1', '2']);
     expect(textos(quarta, '.mes__rotulo')).toEqual(['agendado', 'confirmados']);
     expect(quarta.querySelectorAll('.mes__contagem svg[aria-hidden="true"]')).toHaveLength(2);
-    expect(quarta.getAttribute('aria-label')).toBe('qua, 04/11: 3 agendamentos (1 agendado, 2 confirmados). Abrir o dia');
+    expect(quarta.getAttribute('aria-label')).toBe('qua, 04/11: 3 agendamentos (1 agendado, 2 confirmados). Ver os agendamentos do dia');
     expect(diasDaGrade()[19].querySelector('.mes__contagem')).toBeNull();
-    expect(diasDaGrade()[19].getAttribute('aria-label')).toBe('sex, 20/11: 0 agendamentos. Abrir o dia');
+    expect(diasDaGrade()[19].getAttribute('aria-label')).toBe('sex, 20/11: 0 agendamentos. Ver os agendamentos do dia');
   });
 
   it('marca o dia de hoje e tocar num dia avisa qual foi', () => {
@@ -98,6 +98,24 @@ describe('AgendaMesComponent', () => {
     linhas[0].click();
 
     expect(escolhidos).toEqual(['2026-11-04']);
+  });
+
+  it('marca o dia escolhido na grade e na lista do celular', () => {
+    fixture.componentRef.setInput('selecionado', '2026-11-04');
+    fixture.detectChanges();
+    const linhas = Array.from(tela.querySelectorAll<HTMLButtonElement>('.mes__lista .mes__linha'));
+
+    expect(diasDaGrade().filter(dia => dia.getAttribute('aria-pressed') === 'true').map(dia => dia.querySelector('.mes__numero')?.textContent)).toEqual(['4']);
+    expect(tela.querySelectorAll('.mes__celula.is-selecionado')).toHaveLength(1);
+    expect(linhas.map(linha => linha.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+    expect(linhas[0].classList.contains('is-selecionado')).toBe(true);
+  });
+
+  it('dia de fora do mês nunca fica marcado, mesmo escolhido', () => {
+    fixture.componentRef.setInput('selecionado', '2026-10-26');
+    fixture.detectChanges();
+
+    expect(tela.querySelectorAll('.is-selecionado')).toHaveLength(0);
   });
 
   it('mês sem nada que conte diz que não há agendamento, pelo nome do mês', () => {

@@ -11,17 +11,6 @@
   margin-bottom: 0;
 }
 
-.agendar__sucesso {
-  flex-direction: column;
-  gap: var(--mv-esp-1);
-
-  a {
-    color: inherit;
-    font-weight: var(--mv-peso-forte);
-    text-decoration: underline;
-  }
-}
-
 .agendar__estado {
   display: flex;
   flex-direction: column;

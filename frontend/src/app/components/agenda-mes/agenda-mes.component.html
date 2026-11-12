@@ -18,12 +18,17 @@
 
   <ol class="mes__grade" [attr.aria-label]="'Agendamentos de ' + nomeDoMes()">
     @for (celula of grade(); track celula.dia) {
-      <li class="mes__celula" [class.is-fora]="!celula.doMes" [class.is-hoje]="celula.dia === hoje()">
+      <li
+        class="mes__celula"
+        [class.is-fora]="!celula.doMes"
+        [class.is-hoje]="celula.dia === hoje()"
+        [class.is-selecionado]="celula.doMes && celula.dia === selecionado()">
         @if (celula.doMes) {
           <button
             type="button"
             class="mes__dia"
             [attr.aria-current]="celula.dia === hoje() ? 'date' : null"
+            [attr.aria-pressed]="celula.dia === selecionado()"
             [attr.aria-label]="celula.rotulo"
             (click)="escolher.emit(celula.dia)">
             <span class="mes__numero">{{ celula.numero }}</span>
@@ -56,7 +61,9 @@
             type="button"
             class="mes__linha"
             [class.is-hoje]="celula.dia === hoje()"
+            [class.is-selecionado]="celula.dia === selecionado()"
             [attr.aria-current]="celula.dia === hoje() ? 'date' : null"
+            [attr.aria-pressed]="celula.dia === selecionado()"
             [attr.aria-label]="celula.rotulo"
             (click)="escolher.emit(celula.dia)">
             <span class="mes__titulo">{{ celula.titulo }}</span>
