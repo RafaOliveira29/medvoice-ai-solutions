@@ -1,5 +1,7 @@
 import secrets
 from datetime import date, datetime, time, timedelta, timezone
+from io import BytesIO
+from pathlib import Path
 from typing import Any
 import pytest
 from fastapi.testclient import TestClient
@@ -10,7 +12,7 @@ from app.models.enums import Papel, StatusAgendamento, StatusConsulta
 from app.schemas.consultation import ConsultationCreate, ConsultationImport
 from app.schemas.exam_request import ExamRequestCreate
 from app.schemas.prescription import PrescriptionCreate
-from app.services.consultation import ConsultationService
+from app.services.consultation import ConsultationService, PdfDoLaudo
 from app.services.exam_request import ExamRequestService
 from app.services.exam_result import ExamResultService
 from app.services.patient import PatientService
@@ -20,6 +22,7 @@ from app.services.access import MENSAGEM_CONTA_INATIVADA
 from app.services.patient import MENSAGEM_PACIENTE_COM_HISTORICO
 from app.utils.datetime import combinar
 from tests.test_admin_contas import criar_conta, id_da_conta
+from tests.pdf_sintetico import pdf_com_texto
 from tests.test_politicas import usuario
 
 HOJE = date(2026, 11, 11)
@@ -186,7 +189,7 @@ def estado_clinico() -> tuple[int, ...]:
         return tuple(conexao.execute(text(ESTADO_CLINICO)).one())
 
 # a segunda camada: chamado direto, sem a rota, o service clínico recusa o administrador que abre o cadastro
-def test_service_clinico_recusa_o_administrador_mesmo_sem_a_rota() -> None:
+def test_service_clinico_recusa_o_administrador_mesmo_sem_a_rota(pasta_de_documentos: Path) -> None:
     paciente = ficha("Paciente do Prontuario")
     admin = usuario(Papel.ADMINISTRADOR, user_id=criar_conta("admin.x@teste.com", Papel.ADMINISTRADOR))
     antes = estado_clinico()
@@ -195,9 +198,8 @@ def test_service_clinico_recusa_o_administrador_mesmo_sem_a_rota() -> None:
             "consulta": lambda: ConsultationService(db).create_consultation(ConsultationCreate(paciente_id=paciente), admin),
             "importar-laudo": lambda: ConsultationService(db).importar_laudo(
                 paciente,
-                ConsultationImport(
-                    titulo="Laudo", clinica_origem="Outra", data_documento=date(2026, 1, 5), laudo="Texto do laudo externo"
-                ),
+                ConsultationImport(titulo="Laudo", clinica_origem="Outra", data_documento=date(2026, 1, 5)),
+                PdfDoLaudo(BytesIO(pdf_com_texto("Texto do laudo externo")), 1024, "laudo.pdf"),
                 admin,
             ),
             "receitas": lambda: PrescriptionService(db).get_prescriptions_by_patient(paciente, admin),
@@ -221,4 +223,5 @@ def test_service_clinico_recusa_o_administrador_mesmo_sem_a_rota() -> None:
 
     assert recusadas == list(chamadas)
     assert estado_clinico() == antes
+    assert not pasta_de_documentos.exists()
     assert cadastro == "Paciente do Prontuario"

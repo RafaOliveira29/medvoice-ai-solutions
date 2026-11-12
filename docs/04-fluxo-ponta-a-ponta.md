@@ -179,17 +179,20 @@ Feito o exame, o resultado volta ao prontuário em PDF: o médico anexa, ou o pa
 
 ### O laudo de outra clínica (`POST /patients/{id}/consultations/import`)
 
-O médico cola o texto de um laudo emitido fora da clínica, e ele entra no mesmo histórico do paciente, no lugar cronológico do documento. A entrada é só texto, em JSON: não há anexo de arquivo (ver [07-pontos-de-atencao.md](07-pontos-de-atencao.md)).
+O médico envia o **PDF** de um laudo emitido fora da clínica, e ele entra no mesmo histórico do paciente, no lugar cronológico do documento. O envio é `multipart/form-data`, no mesmo padrão do resultado de exame; o texto do laudo sai do próprio PDF.
 
 | Campo | Regra (depois de tirar os espaços das bordas) |
 |-------|-----------------------------------------------|
+| `file` | obrigatório; o PDF, conferido pelos bytes antes de tocar o disco: acima de 10 MB (`MAX_UPLOAD_DOCUMENTO_BYTES`) → **413** "O PDF passa do limite de 10 MB e não foi gravado."; sem a assinatura `%PDF-` → **400** "O arquivo não é um PDF."; ilegível → **400** "O arquivo não é um PDF válido." |
 | `titulo` · `clinica_origem` | obrigatórios, de 2 a 120 caracteres |
 | `medico_externo` | opcional, até 120 caracteres; em branco vira nulo |
 | `data_documento` | obrigatória, `AAAA-MM-DD`, nunca depois de hoje no dia local |
-| `laudo` | obrigatório, de 20 a 100.000 caracteres; o mesmo teto vale para a edição, e é o trecho que a busca por palavra-chave indexa |
 
-- **Resposta:** **201** com o `ConsultationResponse`, que traz `origem`, `titulo`, `clinica_origem`, `medico_externo` e `data_documento` em todas as rotas de consulta. Campo fora da regra: **422**, sem repetir o valor enviado. Paciente inexistente: **404**.
-- **Como nasce:** `origem = importado`, `status = finalizada`, sem áudio e sem transcrição, com o médico da sessão como dono. Qualquer outro campo enviado no corpo é ignorado. A coluna `data` recebe a data do documento ao meio-dia local, e é ela que ordena o histórico.
+- **O texto do PDF é o laudo:** a camada de texto do PDF (pypdf, até 50 páginas) vira o `laudo`, cortado em 100.000 caracteres — o mesmo teto da edição e do índice da busca, então um PDF grande de texto nunca dá erro. Ele entra na busca por palavra-chave como qualquer laudo. PDF sem texto (escaneado) entra com `laudo` nulo: aparece no histórico e é achado pela busca pelo título, pela clínica e pelo nome do paciente, mas não pelo conteúdo.
+- **O arquivo:** gravado com nome sorteado em `UPLOAD_DIR_DOCUMENTOS` e apagado se o banco falhar; o nome no disco nunca sai na resposta. O formulário com campo fora da regra, o 400 e o 413 não deixam arquivo na pasta.
+- **Resposta:** **201** com o `ConsultationResponse`, que traz `origem`, `titulo`, `clinica_origem`, `medico_externo`, `data_documento`, `tem_arquivo` e `nome_original` (o nome do arquivo enviado, sem pasta, até 200 caracteres; vazio vira `laudo.pdf`) em todas as rotas de consulta. Campo fora da regra ou sem o PDF: **422**, sem repetir o valor enviado. Paciente inexistente: **404**. O corpo em JSON da versão anterior, com o texto colado, não é mais aceito (**422**).
+- **Os importados como texto continuam valendo:** os laudos importados antes do PDF ficam com o texto colado, `tem_arquivo: false`, legíveis e na busca, sem nenhuma migração de dados.
+- **Como nasce:** `origem = importado`, `status = finalizada`, sem áudio e sem transcrição, com o médico da sessão como dono. Qualquer outro campo enviado no formulário é ignorado. A coluna `data` recebe a data do documento ao meio-dia local, e é ela que ordena o histórico.
 - **Somente leitura:** o texto é o do documento de origem. `PUT /consultations/{id}` com `laudo`, mesmo nulo, devolve **409** e não aplica nada; só `prescription_ids` continua aceito, e vincular receita não libera o laudo. `POST /consultations/{id}/audio` devolve **409** antes de gravar, e o processamento da IA não o altera. O dono pode excluí-lo (**204**), e outro médico lê, mas recebe **404** ao tentar alterar, como em qualquer consulta.
 - **Fora do portal:** `liberado_em` fica nulo para sempre, então o paciente não vê o laudo importado, que nunca passou pela revisão de um médico daqui.
 - **Na lista de pacientes:** `consultation_count` e `last_consultation_date` falam de consultas na clínica e não contam o importado. Mesmo assim, ele é histórico clínico: a ficha que só tem laudo importado continua sem poder ser excluída (**409**).

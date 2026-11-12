@@ -1,4 +1,5 @@
 import re
+from pathlib import Path
 from typing import Any
 import pytest
 from fastapi.testclient import TestClient
@@ -7,6 +8,7 @@ from app.database import engine
 from app.exceptions import ForbiddenError
 from app.utils.busca import separar_prefixo
 from app.utils.trecho import limpar_trecho
+from tests.laudo_importado import importar_laudo_pdf
 
 MARCADORES = re.compile(r"\[\[(.+?)\]\]")
 ROTA = "/consultations/busca"
@@ -23,16 +25,16 @@ def criar_laudo(cliente: TestClient, paciente_id: int, laudo: str) -> int:
     assert resposta.status_code == 200
     return consulta.json()["id"]
 
-def importar_laudo(cliente: TestClient, paciente_id: int, **campos: str) -> int:
-    corpo = {
-        "titulo": "Documento externo",
-        "clinica_origem": "Clinica Externa",
-        "data_documento": "2026-01-15",
-        "laudo": "Texto do documento de outra clinica.",
-    } | campos
-    resposta = cliente.post(f"/patients/{paciente_id}/consultations/import", json=corpo)
-    assert resposta.status_code == 201
-    return resposta.json()["id"]
+# o laudo importado chega por PDF: a importação grava o arquivo, sempre na pasta temporária
+@pytest.fixture(autouse=True)
+def documentos_em_pasta_temporaria(pasta_de_documentos: Path) -> Path:
+    return pasta_de_documentos
+
+def importar_laudo(
+    cliente: TestClient, paciente_id: int, laudo: str = "Texto do documento de outra clinica.", **campos: str
+) -> int:
+    campos = {"titulo": "Documento externo", "clinica_origem": "Clinica Externa", "data_documento": "2026-01-15"} | campos
+    return importar_laudo_pdf(cliente, paciente_id, laudo, **campos)
 
 def buscar(cliente: TestClient, termo: str, **parametros: Any) -> dict[str, Any]:
     resposta = cliente.get(ROTA, params={"termo": termo, **parametros})

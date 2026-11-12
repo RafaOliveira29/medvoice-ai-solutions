@@ -95,6 +95,10 @@ class Consultation(Base):
         ),
     )
 
+    @property
+    def tem_arquivo(self) -> bool:
+        return self.arquivo is not None
+
     paciente = relationship("Patient", back_populates="consultas")
     medico = relationship("User")
     receitas = relationship(

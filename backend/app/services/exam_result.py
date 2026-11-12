@@ -8,7 +8,6 @@ from app.models.exam_result import ExamResult
 from app.repositories.exam_result import ExamResultRepository
 from app.schemas.auth import CurrentUser
 from app.schemas.exam_result import (
-    NOME_ORIGINAL_MAXIMO,
     BuscaResultadoDeExameResponse,
     BuscaResultadosDeExameResponse,
     ExamResultResponse,
@@ -26,6 +25,7 @@ from app.utils.documento import (
     apagar_documento,
     caminho_do_documento,
     gravar_pdf,
+    nome_do_envio,
     validar_pdf,
 )
 from app.utils.trecho import limpar_trecho
@@ -99,7 +99,7 @@ class ExamResultService:
             origem=ORIGEM_POR_PAPEL[usuario.role],
             enviado_por_user_id=usuario.id,
             titulo=envio.titulo or None,
-            nome_original=self._nome_original(envio.nome_original),
+            nome_original=nome_do_envio(envio.nome_original, NOME_PADRAO),
             arquivo=nome_do_arquivo,
             tamanho_bytes=envio.tamanho,
             texto=texto,
@@ -146,7 +146,3 @@ class ExamResultService:
             if usuario.role is Papel.PACIENTE:
                 raise InvalidDataError(MENSAGEM_EXAME_INEXISTENTE)
             raise InvalidDataError(MENSAGEM_EXAME_DE_OUTRO_PACIENTE)
-
-    @staticmethod
-    def _nome_original(nome: Optional[str]) -> str:
-        return (Path(nome or "").name.strip() or NOME_PADRAO)[:NOME_ORIGINAL_MAXIMO]

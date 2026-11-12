@@ -6,16 +6,6 @@ from app.models.consultation import LAUDO_MAXIMO
 from app.models.enums import CausaErroProcessamento, OrigemConsulta, StatusConsulta
 from app.utils.datetime import agora, fuso_local
 
-LAUDO_IMPORTADO_MINIMO = 20
-
-def _laudo_colado(laudo: str) -> str:
-    texto = laudo.strip()
-    if not LAUDO_IMPORTADO_MINIMO <= len(texto) <= LAUDO_MAXIMO:
-        raise PydanticCustomError(
-            "laudo_importado", "Cole o texto do laudo, com pelo menos 20 e no máximo 100.000 caracteres."
-        )
-    return texto
-
 def _laudo_ate_o_teto(laudo: str) -> str:
     if len(laudo) > LAUDO_MAXIMO:
         raise PydanticCustomError("laudo_longo", "O laudo passa do limite de 100.000 caracteres e não foi salvo.")
@@ -32,6 +22,7 @@ def _vazio_vira_nulo(texto: str) -> Optional[str]:
 TextoDoDocumento = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=120)]
 # o limite fica no str, dentro do Optional: aplicado ao Optional, um null enviado viraria TypeError em vez de valer
 MedicoExterno = Annotated[str, StringConstraints(strip_whitespace=True, max_length=120), AfterValidator(_vazio_vira_nulo)]
+DataDoDocumento = Annotated[date, AfterValidator(_ate_o_dia_local_de_hoje)]
 
 SecaoDoLaudo = Literal["identificacao", "queixa_principal", "historia", "conduta"]
 
@@ -55,8 +46,7 @@ class ConsultationImport(BaseModel):
     titulo: TextoDoDocumento
     clinica_origem: TextoDoDocumento
     medico_externo: Optional[MedicoExterno] = None
-    data_documento: Annotated[date, AfterValidator(_ate_o_dia_local_de_hoje)]
-    laudo: Annotated[str, AfterValidator(_laudo_colado)]
+    data_documento: DataDoDocumento
 
 class ConsultationUpdate(BaseModel):
     laudo: Optional[Annotated[str, AfterValidator(_laudo_ate_o_teto)]] = None
@@ -84,6 +74,8 @@ class ConsultationResponse(ConsultationBase):
     clinica_origem: Optional[str] = None
     medico_externo: Optional[str] = None
     data_documento: Optional[date] = None
+    tem_arquivo: bool = False
+    nome_original: Optional[str] = None
 
     class Config:
         from_attributes = True

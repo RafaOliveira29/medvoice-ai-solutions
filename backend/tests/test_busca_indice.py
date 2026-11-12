@@ -1,10 +1,13 @@
 import hashlib
+from pathlib import Path
 from typing import Any, Iterator
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Connection, event, text
 from app.database import engine
 from app.models.consultation import LAUDO_MAXIMO, Consultation
+from tests.laudo_importado import enviar_laudo_pdf
+from tests.pdf_sintetico import pdf_com_texto
 
 LIMITE_DO_TSVECTOR_EM_BYTES = 1_048_575
 
@@ -56,18 +59,14 @@ def criar_paciente(cliente: TestClient) -> int:
     assert resposta.status_code == 201
     return resposta.json()["id"]
 
-def test_criar_consulta_e_importar_laudo_continuam_funcionando_sem_expor_o_indice(cliente_medico: TestClient) -> None:
+def test_criar_consulta_e_importar_laudo_continuam_funcionando_sem_expor_o_indice(
+    cliente_medico: TestClient, pasta_de_documentos: Path
+) -> None:
     paciente_id = criar_paciente(cliente_medico)
 
     criada = cliente_medico.post("/consultations/", json={"paciente_id": paciente_id})
-    importada = cliente_medico.post(
-        f"/patients/{paciente_id}/consultations/import",
-        json={
-            "titulo": "Laudo cardiológico",
-            "clinica_origem": "Clínica Externa",
-            "data_documento": "2019-03-15",
-            "laudo": "Texto colado do documento de outra clínica.",
-        },
+    importada = enviar_laudo_pdf(
+        cliente_medico, paciente_id, pdf_com_texto("Texto colado do documento de outra clínica.")
     )
 
     assert criada.status_code == 201

@@ -118,7 +118,7 @@ limpa a sessão e leva a /login?returnUrl
 | Portal do paciente (`/me`): o próprio cadastro, os laudos que o médico liberou, os pedidos de exame e os resultados de exame (enviar e baixar) | — | — | ✅ só o próprio¹ | **403** |
 | Consulta: ler o laudo e a transcrição | ✅ de qualquer médico | — | — | **403** |
 | Consulta: gravar, enviar o áudio, editar o laudo, excluir | ✅ só as suas² | — | — | **403** |
-| Laudo de outra clínica: importar por texto colado (somente leitura e fora do portal do paciente) | ✅ | **403** | **403** | **403** |
+| Laudo de outra clínica: importar por PDF (somente leitura e fora do portal do paciente) | ✅ | **403** | **403** | **403** |
 | Receitas: ler | ✅ de qualquer médico | — | — | **403** |
 | Receitas: criar, editar, excluir | ✅ só as suas² | — | — | **403** |
 | Pedidos de exame: ler | ✅ de qualquer médico | — | ✅ os próprios, pelo portal¹ | **403** |

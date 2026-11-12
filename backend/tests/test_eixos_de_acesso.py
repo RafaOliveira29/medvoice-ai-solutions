@@ -153,7 +153,14 @@ def test_papel_errado_recebe_403(
 # conteúdo clínico de verdade no banco, com ids reais: o administrador recebe 403 e nada muda
 ROTAS_CLINICAS_DO_ADMINISTRADOR = [
     ("GET", "/patients/{paciente}/consultations", {}),
-    ("POST", "/patients/{paciente}/consultations/import", {"json": {"laudo": "Laudo importado"}}),
+    (
+        "POST",
+        "/patients/{paciente}/consultations/import",
+        {
+            "data": {"titulo": "Laudo", "clinica_origem": "Outra", "data_documento": "2026-01-05"},
+            "files": {"file": ("laudo.pdf", pdf_com_texto("Laudo importado"), "application/pdf")},
+        },
+    ),
     ("GET", "/patients/{paciente}/prescriptions", {}),
     ("GET", "/patients/{paciente}/exam-requests", {}),
     ("GET", "/patients/{paciente}/exam-results", {}),

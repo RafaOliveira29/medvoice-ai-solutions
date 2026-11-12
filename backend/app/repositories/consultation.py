@@ -1,12 +1,11 @@
-from datetime import datetime
 from typing import Any, Optional
 from sqlalchemy import ColumnElement, Row, func, literal_column, select, update
 from sqlalchemy.orm import Session, joinedload
 from app.models.consultation import LAUDO_INDEXADO, Consultation
-from app.models.enums import CausaErroProcessamento, OrigemConsulta, StatusConsulta
+from app.models.enums import CausaErroProcessamento, StatusConsulta
 from app.models.patient import Patient
 from app.repositories.busca import CONFIGURACAO, OPCOES_DO_TRECHO, com_nome_do_paciente, consulta_da_busca, texto_do_trecho
-from app.schemas.consultation import ConsultationCreate, ConsultationImport
+from app.schemas.consultation import ConsultationCreate
 
 def _documento_da_busca() -> ColumnElement[Any]:
     return com_nome_do_paciente(Consultation.busca_tsv)
@@ -94,19 +93,7 @@ class ConsultationRepository:
         self.db.flush()
         return db_consultation
 
-    def importar(self, paciente_id: int, medico_id: int, dados: ConsultationImport, data: datetime) -> Consultation:
-        db_consultation = Consultation(
-            paciente_id=paciente_id,
-            medico_id=medico_id,
-            data=data,
-            status=StatusConsulta.FINALIZADA,
-            origem=OrigemConsulta.IMPORTADO,
-            laudo=dados.laudo,
-            titulo=dados.titulo,
-            clinica_origem=dados.clinica_origem,
-            medico_externo=dados.medico_externo,
-            data_documento=dados.data_documento,
-        )
+    def importar(self, db_consultation: Consultation) -> Consultation:
         self.db.add(db_consultation)
         self.db.commit()
         self.db.refresh(db_consultation)
