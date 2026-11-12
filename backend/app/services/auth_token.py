@@ -77,7 +77,9 @@ class AuthTokenService:
     def consumir_link(self, link_id: int, user_id: int, tipo: TipoToken, efeito: Callable[[int], None]) -> int:
         try:
             # a conta antes do link, na mesma ordem do gerar: um reenvio simultâneo ao consumo não vira deadlock
-            self.users.travar(user_id)
+            # conta inativa é link inválido: nada é gravado, e a resposta não conta que a conta foi inativada
+            if not self.users.travar_ativa(user_id):
+                raise AuthenticationError(MENSAGEM_LINK_INVALIDO)
             momento = agora()
             auth_token = self._existente(self.repository.buscar_link_para_consumo(link_id, user_id, tipo, momento))
             self.repository.marcar_usado(auth_token, momento)

@@ -73,6 +73,9 @@ class UserRepository:
     def travar(self, user_id: int) -> bool:
         return self.db.execute(select(User.id).where(User.id == user_id).with_for_update()).first() is not None
 
+    def travar_ativa(self, user_id: int) -> bool:
+        return self.db.execute(select(User.is_active).where(User.id == user_id).with_for_update()).scalar() is True
+
     def create(self, user: User) -> User:
         self.db.add(user)
         self._commit()

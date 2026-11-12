@@ -284,6 +284,75 @@ def test_conta_desativada_nao_recebe_nada(client: TestClient, email_falso: Email
     assert email_falso.enviados == []
     assert links(conta, TipoToken.RESET_SENHA) == 0
 
+def test_conta_inativada_depois_do_pedido_nao_redefine_e_o_link_nao_e_gasto(
+    cliente_admin: TestClient, email_falso: EmailFalso
+) -> None:
+    conta = criar_conta(nova_senha(), papel=Papel.RECEPCIONISTA)
+    pedir(cliente_admin)
+    token = email_falso.token(0)
+    hash_antes = consultar("SELECT password_hash FROM users WHERE id = :id", id=conta)
+    inativacao = cliente_admin.post(f"/admin/users/{conta}/inativar")
+
+    resposta = redefinir(cliente_admin, token, nova_senha())
+
+    senha_mudou = consultar("SELECT password_hash FROM users WHERE id = :id", id=conta) != hash_antes
+    pendentes = consultar("SELECT count(*) FROM auth_tokens WHERE user_id = :id AND used_at IS NULL", id=conta)
+    assert inativacao.status_code == 200
+    assert (resposta.status_code, resposta.json()) == (401, CORPO_LINK_INVALIDO)
+    assert not senha_mudou
+    assert pendentes == 1
+
+def test_reativar_nao_ressuscita_o_link_antigo_e_um_link_novo_funciona(
+    cliente_admin: TestClient, email_falso: EmailFalso
+) -> None:
+    conta = criar_conta(nova_senha(), papel=Papel.RECEPCIONISTA)
+    pedir(cliente_admin)
+    inativacao = cliente_admin.post(f"/admin/users/{conta}/inativar")
+    ativacao = cliente_admin.post(f"/admin/users/{conta}/ativar")
+
+    com_o_antigo = redefinir(cliente_admin, email_falso.token(0), nova_senha())
+    pedir(cliente_admin)
+    senha_nova = nova_senha()
+    com_o_novo = redefinir(cliente_admin, email_falso.token(1), senha_nova)
+
+    login = entrar(cliente_admin, senha_nova)
+    assert (inativacao.status_code, ativacao.status_code) == (200, 200)
+    assert (com_o_antigo.status_code, com_o_antigo.json()) == (401, CORPO_LINK_INVALIDO)
+    assert com_o_novo.status_code == 204
+    assert login.status_code == 200
+
+def test_inativar_invalida_os_links_pendentes_dos_dois_tipos(cliente_admin: TestClient) -> None:
+    conta = criar_conta(None)
+    with SessionLocal() as db:
+        servico = AuthTokenService(db)
+        for tipo in TipoToken:
+            servico.gerar(conta, tipo, criado_por=None)
+
+    resposta = cliente_admin.post(f"/admin/users/{conta}/inativar")
+
+    pendentes = consultar(
+        "SELECT count(*) FROM auth_tokens WHERE user_id = :id AND used_at IS NULL AND invalidado_em IS NULL", id=conta
+    )
+    assert resposta.status_code == 200
+    assert pendentes == 0
+
+@pytest.mark.parametrize("tipo", list(TipoToken), ids=[tipo.value for tipo in TipoToken])
+def test_o_consumo_recusa_conta_inativa_sem_rodar_o_efeito(tipo: TipoToken) -> None:
+    conta = criar_conta(None)
+    with SessionLocal() as db:
+        token = AuthTokenService(db).gerar(conta, tipo, criado_por=None)
+    with engine.begin() as conexao:
+        conexao.execute(text("UPDATE users SET is_active = false WHERE id = :id"), {"id": conta})
+    efeitos: list[int] = []
+
+    with SessionLocal() as db, pytest.raises(AuthenticationError) as erro:
+        AuthTokenService(db).consumir(token, tipo, efeitos.append)
+
+    mensagem, continua_pendente = str(erro.value), link_vale(token, tipo)
+    assert mensagem == MENSAGEM_LINK_INVALIDO
+    assert efeitos == []
+    assert continua_pendente
+
 def test_o_email_agendado_nao_mostra_o_corpo_com_o_link(email_falso: EmailFalso) -> None:
     criar_conta(nova_senha())
 

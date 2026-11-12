@@ -7,6 +7,7 @@ from app.config import settings
 from app.exceptions import BusinessRuleError, InvalidDataError, NotFoundError
 from app.models.enums import Especialidade, Papel, StatusAgendamento, StatusConsulta, TipoToken
 from app.models.user import User
+from app.repositories.auth_token import AuthTokenRepository
 from app.repositories.painel import PainelRepository
 from app.repositories.user import UserRepository
 from app.schemas.access import AccessLinkResponse
@@ -53,6 +54,7 @@ class AdminService:
     def __init__(self, db: Session):
         self.users = UserRepository(db)
         self.tokens = AuthTokenService(db)
+        self.links = AuthTokenRepository(db)
 
     def listar(self, usuario: CurrentUser, role: Optional[Papel], ativo: Optional[bool]) -> list[User]:
         assert_pode_gerenciar_contas(usuario)
@@ -164,8 +166,16 @@ class AdminService:
     def _definir_ativo(self, user_id: int, usuario: CurrentUser, ativo: bool) -> User:
         assert_pode_gerenciar_contas(usuario)
         conta = self._conta_gerenciavel(user_id)
-        self._gravar(lambda: self.users.definir_ativo(conta.id, ativo))
+        self._gravar(lambda: self._aplicar_ativo(conta.id, ativo))
         return self._existente(self.users.get_by_id(user_id))
+
+    def _aplicar_ativo(self, user_id: int, ativo: bool) -> None:
+        self.users.definir_ativo(user_id, ativo)
+        if not ativo:
+            # um link emitido antes da inativação não volta a valer com a reativação: reativar exige um link novo
+            momento = agora()
+            for tipo in TipoToken:
+                self.links.invalidar_pendentes(user_id, tipo, momento)
 
     # trava a conta até o fim da requisição: duas ações simultâneas na mesma conta (excluir e gerar o link) não se cruzam
     def _conta_gerenciavel(self, user_id: int) -> User:
