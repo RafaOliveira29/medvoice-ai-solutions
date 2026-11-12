@@ -19,14 +19,16 @@ import { Subscription, interval } from 'rxjs';
 import { AgendaMesComponent } from '../../components/agenda-mes/agenda-mes.component';
 import { AgendaSemanaComponent } from '../../components/agenda-semana/agenda-semana.component';
 import { AppointmentCardComponent } from '../../components/appointment-card/appointment-card.component';
+import { BuscaDePacienteComponent, PacienteEscolhido } from '../../components/busca-de-paciente/busca-de-paciente.component';
 import { FaixaDeDiasComponent } from '../../components/faixa-de-dias/faixa-de-dias.component';
 import { AuthService } from '../../services/auth.service';
-import { AppointmentService } from '../../services/appointment.service';
+import { AppointmentService, FiltroDaAgenda, LIMITE_DA_LISTA_DO_PACIENTE } from '../../services/appointment.service';
 import { DoctorService } from '../../services/doctor.service';
+import { PatientService } from '../../services/patient.service';
 import { MENSAGEM_SEM_PRONTUARIO, semProntuario } from '../../services/me.service';
-import { Appointment, CONTAM_NA_AGENDA, StatusPorAcao } from '../../models/appointment.model';
+import { Appointment, CONTAM_NA_AGENDA, ROTULO_STATUS_AGENDAMENTO, StatusPorAcao } from '../../models/appointment.model';
 import { Medico, ROTULO_ESPECIALIDADE } from '../../models/doctor.model';
-import { Papel } from '../../models/enums';
+import { Papel, STATUS_AGENDAMENTO, StatusAgendamento } from '../../models/enums';
 import {
   dataLocal,
   diaDaSemanaCurto,
@@ -48,6 +50,17 @@ export type Visao = 'dia' | 'semana' | 'mes';
 interface OpcaoDeVisao {
   valor: Visao;
   rotulo: string;
+}
+
+interface PacienteDoFiltro {
+  id: number;
+  nome: string | null;
+}
+
+interface DiaDoHistorico {
+  dia: string;
+  rotulo: string;
+  agendamentos: Appointment[];
 }
 
 interface Navegacao {
@@ -79,7 +92,7 @@ const RELOGIO_MS = 60_000;
 @Component({
   selector: 'app-agenda',
   standalone: true,
-  imports: [NgFor, NgTemplateOutlet, RouterLink, AgendaMesComponent, AgendaSemanaComponent, AppointmentCardComponent, FaixaDeDiasComponent],
+  imports: [NgFor, NgTemplateOutlet, RouterLink, AgendaMesComponent, BuscaDePacienteComponent, AgendaSemanaComponent, AppointmentCardComponent, FaixaDeDiasComponent],
   templateUrl: './agenda.component.html',
   styleUrls: ['./agenda.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -90,11 +103,16 @@ export class AgendaComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly agenda = inject(AppointmentService);
   private readonly medicosService = inject(DoctorService);
+  private readonly pacientesService = inject(PatientService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private readonly tituloDoDia = viewChild<ElementRef<HTMLElement>>('tituloDoDia');
+  private readonly busca = viewChild(BuscaDePacienteComponent);
+  private readonly limparPacienteBotao = viewChild<ElementRef<HTMLButtonElement>>('limparPacienteBotao');
   private carregamento: Subscription | null = null;
+  private maisDoHistorico: Subscription | null = null;
   private periodoCarregado: string | null = null;
+  private jaCarregadosDoPaciente = 0;
 
   readonly papel = this.auth.papel;
   readonly titulo = computed(() => {
@@ -105,6 +123,8 @@ export class AgendaComponent implements OnInit {
   readonly rotuloEspecialidade = ROTULO_ESPECIALIDADE;
   readonly visoes = VISOES;
   readonly temVisoes = computed(() => this.papel() === 'medico' || this.papel() === 'recepcionista');
+  readonly temFiltroDePaciente = this.temVisoes;
+  readonly situacoes = STATUS_AGENDAMENTO.map(valor => ({ valor, rotulo: ROTULO_STATUS_AGENDAMENTO[valor] }));
 
   agora = signal<Date>(new Date());
   diaSelecionado = signal<string>(this.diaPedido() ?? dataLocal(new Date()));
@@ -117,6 +137,15 @@ export class AgendaComponent implements OnInit {
   agendamentos = signal<Appointment[]>([]);
   emAndamento = signal<ReadonlySet<number>>(new Set());
   aviso = signal<string>('');
+  situacao = signal<StatusAgendamento | null>(this.situacaoPedida());
+  paciente = signal<PacienteDoFiltro | null>(this.pacientePedido());
+  temMais = signal<boolean>(false);
+  carregandoMais = signal<boolean>(false);
+
+  readonly listaDoPaciente = computed(() => this.paciente() !== null);
+  readonly nomeDoPaciente = computed(
+    () => this.paciente()?.nome ?? this.agendamentos().find(agendamento => agendamento.paciente_nome !== null)?.paciente_nome ?? 'Paciente escolhido'
+  );
 
   readonly hoje = computed(() => dataLocal(this.agora()));
   readonly semana = computed(() => diasDaSemana(this.diaSelecionado()));
@@ -130,6 +159,7 @@ export class AgendaComponent implements OnInit {
     return [semana[0], semana[6]];
   });
   readonly rotuloDoPeriodo = computed(() => {
+    if (this.listaDoPaciente()) return 'Lista do paciente: todo o histórico, do mais recente ao mais antigo';
     const visao = this.visao();
     if (visao === 'mes') return mesEAno(this.diaSelecionado());
     return visao === 'semana' ? intervaloDaSemana(this.diaSelecionado()) : this.rotuloDoDia();
@@ -137,7 +167,7 @@ export class AgendaComponent implements OnInit {
   readonly navegacao = computed(() => NAVEGACAO[this.visao()]);
   readonly mensagemSemMedicos = computed(() => `Nenhum médico cadastrado para mostrar ${this.visao() === 'mes' ? 'o mês' : 'a semana'}.`);
   // Semana e mês da recepção são de um médico só: somar agendas mostraria horários de pessoas diferentes como se fossem um.
-  readonly exigeMedico = computed(() => this.papel() === 'recepcionista' && this.visao() !== 'dia');
+  readonly exigeMedico = computed(() => this.papel() === 'recepcionista' && this.visao() !== 'dia' && !this.listaDoPaciente());
 
   readonly contagem = computed(() =>
     this.agendamentos()
@@ -148,6 +178,18 @@ export class AgendaComponent implements OnInit {
         return porDia;
       }, {})
   );
+
+  readonly historico = computed<DiaDoHistorico[]>(() => {
+    const ordenados = [...this.agendamentos()].sort((a, b) => new Date(b.inicio).getTime() - new Date(a.inicio).getTime());
+    const dias: DiaDoHistorico[] = [];
+    for (const agendamento of ordenados) {
+      const dia = diaLocalDe(agendamento.inicio);
+      const ultimo = dias[dias.length - 1];
+      if (ultimo !== undefined && ultimo.dia === dia) ultimo.agendamentos.push(agendamento);
+      else dias.push({ dia, rotulo: `${diaDaSemanaCurto(dia)}, ${diaEMes(dia)}/${dia.slice(0, 4)}`, agendamentos: [agendamento] });
+    }
+    return dias;
+  });
 
   readonly doDia = computed(() =>
     this.agendamentos()
@@ -163,20 +205,26 @@ export class AgendaComponent implements OnInit {
       this.carregarMedicos();
     }
     this.carregar();
+    const paciente = this.paciente();
+    if (paciente !== null) this.carregarNomeDoPaciente(paciente.id);
   }
 
   carregar(): void {
     if (!this.escolherMedicoDaVisao()) return;
-    const [inicio, fim] = this.periodo();
     const periodo = this.chaveDoPeriodo();
     this.carregamento?.unsubscribe();
+    this.maisDoHistorico?.unsubscribe();
+    this.carregandoMais.set(false);
+    this.temMais.set(false);
     this.estado.set('carregando');
     this.aviso.set('');
-    this.carregamento = this.agenda.listar(inicio, fim, this.medicoId())
+    this.carregamento = this.agenda.listar(this.filtro(0))
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: agendamentos => {
           this.agendamentos.set(agendamentos);
+          this.jaCarregadosDoPaciente = agendamentos.length;
+          this.temMais.set(this.listaDoPaciente() && agendamentos.length === LIMITE_DA_LISTA_DO_PACIENTE);
           this.periodoCarregado = periodo;
           this.estado.set('pronto');
         },
@@ -185,6 +233,49 @@ export class AgendaComponent implements OnInit {
           this.estado.set(this.papel() === 'paciente' && semProntuario(err) ? 'sem-prontuario' : 'erro');
         }
       });
+  }
+
+  // A página seguinte pode repetir um agendamento se a lista mudou no servidor entre os pedidos: o cartão entra uma vez só.
+  carregarMais(): void {
+    if (!this.listaDoPaciente() || this.carregandoMais()) return;
+    this.carregandoMais.set(true);
+    this.aviso.set('');
+    this.maisDoHistorico = this.agenda.listar(this.filtro(this.jaCarregadosDoPaciente))
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: pagina => {
+          const conhecidos = new Set(this.agendamentos().map(agendamento => agendamento.id));
+          this.agendamentos.update(atuais => [...atuais, ...pagina.filter(agendamento => !conhecidos.has(agendamento.id))]);
+          this.jaCarregadosDoPaciente += pagina.length;
+          this.temMais.set(pagina.length === LIMITE_DA_LISTA_DO_PACIENTE);
+          this.carregandoMais.set(false);
+        },
+        error: () => {
+          this.carregandoMais.set(false);
+          this.aviso.set('Não foi possível carregar mais agendamentos. Tente novamente.');
+        }
+      });
+  }
+
+  aoEscolherSituacao(evento: Event): void {
+    const valor = (evento.target as HTMLSelectElement).value;
+    this.situacao.set(ehSituacao(valor) ? valor : null);
+    this.gravarNaUrl();
+    this.carregar();
+  }
+
+  escolherPaciente(escolhido: PacienteEscolhido): void {
+    this.paciente.set({ id: escolhido.id, nome: escolhido.nome });
+    this.gravarNaUrl();
+    this.carregar();
+    afterNextRender(() => this.limparPacienteBotao()?.nativeElement.focus(), { injector: this.injector });
+  }
+
+  limparPaciente(): void {
+    this.paciente.set(null);
+    this.gravarNaUrl();
+    this.carregar();
+    afterNextRender(() => this.busca()?.focar(), { injector: this.injector });
   }
 
   tentarNovamente(): void {
@@ -291,6 +382,32 @@ export class AgendaComponent implements OnInit {
       });
   }
 
+  private filtro(offset: number): FiltroDaAgenda {
+    const situacao = this.situacao();
+    const situacoes = situacao === null ? [] : [situacao];
+    const paciente = this.paciente();
+    if (paciente !== null) return { tipo: 'paciente', pacienteId: paciente.id, offset, medicoId: this.medicoId(), situacoes };
+    const [inicio, fim] = this.periodo();
+    return { tipo: 'periodo', inicio, fim, medicoId: this.medicoId(), situacoes };
+  }
+
+  private carregarNomeDoPaciente(id: number): void {
+    this.pacientesService.getPatient(id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: ficha => {
+          if (this.paciente()?.id === id) this.paciente.set({ id, nome: ficha.name });
+        },
+        error: (err: unknown) => {
+          if (!(err instanceof HttpErrorResponse && err.status === 404) || this.paciente()?.id !== id) return;
+          this.paciente.set(null);
+          this.gravarNaUrl();
+          this.carregar();
+          this.aviso.set('Paciente não encontrado. O filtro de paciente foi retirado.');
+        }
+      });
+  }
+
   private escolherMedicoDaVisao(): boolean {
     if (!this.exigeMedico() || this.medicoId() !== null) return true;
     const primeiro = this.medicos()[0];
@@ -313,15 +430,38 @@ export class AgendaComponent implements OnInit {
   }
 
   private chaveDoPeriodo(): string {
+    const filtros = `${this.medicoId() ?? ''}|${this.situacao() ?? ''}`;
+    const paciente = this.paciente();
+    if (paciente !== null) return `paciente:${paciente.id}|${filtros}`;
     const [inicio, fim] = this.periodo();
-    return `${inicio}|${fim}|${this.medicoId() ?? ''}`;
+    return `${inicio}|${fim}|${filtros}`;
   }
 
-  // Hoje e a visão Dia são o padrão e ficam fora da URL; o paciente não tem visões.
+  // Hoje, a visão Dia e "sem filtro" são o padrão e ficam fora da URL; o paciente vai só pelo id, nunca pelo nome.
   private gravarNaUrl(): void {
     const dia = this.diaSelecionado() === this.hoje() ? null : this.diaSelecionado();
     const visao = this.temVisoes() && this.visao() !== 'dia' ? this.visao() : null;
-    void this.router.navigate([], { relativeTo: this.rota, queryParams: { dia, visao }, queryParamsHandling: 'merge', replaceUrl: true });
+    const paciente = this.paciente()?.id ?? null;
+    const status = this.situacao();
+    void this.router.navigate([], {
+      relativeTo: this.rota,
+      queryParams: { dia, visao, paciente, status },
+      queryParamsHandling: 'merge',
+      replaceUrl: true
+    });
+  }
+
+  private situacaoPedida(): StatusAgendamento | null {
+    const valor = this.rota.snapshot.queryParamMap.get('status');
+    return ehSituacao(valor) ? valor : null;
+  }
+
+  private pacientePedido(): PacienteDoFiltro | null {
+    const papel = this.auth.papel();
+    if (papel !== 'medico' && papel !== 'recepcionista') return null;
+    const valor = this.rota.snapshot.queryParamMap.get('paciente');
+    if (valor === null || !/^[1-9]\d{0,9}$/.test(valor)) return null;
+    return { id: Number(valor), nome: null };
   }
 
   private visaoPedida(): Visao {
@@ -348,6 +488,10 @@ export class AgendaComponent implements OnInit {
       return proximo;
     });
   }
+}
+
+function ehSituacao(valor: string | null): valor is StatusAgendamento {
+  return STATUS_AGENDAMENTO.some(situacao => situacao === valor);
 }
 
 function mensagemDaRecusa(err: unknown): string {

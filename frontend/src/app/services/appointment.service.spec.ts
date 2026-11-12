@@ -58,7 +58,7 @@ describe('AppointmentService', () => {
   it('a equipe lê a semana em /appointments com o intervalo e sem medico_id quando não escolhe médico', () => {
     let recebidos: Appointment[] | undefined;
 
-    servicoDo('medico').listar('2026-11-02', '2026-11-08').subscribe(lista => (recebidos = lista));
+    servicoDo('medico').listar({ tipo: 'periodo', inicio: '2026-11-02', fim: '2026-11-08' }).subscribe(lista => (recebidos = lista));
     const pedido = controle.expectOne(req => req.url === `${API}/appointments`);
     pedido.flush([AGENDAMENTO]);
 
@@ -71,7 +71,7 @@ describe('AppointmentService', () => {
   });
 
   it('a recepção filtra por médico com medico_id', () => {
-    servicoDo('recepcionista').listar('2026-11-02', '2026-11-08', 3).subscribe();
+    servicoDo('recepcionista').listar({ tipo: 'periodo', inicio: '2026-11-02', fim: '2026-11-08', medicoId: 3 }).subscribe();
     const pedido = controle.expectOne(req => req.url === `${API}/appointments`);
     pedido.flush([]);
 
@@ -79,12 +79,44 @@ describe('AppointmentService', () => {
   });
 
   it('o paciente lê a própria agenda em /me/appointments, sem id de paciente', () => {
-    servicoDo('paciente').listar('2026-11-02', '2026-11-08').subscribe();
+    servicoDo('paciente').listar({ tipo: 'periodo', inicio: '2026-11-02', fim: '2026-11-08' }).subscribe();
     const pedido = controle.expectOne(req => req.url === `${API}/me/appointments`);
     pedido.flush([]);
 
     expect(pedido.request.params.get('data_inicio')).toBe('2026-11-02');
     expect(pedido.request.params.has('paciente_id')).toBe(false);
+  });
+
+  it('a situação vai como status, repetido quando há mais de uma', () => {
+    servicoDo('medico').listar({ tipo: 'periodo', inicio: '2026-11-02', fim: '2026-11-08', situacoes: ['faltou', 'cancelado'] }).subscribe();
+    const pedido = controle.expectOne(req => req.url === `${API}/appointments`);
+    pedido.flush([]);
+
+    expect(pedido.request.params.getAll('status')).toEqual(['faltou', 'cancelado']);
+    expect(pedido.request.params.get('data_inicio')).toBe('2026-11-02');
+  });
+
+  it('com paciente, vai o paciente_id com limit 50 e offset, sem período', () => {
+    servicoDo('recepcionista').listar({ tipo: 'paciente', pacienteId: 9, offset: 50, medicoId: 4, situacoes: ['realizado'] }).subscribe();
+    const pedido = controle.expectOne(req => req.url === `${API}/appointments`);
+    pedido.flush([]);
+
+    expect(pedido.request.params.get('paciente_id')).toBe('9');
+    expect(pedido.request.params.get('limit')).toBe('50');
+    expect(pedido.request.params.get('offset')).toBe('50');
+    expect(pedido.request.params.get('medico_id')).toBe('4');
+    expect(pedido.request.params.getAll('status')).toEqual(['realizado']);
+    expect(pedido.request.params.has('data_inicio')).toBe(false);
+    expect(pedido.request.params.has('data_fim')).toBe(false);
+  });
+
+  it('o paciente logado nunca manda paciente_id nem medico_id, nem se quem chama pedir; a situação vai', () => {
+    servicoDo('paciente').listar({ tipo: 'paciente', pacienteId: 12, offset: 0, medicoId: 3, situacoes: ['cancelado'] }).subscribe();
+    const pedido = controle.expectOne(req => req.url === `${API}/me/appointments`);
+    pedido.flush([]);
+
+    expect(pedido.request.params.keys()).toEqual(['status']);
+    expect(pedido.request.params.get('status')).toBe('cancelado');
   });
 
   it('a recepção muda o status com PATCH em /appointments/{id}/status e recebe o agendamento atualizado', () => {

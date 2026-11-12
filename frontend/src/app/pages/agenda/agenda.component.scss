@@ -64,7 +64,7 @@
 
 .agenda__filtro {
   display: flex;
-  flex: 1 1 14rem;
+  flex: 1 1 12rem;
   flex-direction: column;
   gap: var(--mv-esp-1);
   min-width: 0;
@@ -83,6 +83,65 @@
     font: inherit;
     font-size: var(--mv-texto-md);
     font-weight: var(--mv-peso-normal);
+
+    &:focus-visible {
+      outline: none;
+      border-color: var(--mv-cor-primaria);
+      box-shadow: var(--mv-foco);
+    }
+  }
+}
+
+.agenda__filtro--paciente {
+  flex: 2 1 16rem;
+  max-width: 420px;
+}
+
+.agenda__selo-paciente {
+  display: flex;
+  align-items: center;
+  gap: var(--mv-esp-2);
+  min-height: 2.75rem;
+  padding-left: var(--mv-esp-3);
+  border: 1px solid var(--mv-cor-primaria);
+  border-radius: var(--mv-raio-md);
+  background: var(--mv-cor-primaria-suave);
+}
+
+.agenda__nome-do-paciente {
+  flex: 1;
+  min-width: 0;
+  color: var(--mv-cor-marinho);
+  font-size: var(--mv-texto-md);
+  font-weight: var(--mv-peso-forte);
+  overflow-wrap: anywhere;
+}
+
+.agenda__limpar {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 0;
+  border-radius: var(--mv-raio-md);
+  background: transparent;
+  color: var(--mv-cor-marinho);
+  cursor: pointer;
+
+  svg {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+
+  &:hover {
+    background: var(--mv-cor-superficie);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--mv-foco);
   }
 }
 
@@ -169,6 +228,30 @@
     border-radius: var(--mv-raio-sm);
     box-shadow: var(--mv-foco);
   }
+}
+
+.agenda__historico {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mv-esp-5);
+  list-style: none;
+}
+
+.agenda__grupo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mv-esp-3);
+}
+
+.agenda__data-do-grupo {
+  color: var(--mv-cor-marinho);
+  font-size: var(--mv-texto-md);
+  font-weight: var(--mv-peso-titulo);
+  text-transform: capitalize;
+}
+
+.agenda__mais {
+  align-self: center;
 }
 
 .agenda__lista {

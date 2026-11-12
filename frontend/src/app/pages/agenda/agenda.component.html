@@ -12,8 +12,41 @@
     </div>
   }
 
-  @if (papel() === 'recepcionista') {
-    <div class="agenda__filtros" role="group" aria-label="Filtros da agenda">
+  <div class="agenda__filtros" role="group" aria-label="Filtros da agenda">
+    @if (temFiltroDePaciente()) {
+      <div class="agenda__filtro agenda__filtro--paciente">
+        @if (paciente()) {
+          <span class="agenda__rotulo-do-filtro">Paciente</span>
+          <div class="agenda__selo-paciente">
+            <span class="agenda__nome-do-paciente">{{ nomeDoPaciente() }}</span>
+            <button
+              #limparPacienteBotao
+              type="button"
+              class="agenda__limpar"
+              [attr.aria-label]="'Limpar o filtro de paciente: ' + nomeDoPaciente()"
+              (click)="limparPaciente()">
+              <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+              </svg>
+            </button>
+          </div>
+        } @else {
+          <app-busca-de-paciente (escolher)="escolherPaciente($event)"></app-busca-de-paciente>
+        }
+      </div>
+    }
+
+    <label class="agenda__filtro">
+      <span>Situação</span>
+      <select (change)="aoEscolherSituacao($event)">
+        <option value="" [selected]="situacao() === null">Todas as situações</option>
+        @for (opcao of situacoes; track opcao.valor) {
+          <option [value]="opcao.valor" [selected]="opcao.valor === situacao()">{{ opcao.rotulo }}</option>
+        }
+      </select>
+    </label>
+
+    @if (papel() === 'recepcionista') {
       <label class="agenda__filtro agenda__medico">
         <span>Médico</span>
         <select (change)="aoEscolherMedico($event)">
@@ -25,31 +58,33 @@
           </option>
         </select>
       </label>
+    }
+  </div>
+
+  @if (!listaDoPaciente()) {
+    <div class="agenda__barra">
+      @if (temVisoes()) {
+        <div class="agenda__visoes" role="group" aria-label="Visão da agenda">
+          @for (opcao of visoes; track opcao.valor) {
+            <button
+              type="button"
+              class="agenda__visao"
+              [attr.aria-pressed]="visao() === opcao.valor"
+              (click)="escolherVisao(opcao.valor)">{{ opcao.rotulo }}</button>
+          }
+        </div>
+      }
+
+      <div class="agenda__navegacao">
+        <button type="button" class="agenda__seta" [attr.aria-label]="navegacao().anterior" (click)="anterior()">‹</button>
+        <button type="button" class="agenda__hoje" (click)="irParaHoje()">Hoje</button>
+        <button type="button" class="agenda__seta" [attr.aria-label]="navegacao().proximo" (click)="proximo()">›</button>
+        <input type="date" class="agenda__data" aria-label="Escolher a data" [value]="diaSelecionado()" (change)="aoEscolherData($event)" />
+      </div>
     </div>
   }
 
-  <div class="agenda__barra">
-    @if (temVisoes()) {
-      <div class="agenda__visoes" role="group" aria-label="Visão da agenda">
-        @for (opcao of visoes; track opcao.valor) {
-          <button
-            type="button"
-            class="agenda__visao"
-            [attr.aria-pressed]="visao() === opcao.valor"
-            (click)="escolherVisao(opcao.valor)">{{ opcao.rotulo }}</button>
-        }
-      </div>
-    }
-
-    <div class="agenda__navegacao">
-      <button type="button" class="agenda__seta" [attr.aria-label]="navegacao().anterior" (click)="anterior()">‹</button>
-      <button type="button" class="agenda__hoje" (click)="irParaHoje()">Hoje</button>
-      <button type="button" class="agenda__seta" [attr.aria-label]="navegacao().proximo" (click)="proximo()">›</button>
-      <input type="date" class="agenda__data" aria-label="Escolher a data" [value]="diaSelecionado()" (change)="aoEscolherData($event)" />
-    </div>
-  </div>
-
-  @if (visao() === 'dia') {
+  @if (visao() === 'dia' && !listaDoPaciente()) {
     <app-faixa-de-dias
       [dias]="semana()"
       [selecionado]="diaSelecionado()"
@@ -83,7 +118,38 @@
     }
 
     @case ('pronto') {
-      @if (visao() === 'dia') {
+      @if (listaDoPaciente()) {
+        @if (historico().length === 0) {
+          <p class="mv-cartao agenda__estado agenda__vazio">Nenhum agendamento deste paciente{{ situacao() === null ? '' : ' nessa situação' }}.</p>
+        } @else if (papel(); as papel) {
+          <ol class="agenda__historico" aria-label="Agendamentos do paciente, do mais recente ao mais antigo">
+            @for (grupo of historico(); track grupo.dia) {
+              <li class="agenda__grupo">
+                <h2 class="agenda__data-do-grupo">{{ grupo.rotulo }}</h2>
+                <ul class="agenda__lista">
+                  @for (agendamento of grupo.agendamentos; track agendamento.id) {
+                    <li>
+                      <app-appointment-card
+                        [agendamento]="agendamento"
+                        [papel]="papel"
+                        [agora]="agora()"
+                        [ocupado]="emAndamento().has(agendamento.id)"
+                        (confirmar)="confirmar(agendamento)"
+                        (cancelar)="cancelar(agendamento)"
+                        (marcarFalta)="marcarFalta(agendamento)"></app-appointment-card>
+                    </li>
+                  }
+                </ul>
+              </li>
+            }
+          </ol>
+          @if (temMais()) {
+            <button type="button" class="mv-botao mv-botao--secundario agenda__mais" [disabled]="carregandoMais()" (click)="carregarMais()">
+              {{ carregandoMais() ? 'Carregando...' : 'Carregar mais' }}
+            </button>
+          }
+        }
+      } @else if (visao() === 'dia') {
         <ng-container *ngTemplateOutlet="cartoesDoDia"></ng-container>
       } @else {
         @if (visao() === 'semana') {
