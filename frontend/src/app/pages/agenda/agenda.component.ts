@@ -11,9 +11,9 @@ import {
   signal,
   viewChild
 } from '@angular/core';
-import { NgFor, NgTemplateOutlet } from '@angular/common';
+import { DatePipe, NgFor, NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription, interval } from 'rxjs';
 import { AgendaMesComponent } from '../../components/agenda-mes/agenda-mes.component';
@@ -43,6 +43,7 @@ import {
   somarDias,
   somarMeses
 } from '../../utils/data-local';
+import { ESTADO_DO_AGENDAR, estadoDaChegada } from '../../utils/volta-da-agenda';
 
 type Estado = 'carregando' | 'pronto' | 'sem-prontuario' | 'sem-medicos' | 'erro';
 export type Visao = 'dia' | 'semana' | 'mes';
@@ -92,7 +93,7 @@ const RELOGIO_MS = 60_000;
 @Component({
   selector: 'app-agenda',
   standalone: true,
-  imports: [NgFor, NgTemplateOutlet, RouterLink, AgendaMesComponent, BuscaDePacienteComponent, AgendaSemanaComponent, AppointmentCardComponent, FaixaDeDiasComponent],
+  imports: [DatePipe, NgFor, NgTemplateOutlet, RouterLink, AgendaMesComponent, BuscaDePacienteComponent, AgendaSemanaComponent, AppointmentCardComponent, FaixaDeDiasComponent],
   templateUrl: './agenda.component.html',
   styleUrls: ['./agenda.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -109,6 +110,9 @@ export class AgendaComponent implements OnInit {
   private readonly tituloDoDia = viewChild<ElementRef<HTMLElement>>('tituloDoDia');
   private readonly busca = viewChild(BuscaDePacienteComponent);
   private readonly limparPacienteBotao = viewChild<ElementRef<HTMLButtonElement>>('limparPacienteBotao');
+  private readonly avisoDeAgendado = viewChild<ElementRef<HTMLElement>>('avisoDeAgendado');
+  private readonly tituloDaAgenda = viewChild<ElementRef<HTMLElement>>('tituloDaAgenda');
+  private readonly chegada = estadoDaChegada();
   private carregamento: Subscription | null = null;
   private maisDoHistorico: Subscription | null = null;
   private periodoCarregado: string | null = null;
@@ -127,8 +131,8 @@ export class AgendaComponent implements OnInit {
   readonly situacoes = STATUS_AGENDAMENTO.map(valor => ({ valor, rotulo: ROTULO_STATUS_AGENDAMENTO[valor] }));
 
   agora = signal<Date>(new Date());
-  diaSelecionado = signal<string>(this.diaPedido() ?? dataLocal(new Date()));
-  visao = signal<Visao>(this.visaoPedida());
+  diaSelecionado = signal<string>(this.diaPedido(this.rota.snapshot.queryParamMap) ?? dataLocal(new Date()));
+  visao = signal<Visao>(this.visaoPedida(this.rota.snapshot.queryParamMap));
   medicoId = signal<number | null>(null);
   medicos = signal<Medico[]>([]);
   medicosProntos = signal<boolean>(false);
@@ -137,12 +141,27 @@ export class AgendaComponent implements OnInit {
   agendamentos = signal<Appointment[]>([]);
   emAndamento = signal<ReadonlySet<number>>(new Set());
   aviso = signal<string>('');
-  situacao = signal<StatusAgendamento | null>(this.situacaoPedida());
-  paciente = signal<PacienteDoFiltro | null>(this.pacientePedido());
+  situacao = signal<StatusAgendamento | null>(this.situacaoPedida(this.rota.snapshot.queryParamMap));
+  paciente = signal<PacienteDoFiltro | null>(this.pacientePedido(this.rota.snapshot.queryParamMap));
+  avisoDoAgendado = signal<boolean>(this.chegada.agendado !== null);
   temMais = signal<boolean>(false);
   carregandoMais = signal<boolean>(false);
 
   readonly listaDoPaciente = computed(() => this.paciente() !== null);
+  readonly agendadoId = this.chegada.agendado;
+  readonly novoAgendamento = computed(() => this.agendamentos().find(agendamento => agendamento.id === this.agendadoId) ?? null);
+  // Hoje, a visão Dia e "sem filtro" são o padrão e ficam fora da URL; o paciente vai só pelo id, nunca pelo nome.
+  private readonly parametrosDaUrl = computed(() => ({
+    dia: this.diaSelecionado() === this.hoje() ? null : this.diaSelecionado(),
+    visao: this.temVisoes() && this.visao() !== 'dia' ? this.visao() : null,
+    paciente: this.paciente()?.id ?? null,
+    status: this.situacao()
+  }));
+  readonly estadoParaAgendar = computed(() => {
+    const parametros = Object.fromEntries(Object.entries(this.parametrosDaUrl()).filter(([, valor]) => valor !== null));
+    const voltarPara = this.router.serializeUrl(this.router.createUrlTree(['/agenda'], { queryParams: parametros }));
+    return { [ESTADO_DO_AGENDAR]: { agendado: null, voltarPara } };
+  });
   readonly nomeDoPaciente = computed(
     () => this.paciente()?.nome ?? this.agendamentos().find(agendamento => agendamento.paciente_nome !== null)?.paciente_nome ?? 'Paciente escolhido'
   );
@@ -207,6 +226,22 @@ export class AgendaComponent implements OnInit {
     this.carregar();
     const paciente = this.paciente();
     if (paciente !== null) this.carregarNomeDoPaciente(paciente.id);
+    if (this.avisoDoAgendado()) afterNextRender(() => this.avisoDeAgendado()?.nativeElement.focus(), { injector: this.injector });
+  }
+
+  // A rota é a mesma (/agenda): o Angular reaproveita esta tela, então o Voltar aplica aqui o dia, a visão e os filtros de origem.
+  voltar(): void {
+    const destino = this.router.parseUrl(this.chegada.voltarPara ?? '/agenda').queryParamMap;
+    this.avisoDoAgendado.set(false);
+    this.diaSelecionado.set(this.diaPedido(destino) ?? this.hoje());
+    this.visao.set(this.visaoPedida(destino));
+    this.situacao.set(this.situacaoPedida(destino));
+    this.paciente.set(this.pacientePedido(destino));
+    this.gravarNaUrl();
+    this.carregar();
+    const paciente = this.paciente();
+    if (paciente !== null) this.carregarNomeDoPaciente(paciente.id);
+    afterNextRender(() => this.tituloDaAgenda()?.nativeElement.focus(), { injector: this.injector });
   }
 
   carregar(): void {
@@ -437,42 +472,32 @@ export class AgendaComponent implements OnInit {
     return `${inicio}|${fim}|${filtros}`;
   }
 
-  // Hoje, a visão Dia e "sem filtro" são o padrão e ficam fora da URL; o paciente vai só pelo id, nunca pelo nome.
   private gravarNaUrl(): void {
-    const dia = this.diaSelecionado() === this.hoje() ? null : this.diaSelecionado();
-    const visao = this.temVisoes() && this.visao() !== 'dia' ? this.visao() : null;
-    const paciente = this.paciente()?.id ?? null;
-    const status = this.situacao();
-    void this.router.navigate([], {
-      relativeTo: this.rota,
-      queryParams: { dia, visao, paciente, status },
-      queryParamsHandling: 'merge',
-      replaceUrl: true
-    });
+    void this.router.navigate([], { relativeTo: this.rota, queryParams: this.parametrosDaUrl(), queryParamsHandling: 'merge', replaceUrl: true });
   }
 
-  private situacaoPedida(): StatusAgendamento | null {
-    const valor = this.rota.snapshot.queryParamMap.get('status');
+  private situacaoPedida(parametros: ParamMap): StatusAgendamento | null {
+    const valor = parametros.get('status');
     return ehSituacao(valor) ? valor : null;
   }
 
-  private pacientePedido(): PacienteDoFiltro | null {
+  private pacientePedido(parametros: ParamMap): PacienteDoFiltro | null {
     const papel = this.auth.papel();
     if (papel !== 'medico' && papel !== 'recepcionista') return null;
-    const valor = this.rota.snapshot.queryParamMap.get('paciente');
+    const valor = parametros.get('paciente');
     if (valor === null || !/^[1-9]\d{0,9}$/.test(valor)) return null;
     return { id: Number(valor), nome: null };
   }
 
-  private visaoPedida(): Visao {
+  private visaoPedida(parametros: ParamMap): Visao {
     const papel = this.auth.papel();
     if (papel !== 'medico' && papel !== 'recepcionista') return 'dia';
-    const visao = this.rota.snapshot.queryParamMap.get('visao');
+    const visao = parametros.get('visao');
     return VISOES.find(opcao => opcao.valor === visao)?.valor ?? 'dia';
   }
 
-  private diaPedido(): string | null {
-    const dia = this.rota.snapshot.queryParamMap.get('dia');
+  private diaPedido(parametros: ParamMap): string | null {
+    const dia = parametros.get('dia');
     return ehDiaValido(dia) ? dia : null;
   }
 

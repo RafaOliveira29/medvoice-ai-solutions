@@ -343,7 +343,8 @@ Uma tela só (`pages/agenda`) para os três perfis — é o início do médico e
 - Cancelados e faltas aparecem esmaecidos e sem ações. Um realizado cuja consulta foi apagada fica só com o selo, sem link.
 - A tela tem um relógio de um minuto: **Marcar falta** se libera sozinho quando o horário termina, sem recarregar.
 - Estados: "Carregando a agenda...", erro com **Tentar novamente**, "Nenhum agendamento em sex, 06/11." no dia vazio. O paciente cuja conta ainda não tem ficha vê a mesma orientação do portal.
-- O paciente e a recepcionista têm, no topo, o botão **Agendar consulta** (abaixo). A agenda aberta com `?dia=AAAA-MM-DD` começa nesse dia — é para onde o "Ver na agenda" do agendamento leva.
+- O paciente e a recepcionista têm, logo abaixo do título, o botão **Agendar consulta** (abaixo), que leva junto o endereço da agenda de agora (dia, visão e filtros) para o **Voltar** de depois. A agenda aberta com `?dia=AAAA-MM-DD` começa nesse dia.
+- **Volta do agendamento:** depois de criar, a agenda abre na **Dia**, no dia marcado, com o aviso "Agendado: qui, 12/11 às 14:00 com Dra. Helena Martins para Maria Aparecida Souza." (o paciente lê sem o próprio nome), o cartão novo em destaque e o botão **Voltar**, que devolve a agenda de onde a pessoa saiu, na visão, no dia e com os filtros em que ela estava (sem origem, a agenda de hoje); o foco vai ao aviso e, depois do Voltar, ao título. O destino do Voltar só é aceito se for um endereço da própria agenda.
 - **Atender liga a gravação ao agendamento:** o botão abre o início da consulta com `?appointment_id=N`, a tela repassa esse número à gravação e a gravação o envia ao criar a consulta (Passos 2 a 4). O cartão vira **Realizado** sem nenhum clique a mais, e o laudo oferece **Voltar à Agenda** (Passo 8).
 
 ### Agendar uma consulta (`/agendar`, frontend)
@@ -355,10 +356,10 @@ Uma tela só (`pages/agendar`) para o paciente e para a recepcionista (o médico
 3. **Médico** — os da especialidade escolhida.
 4. **Dia** — a faixa da semana, começando hoje; **‹ ›** troca de semana (não volta antes da semana atual).
 5. **Horário** — os horários livres do médico naquele dia (`GET /doctors/{id}/free-slots?data=`): os ocupados e os que já passaram não aparecem. Dia sem horário: "Nenhum horário livre neste dia."
-6. **Confirmar** — o resumo ("sex, 06/11 às 14:30 com Dra. Helena Martins") e **Confirmar agendamento**: `POST /me/appointments` para o paciente, `POST /appointments` (com o paciente) para a recepcionista. O horário vai ao servidor exatamente como veio da lista de livres.
+6. **Confirmar** — o resumo ("sex, 06/11 às 14:30 com Dra. Helena Martins") e **Confirmar agendamento**, que **não grava**: abre um modal (`components/confirmacao-modal`) com os dados preenchidos — paciente (na recepção), especialidade, médico, dia e horário — e os botões **Voltar e alterar** (com o foco) e **Agendar**. Só o **Agendar** grava: `POST /me/appointments` para o paciente, `POST /appointments` (com o paciente) para a recepcionista. O horário vai ao servidor exatamente como veio da lista de livres. Esc ou **Voltar e alterar** fecham o modal sem gravar e devolvem o foco ao **Confirmar agendamento**; enquanto grava, os botões travam e o Esc não fecha.
 
-- **Deu certo:** a confirmação fica na tela ("Agendado: … — Ver na agenda"), e os horários do dia recarregam: o escolhido já não está mais lá. A recepcionista pode agendar o próximo paciente sem sair da tela.
-- **Alguém pegou o horário antes (409):** a tela mostra o motivo que o servidor deu ("Esse horário acabou de ser ocupado.", "Esse horário não está mais disponível." ou "O paciente já tem um agendamento nesse horário."), desfaz a escolha e recarrega os horários sozinha — é a corrida de duas abas no mesmo horário terminando num comportamento visível, não num erro seco.
+- **Deu certo:** a tela vai para a agenda, na Dia do dia marcado, com o aviso e o **Voltar** (acima, em "Volta do agendamento").
+- **Alguém pegou o horário antes (409):** o modal fecha e a tela mostra o motivo que o servidor deu ("Esse horário acabou de ser ocupado.", "Esse horário não está mais disponível." ou "O paciente já tem um agendamento nesse horário."), desfaz a escolha e recarrega os horários sozinha — é a corrida de duas abas no mesmo horário terminando num comportamento visível, não num erro seco.
 - O paciente cuja conta ainda não tem ficha vê a mesma orientação do portal, sem o formulário.
 
 | Rota | Quem chama | Entrada | Resposta |

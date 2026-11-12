@@ -21,17 +21,8 @@
     }
 
     @case ('pronto') {
-      @if (agendado(); as agendado) {
-        <div class="mv-aviso mv-aviso--sucesso agendar__sucesso" role="status">
-          <p>
-            Agendado: {{ rotuloDoDia(diaDoAgendamento(agendado)) }} às {{ agendado.inicio | date:'HH:mm' }} com {{ agendado.medico_nome }}@if (ehRecepcao()) { para {{ agendado.paciente_nome ?? '—' }}}.
-          </p>
-          <a routerLink="/agenda" [queryParams]="{ dia: diaDoAgendamento(agendado) }">Ver na agenda</a>
-        </div>
-      }
-
       @if (aviso()) {
-        <div class="mv-aviso agendar__aviso" role="alert">{{ aviso() }}</div>
+        <div #avisoEl class="mv-aviso agendar__aviso" role="alert" tabindex="-1">{{ aviso() }}</div>
       }
 
       @if (ehRecepcao()) {
@@ -123,12 +114,22 @@
             @if (ehRecepcao() && pacienteId() === null) {
               <p class="passo__pendente">Escolha o paciente para confirmar.</p>
             }
-            <button type="button" class="mv-botao mv-botao--primario" [disabled]="!podeConfirmar()" (click)="confirmar()">
-              {{ enviando() ? 'Agendando...' : 'Confirmar agendamento' }}
-            </button>
+            <button type="button" class="mv-botao mv-botao--primario" [disabled]="!podeConfirmar()" (click)="pedirConfirmacao($event)">Confirmar agendamento</button>
           </section>
         }
       }
     }
   }
 </section>
+
+@if (confirmando()) {
+  <app-confirmacao-modal
+    titulo="Confirme o agendamento"
+    rotuloConfirmar="Agendar"
+    rotuloCancelar="Voltar e alterar"
+    rotuloOcupado="Agendando..."
+    [linhas]="resumo()"
+    [ocupado]="enviando()"
+    (confirmar)="confirmar()"
+    (cancelar)="cancelarConfirmacao()"></app-confirmacao-modal>
+}

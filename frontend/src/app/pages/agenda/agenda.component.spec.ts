@@ -10,6 +10,7 @@ import { Appointment } from '../../models/appointment.model';
 import { UsuarioSessao } from '../../models/auth.model';
 import { Papel } from '../../models/enums';
 import { environment } from '../../../environments/environment';
+import { ESTADO_DO_AGENDAR, EstadoDoAgendar } from '../../utils/volta-da-agenda';
 
 const API = environment.apiUrl;
 const AGORA = new Date(2026, 10, 6, 10, 0);
@@ -67,7 +68,9 @@ describe('AgendaComponent', () => {
     fixture.detectChanges();
   }
 
-  async function abrirNaRota(role: Papel, url: string): Promise<void> {
+  let agenda: AgendaComponent;
+
+  async function abrirNaRota(role: Papel, url: string, chegada: EstadoDoAgendar | null = null): Promise<void> {
     vi.useFakeTimers({ now: AGORA, toFake: ['Date', 'setInterval', 'clearInterval'] });
     sessionStorage.setItem('medvoice-sessao', JSON.stringify({ access_token: crypto.randomUUID(), usuario: usuario(role) }));
     TestBed.configureTestingModule({
@@ -79,9 +82,15 @@ describe('AgendaComponent', () => {
     });
     controle = TestBed.inject(HttpTestingController);
     const harness = await RouterTestingHarness.create();
-    await harness.navigateByUrl(url, AgendaComponent);
+    if (chegada === null) {
+      await harness.navigateByUrl(url, AgendaComponent);
+    } else {
+      await TestBed.inject(Router).navigateByUrl(url, { state: { [ESTADO_DO_AGENDAR]: chegada } });
+      await harness.fixture.whenStable();
+    }
     fixture = harness.fixture as unknown as ComponentFixture<AgendaComponent>;
     tela = harness.routeNativeElement as HTMLElement;
+    agenda = harness.routeDebugElement!.componentInstance as AgendaComponent;
   }
 
   function urlAtual(): string {
@@ -620,6 +629,95 @@ describe('AgendaComponent', () => {
 
     expect(ordem).toEqual(blocos);
     expect(tela.querySelector('.agenda__cabecalho .agenda__agendar, .agenda__cabecalho select')).toBeNull();
+  });
+
+  describe('volta do agendamento', () => {
+    it('chegando do agendar, a agenda abre na Dia do dia marcado, avisa, destaca o cartão novo e o Voltar leva à agenda de antes', async () => {
+      await abrirNaRota('recepcionista', '/agenda?dia=2026-11-06', { agendado: 2, voltarPara: '/agenda?visao=mes&dia=2026-11-20' });
+      controle.expectOne(`${API}/doctors`).flush(MEDICOS);
+      const pedido = pedidoDaSemana(`${API}/appointments`);
+
+      expect(pedido.request.params.get('data_inicio')).toBe('2026-11-02');
+      await responder(pedido, SEMANA);
+      const aviso = tela.querySelector<HTMLElement>('.agenda__agendado')!;
+
+      expect(aviso.querySelector('p')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Agendado: sex, 06/11 às 14:30 com Dra. Helena Martins para Paciente 2.');
+      expect(aviso.getAttribute('role')).toBe('status');
+      expect(document.activeElement).toBe(aviso);
+      expect(visoes()[0].getAttribute('aria-pressed')).toBe('true');
+      expect(tela.querySelectorAll('.agenda__novo')).toHaveLength(1);
+      expect(tela.querySelector('.agenda__novo .agendamento__horario')?.textContent).toContain('14:30');
+
+      await clicar(botao('Voltar'));
+      const mes = pedidoDaSemana(`${API}/appointments`);
+
+      expect(periodoPedido(mes)).toEqual(['2026-11-01', '2026-11-30']);
+      await responder(mes, SEMANA);
+      expect(urlAtual()).toBe('/agenda?dia=2026-11-20&visao=mes');
+      expect(visoes()[2].getAttribute('aria-pressed')).toBe('true');
+      expect(tela.querySelector('.agenda__titulo-do-dia')?.textContent).toBe('Agendamentos de sex, 20/11');
+      expect(tela.querySelector('.agenda__agendado')).toBeNull();
+      expect(document.activeElement).toBe(tela.querySelector('h1'));
+    });
+
+    it('o Voltar devolve também os filtros da agenda de origem', async () => {
+      await abrirNaRota('recepcionista', '/agenda?dia=2026-11-06', { agendado: 2, voltarPara: '/agenda?paciente=9&status=faltou' });
+      controle.expectOne(`${API}/doctors`).flush(MEDICOS);
+      await responder(pedidoDaSemana(`${API}/appointments`), SEMANA);
+
+      await clicar(botao('Voltar'));
+      controle.expectOne(`${API}/patients/9`).flush({ id: 9, name: 'Ana Souza' });
+      const lista = controle.expectOne(req => req.url === `${API}/appointments` && req.params.has('paciente_id'));
+
+      expect(lista.request.params.getAll('status')).toEqual(['faltou']);
+      await responder(lista, []);
+      expect(tela.querySelector('.agenda__nome-do-paciente')?.textContent).toBe('Ana Souza');
+      expect(urlAtual()).toBe('/agenda?paciente=9&status=faltou');
+    });
+
+    it('o paciente lê o aviso sem o próprio nome, e sem destino de volta o Voltar leva à agenda', async () => {
+      await abrirNaRota('paciente', '/agenda?dia=2026-11-06', { agendado: 1, voltarPara: null });
+      await responder(pedidoDaSemana(`${API}/me/appointments`), SEMANA);
+
+      expect(tela.querySelector('.agenda__agendado p')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Agendado: sex, 06/11 às 09:00 com Dra. Helena Martins.');
+      await clicar(botao('Voltar'));
+      await responder(pedidoDaSemana(`${API}/me/appointments`), SEMANA);
+
+      expect(urlAtual()).toBe('/agenda');
+      expect(tela.querySelector('.agenda__dia')?.textContent).toBe('sex, 06/11');
+      expect(tela.querySelector('.agenda__agendado')).toBeNull();
+    });
+
+    it('se o cartão novo não vier na lista, o aviso fica genérico', async () => {
+      await abrirNaRota('medico', '/agenda?dia=2026-11-06', { agendado: 99, voltarPara: null });
+      await responder(pedidoDaSemana(`${API}/appointments`), SEMANA);
+
+      expect(tela.querySelector('.agenda__agendado p')?.textContent?.trim()).toBe('Agendamento criado.');
+      expect(tela.querySelector('.agenda__novo')).toBeNull();
+    });
+
+    it('sem vir do agendar, não há aviso nem Voltar', async () => {
+      await abrirNaRota('recepcionista', '/agenda');
+      controle.expectOne(`${API}/doctors`).flush(MEDICOS);
+      await responder(pedidoDaSemana(`${API}/appointments`), SEMANA);
+
+      expect(tela.querySelector('.agenda__agendado')).toBeNull();
+      expect(botao('Voltar')).toBeUndefined();
+    });
+
+    it('o Agendar consulta leva o endereço da tela de agora, com dia, visão e filtros, para o Voltar', async () => {
+      await abrirNaRota('recepcionista', '/agenda?visao=semana&status=faltou');
+      controle.expectOne(`${API}/doctors`).flush(MEDICOS);
+      await responder(pedidoDaSemana(`${API}/appointments`), []);
+
+      expect(agenda.estadoParaAgendar()).toEqual({ [ESTADO_DO_AGENDAR]: { agendado: null, voltarPara: '/agenda?visao=semana&status=faltou' } });
+      await clicar(tela.querySelector<HTMLButtonElement>('[aria-label="Próxima semana"]')!);
+      await responder(pedidoDaSemana(`${API}/appointments`), []);
+
+      expect(agenda.estadoParaAgendar()).toEqual({
+        [ESTADO_DO_AGENDAR]: { agendado: null, voltarPara: '/agenda?dia=2026-11-13&visao=semana&status=faltou' }
+      });
+    });
   });
 
   describe('filtros', () => {

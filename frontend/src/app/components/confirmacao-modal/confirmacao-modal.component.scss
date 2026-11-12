@@ -1,0 +1,36 @@
+.modal-overlay .modal-card .modal-body.confirmacao {
+  margin-bottom: var(--mv-esp-5);
+  text-align: left;
+}
+
+.confirmacao__resumo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mv-esp-2);
+  margin: 0;
+}
+
+.confirmacao__linha {
+  display: grid;
+  grid-template-columns: minmax(6.5rem, auto) 1fr;
+  gap: var(--mv-esp-3);
+  padding-bottom: var(--mv-esp-2);
+  border-bottom: 1px solid var(--mv-cor-borda);
+
+  &:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  dt {
+    color: var(--mv-cor-texto-suave);
+    font-size: var(--mv-texto-sm);
+  }
+
+  dd {
+    margin: 0;
+    color: var(--mv-cor-texto);
+    font-weight: var(--mv-peso-forte);
+    overflow-wrap: anywhere;
+  }
+}
