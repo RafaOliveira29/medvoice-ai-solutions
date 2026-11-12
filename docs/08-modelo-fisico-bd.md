@@ -1,6 +1,6 @@
 # 08 — Modelo Físico do Banco de Dados
 
-**Última atualização:** 2026-11-11
+**Última atualização:** 2026-11-12
 **SGBD:** PostgreSQL 16 (container Docker `medvoice-postgres`)
 
 Modelo relacional com **10 tabelas de domínio**, **1 tabela de junção** e **1 tabela de credenciais** (`auth_tokens`), e **22 relacionamentos** (dezenove 1:N, dois 1:1 opcionais e um N:N). Descrito pelos `models/` (SQLAlchemy) e versionado por migrações Alembic em `backend/alembic/versions/`: `0001_baseline` (o schema da parte 1), `0002_integridade` (paciente obrigatório, exclusão em cascata, datas com fuso, `created_at`/`updated_at`), `0003_email_unico` (e-mail de paciente único, sem diferenciar maiúsculas), `0004_status_consulta` (status da consulta restrito ao vocabulário do `enums.py` por CHECK), `0005_users` (as contas de acesso dos três perfis — médico, recepcionista e paciente — e o vínculo opcional entre paciente e conta), `0006_autoria` (o médico dono de cada consulta e de cada receita), `0007_auth_tokens` (os links descartáveis de primeiro acesso e de redefinição de senha, guardados só como hash), `0008_liberado_em` (quando o laudo revisado pelo médico foi liberado ao paciente), `0009_erro_detalhe` (a causa de uma falha do processamento da IA, num vocabulário fechado), `0010_agenda` (os agendamentos, as janelas de atendimento de cada médico e a duração da consulta, com o índice que impede dois agendamentos ativos no mesmo horário), `0011_laudo_importado` (a origem da consulta e os dados do laudo trazido de outra clínica, com a restrição que o mantém fora do processamento da IA) `0012_busca_full_text` (o índice da busca por palavra-chave nos laudos, em português e sem diferenciar acento) `0013_pedidos_de_exame` (os itens da receita, com medicamento e posologia em campos próprios, e os pedidos de exame, com vários exames por pedido) `0014_resultados_de_exame` (os resultados de exame em PDF, com quem enviou, o vínculo opcional a um exame do pedido e o texto extraído para a busca) e `0015_verificacao_laudo` (o resultado da conferência do laudo da IA contra a transcrição). Além delas, o banco guarda a tabela técnica `alembic_version`, com uma linha: a revisão aplicada. A DDL abaixo é a do `pg_dump --schema-only` do banco real, e o dicionário de dados separa **o que o banco garante** do **que só a aplicação valida**.
@@ -191,7 +191,7 @@ erDiagram
 
 ### Integridade garantida pelo banco
 - **Sem prontuário órfão:** `paciente_id` é `NOT NULL` em consultas, receitas, pedidos e resultados de exame — o banco recusa registro clínico sem paciente.
-- **Todo registro clínico tem autor, e o autor não some:** `medico_id` é `NOT NULL` em consultas, receitas e pedidos de exame, e a FK é `ON DELETE RESTRICT` — o banco **recusa apagar** a conta de um médico que atendeu ou prescreveu, porque isso apagaria ou deixaria sem autor o prontuário. Médico que sai da clínica é **desativado** (`is_active = false`), nunca apagado; a API não tem rota de exclusão de conta.
+- **Todo registro clínico tem autor, e o autor não some:** `medico_id` é `NOT NULL` em consultas, receitas e pedidos de exame, e a FK é `ON DELETE RESTRICT` — o banco **recusa apagar** a conta de um médico que atendeu ou prescreveu, porque isso apagaria ou deixaria sem autor o prontuário. Médico que sai da clínica é **desativado** (`is_active = false`), nunca apagado; a exclusão de conta do administrador só vale para a conta de equipe sem nenhum registro.
 - **Exclusão em cascata:** apagar um paciente apaga, no próprio banco, as consultas, as receitas, os pedidos e os resultados de exame e os vínculos dele; apagar uma consulta ou uma receita apaga os seus vínculos; apagar uma receita ou um pedido apaga os seus itens. A API, porém, só exclui ficha **sem** histórico clínico (consulta, receita ou pedido → **409**): a cascata do paciente serve ao cadastro feito por engano. No ORM, os relacionamentos de `Patient` usam `cascade="all, delete-orphan"` + `passive_deletes=True`, delegando a exclusão ao banco.
 - **E-mail único:** o índice único parcial `uq_patients_email_lower` (sobre `lower(email)`, só onde há e-mail) impede dois pacientes com o mesmo e-mail, mesmo com maiúsculas diferentes. A API grava o e-mail já normalizado (minúsculas) e traduz a violação em 409.
 - **Papel coerente com a conta:** a CHECK `ck_users_doctor_fields` exige que o **médico** tenha CRM **e** especialidade, e que recepcionista e paciente não tenham nenhum dos dois — um `INSERT` de recepcionista com CRM é recusado pelo banco. As CHECKs `ck_users_role` e `ck_users_specialty` restringem papel e especialidade ao vocabulário do `enums.py` (`Papel` e `Especialidade`).
@@ -282,6 +282,14 @@ A revisão é **só aditiva**: uma coluna `consultations.verificacao_laudo`, `js
 - **Vale para o texto da IA:** só o processamento grava a coluna; o `PUT` que traz o `laudo` e o upload de um áudio novo a voltam a nulo, e no laudo importado ela fica nula. Método e limites da conferência: [09-avaliacao-do-laudo.md](09-avaliacao-do-laudo.md).
 - **`downgrade`:** remove a coluna e, com ela, as verificações gravadas, sem tocar no laudo. O banco da demonstração recebeu a revisão depois de um `pg_dump`.
 
+### Como o administrador entrou (revisão `0016`)
+A revisão só troca a CHECK `ck_users_role`: `DROP` da antiga e `CREATE` da nova, que aceita também `administrador`. Nenhuma coluna nova, nenhuma conta tocada: as contas existentes continuam com os três papéis de antes, e o código da versão anterior continua funcionando.
+
+- **Sem coluna para "tem senha":** a resposta do administrador diz se a conta já criou a senha por `User.tem_senha`, um `column_property` (`password_hash IS NOT NULL`) calculado na mesma consulta da conta — o hash nunca sai do banco para chegar a esse booleano.
+- **`acesso_ativo` passou a exigir conta ativa:** o `EXISTS` do `Patient.acesso_ativo` confere agora conta ligada, senha criada **e** `is_active`; a conta de paciente inativada pelo administrador aparece sem acesso. É regra de aplicação, sem migração.
+- **Conta de administrador:** nasce só pelo `backend/scripts/criar_admin.py` (a senha por `getpass`), nunca pela API.
+- **`downgrade` não apaga conta:** com alguma conta de administrador no banco, a descida **falha** com um erro que diz quantas há, e a CHECK continua a de quatro papéis — quem decide o destino dessas contas é uma pessoa, à mão. Sem administrador, volta a CHECK de três papéis. O banco da demonstração recebeu a revisão depois de um `pg_dump`.
+
 ### Ciclo de vida do agendamento (revisão `0010`)
 O banco guarda o status e garante o vocabulário e a coerência com o cancelamento; as transições — quem pode mudar o quê, e quando — são aplicadas pelo service da agenda.
 
@@ -308,7 +316,7 @@ stateDiagram-v2
 
 ---
 
-## DDL real (extraída do PostgreSQL via `pg_dump --schema-only`, revisão `0015`)
+## DDL real (extraída do PostgreSQL via `pg_dump --schema-only`, revisão `0016`)
 
 ```sql
 CREATE EXTENSION IF NOT EXISTS unaccent WITH SCHEMA public;
@@ -336,7 +344,7 @@ CREATE TABLE public.users (
     duracao_consulta_min smallint DEFAULT '30'::smallint NOT NULL,
     CONSTRAINT ck_users_doctor_fields CHECK (((((role)::text = 'medico'::text) AND (crm IS NOT NULL) AND (specialty IS NOT NULL)) OR (((role)::text <> 'medico'::text) AND (crm IS NULL) AND (specialty IS NULL)))),
     CONSTRAINT ck_users_duracao_consulta_min CHECK ((duracao_consulta_min > 0)),
-    CONSTRAINT ck_users_role CHECK (((role)::text = ANY ((ARRAY['medico'::character varying, 'recepcionista'::character varying, 'paciente'::character varying])::text[]))),
+    CONSTRAINT ck_users_role CHECK (((role)::text = ANY ((ARRAY['medico'::character varying, 'recepcionista'::character varying, 'paciente'::character varying, 'administrador'::character varying])::text[]))),
     CONSTRAINT ck_users_specialty CHECK (((specialty)::text = ANY ((ARRAY['clinica_geral'::character varying, 'cardiologia'::character varying, 'dermatologia'::character varying, 'ginecologia'::character varying, 'neurologia'::character varying, 'ortopedia'::character varying, 'pediatria'::character varying, 'psiquiatria'::character varying])::text[])))
 );
 
@@ -577,7 +585,7 @@ Cada tabela separa **duas camadas de regra**:
 - **Aplicação (API, serviço, script):** o que só o backend valida — os schemas Pydantic (`backend/app/schemas/`), as regras dos services e o script de bootstrap. Vale só para o que entra por ele: um `INSERT` direto no banco não passa por essa camada.
 
 ### `users`
-> Sem rota de cadastro nem de exclusão de conta: as contas da demonstração nascem pelo `backend/scripts/criar_usuario.py`, e a API só faz login, sessão e troca de senha (`/auth`). A coluna **Aplicação** descreve o que o script, o `UserRepository`, o `/auth` e o DTO de sessão `CurrentUser` garantem. Uma conta de médico com consultas ou receitas **não pode ser apagada** (FKs `medico_id` com `ON DELETE RESTRICT`).
+> As contas da demonstração nascem pelo `backend/scripts/criar_usuario.py` e a de administrador pelo `backend/scripts/criar_admin.py`; pela API, o `/auth` faz login, sessão e troca de senha, e a gestão de contas (`/admin`, só o administrador) cria, edita, inativa, ativa e exclui contas de médico e de recepção. A coluna **Aplicação** descreve o que os scripts, o `UserRepository`, o `/auth`, o `/admin` e o DTO de sessão `CurrentUser` garantem. Uma conta de médico com consultas ou receitas **não pode ser apagada** (FKs `medico_id` com `ON DELETE RESTRICT`).
 
 | Coluna | Tipo | Banco (PostgreSQL) | Aplicação (API, serviço, script) |
 |--------|------|--------------------|----------------------------------|
@@ -585,15 +593,15 @@ Cada tabela separa **duas camadas de regra**:
 | `name` | varchar | `NOT NULL` | — |
 | `email` | varchar | `NOT NULL`; **único sem diferenciar maiúsculas** (`uq_users_email_lower`) | é o login; a busca ignora maiúsculas e espaços (`UserRepository.get_by_email`); o script grava em minúsculas |
 | `password_hash` | varchar | pode ser nulo: **nulo = conta aguardando o primeiro acesso** | só recebe hash bcrypt (`hash_senha`); senha acima de 72 bytes é recusada, nunca cortada; o script exige no mínimo 8 caracteres; nenhuma resposta o expõe (o `CurrentUser` não tem o campo) |
-| `role` | varchar(20) | `NOT NULL`; **CHECK `ck_users_role`**: `medico`, `recepcionista`, `paciente` | enum `Papel` (`enums.py`) |
+| `role` | varchar(20) | `NOT NULL`; **CHECK `ck_users_role`**: `medico`, `recepcionista`, `paciente`, `administrador` (revisão `0016`) | enum `Papel` (`enums.py`); o administrador cria só `medico` e `recepcionista`, e nenhuma rota muda o papel de uma conta |
 | `specialty` | varchar(30) | **CHECK `ck_users_specialty`**: `clinica_geral`, `cardiologia`, `dermatologia`, `ginecologia`, `neurologia`, `ortopedia`, `pediatria`, `psiquiatria`; obrigatória para médico e proibida nos outros papéis (**CHECK `ck_users_doctor_fields`**) | enum `Especialidade` (`enums.py`) |
-| `crm` | varchar(20) | obrigatório para médico e proibido nos outros papéis (`ck_users_doctor_fields`); único onde houver (`uq_users_crm`, parcial) | — |
-| `is_active` | boolean | `NOT NULL`, `DEFAULT true` | desativar bloqueia o acesso sem apagar a conta (Sprint 2) |
+| `crm` | varchar(20) | obrigatório para médico e proibido nos outros papéis (`ck_users_doctor_fields`); único onde houver (`uq_users_crm`, parcial) | na gestão de contas, formato `^\d{4,7}-[A-Za-z]{2}$` (`123456-SP`), gravado em maiúsculas; CRM de outra conta → **409** |
+| `is_active` | boolean | `NOT NULL`, `DEFAULT true` | desativar bloqueia o acesso sem apagar a conta; o administrador inativa e ativa (inativar também incrementa `token_version`) |
 | `token_version` | integer | `NOT NULL`, `DEFAULT 1` | vai no token de sessão (claim `ver`); incrementá-la invalida os tokens já emitidos (Sprint 2) |
 | `password_changed_at` | timestamptz | pode ser nulo | o script grava `agora()` junto com a senha |
 | `failed_attempts` | integer | `NOT NULL`, `DEFAULT 0` | tentativas de login erradas seguidas (Sprint 2) |
 | `locked_until` | timestamptz | pode ser nulo | bloqueio temporário por excesso de tentativas (Sprint 2) |
-| `duracao_consulta_min` | smallint | `NOT NULL`, `DEFAULT 30`; **CHECK `ck_users_duracao_consulta_min`** (> 0) (revisão `0010`: as contas existentes receberam 30) | a duração do slot da agenda do médico; nas outras contas não é usada |
+| `duracao_consulta_min` | smallint | `NOT NULL`, `DEFAULT 30`; **CHECK `ck_users_duracao_consulta_min`** (> 0) (revisão `0010`: as contas existentes receberam 30) | a duração do slot da agenda do médico; nas outras contas não é usada; na gestão de contas, de 10 a 240 |
 | `created_at` | timestamptz | `NOT NULL`, `DEFAULT now()` | o ORM grava `agora()` |
 | `updated_at` | timestamptz | `NOT NULL`, `DEFAULT now()` **só na inserção** — o banco não a atualiza sozinho | o ORM a atualiza a cada alteração (um `UPDATE` direto no banco não mexe nela) |
 
@@ -754,6 +762,7 @@ Um `INSERT` ou `UPDATE` feito direto no banco — fora da API — **não** respe
 - **Receita e pedido nunca vazios:** a receita com ao menos um item ou observações, e o pedido com ao menos um exame; o banco aceitaria os dois vazios.
 - **O dono é um médico, e é quem está logado:** a FK de `medico_id` só garante que a conta existe — o banco não confere o **papel** dela. É a API que grava sempre o médico da sessão (as rotas de criação exigem o papel médico) e ignora qualquer `medico_id` enviado.
 - **Senha:** gravada só como hash bcrypt, com o limite de 72 bytes (o banco guarda qualquer texto em `password_hash`).
+- **Contas:** o formato do CRM (`^\d{4,7}-[A-Za-z]{2}$`, em maiúsculas) e a duração do atendimento de 10 a 240 minutos são da gestão de contas — o banco só confere CRM único e duração positiva —, e a exclusão de conta de equipe sem nenhum registro é conferida antes do `DELETE` (as FKs com `RESTRICT` seguram o registro criado no mesmo instante).
 - **Link descartável:** um só link pendente por conta e tipo, uso único e prazo por tipo são do `AuthTokenService` — o banco aceitaria dois pendentes da mesma conta, um `used_at` gravado duas vezes e qualquer `expira_em`.
 - **Agenda:** o banco garante que o mesmo médico não tem dois agendamentos ativos no **mesmo início**, mas não confere que o início cai na grade do médico, que está no futuro, que as janelas de um médico não se sobrepõem, que o paciente não tem outro agendamento ativo no mesmo horário com outro médico, nem quem pode fazer cada transição de status — isso é do service da agenda.
 - **Laudo importado:** o banco exige os campos preenchidos e barra o áudio, mas um texto vazio passaria pela CHECK. O mínimo de 2 caracteres em `titulo` e `clinica_origem`, o laudo de 20 a 100.000 caracteres, a data de documento que não seja futura, a coluna `data` igual à do documento, o nascimento como `finalizada` e sem liberação ao paciente e a recusa de edição do texto são regras da API (ver [04-fluxo-ponta-a-ponta.md](04-fluxo-ponta-a-ponta.md)).

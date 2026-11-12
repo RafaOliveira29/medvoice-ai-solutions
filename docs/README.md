@@ -3,8 +3,8 @@
 > **MedVoice AI Solutions** — Sistema de Gerenciamento de Pacientes e Consultas com IA
 > Documentação viva — **deve ser atualizada conforme o projeto evolui**.
 
-**Última atualização:** 2026-11-11
-**Versão do documento:** 1.84
+**Última atualização:** 2026-11-12
+**Versão do documento:** 1.85
 
 ---
 

@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import Optional
 from sqlalchemy.orm import Session
 from app.config import settings
-from app.models.enums import TipoToken
+from app.models.enums import Papel, TipoToken
 from app.repositories.user import UserRepository
 from app.services.access import ASSUNTO_DO_LINK, corpo_do_primeiro_acesso, link_de_primeiro_acesso
 from app.services.auth_token import AuthTokenService, LimiteDeLinksAtingido
@@ -49,8 +49,10 @@ class PasswordResetService:
         conta = self.users.get_by_email(email)
         if conta is None or not conta.is_active:
             return None
-        # quem ainda não criou a senha recebe de novo o link de primeiro acesso: não há senha para redefinir
-        tipo = TipoToken.RESET_SENHA if conta.password_hash else TipoToken.PRIMEIRO_ACESSO
+        # o paciente que ainda não criou a senha recebe de novo o primeiro acesso, que completa o cadastro dele;
+        # a conta de equipe sem senha (criada pelo administrador) cria a primeira senha pelo link de redefinição
+        sem_onboarding = conta.password_hash is not None or conta.role is not Papel.PACIENTE
+        tipo = TipoToken.RESET_SENHA if sem_onboarding else TipoToken.PRIMEIRO_ACESSO
         try:
             token = self.tokens.gerar(conta.id, tipo, criado_por=None, limite_por_hora=LIMITE_DE_LINKS_POR_HORA)
         except LimiteDeLinksAtingido:

@@ -5,6 +5,11 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ---
 
+## 2026-11-12
+
+- 🔒 **Link recusado em conta inativa, e os pendentes invalidados ao inativar.** O consumo de um link (redefinição ou primeiro acesso) agora trava a conta e exige que ela esteja ativa antes de tocar no link: com a conta inativa, a resposta é o mesmo 401 "Link inválido ou expirado.", nada é gravado e o link não é gasto. Inativar a conta também invalida, no mesmo commit, os links pendentes dos dois tipos: reativar não ressuscita link antigo e exige um novo. Dois itens resolvidos no doc 07.
+- 🛡️ **Perfil administrador documentado, com a matriz de acesso e a prova por mutação.** As tabelas de acesso dos docs 02 e 04 ganham a coluna **Administrador**: cadastro de pacientes (inclusive excluir a ficha sem histórico, com o mesmo 409), gestão das contas da equipe e painel só com contagens; **403** em todo conteúdo clínico, na agenda, nas buscas e no portal. O doc 04 traz o contrato de `/admin` (códigos, formato do CRM `123456-SP` e duração de 10 a 240 minutos), o 409 de "Liberar acesso" para o paciente inativado e o "esqueci a senha" da equipe sem senha, que agora recebe o link de redefinição; o 05, os aliases novos (`qualquer_papel`, `atendimento_required`, `require_admin`, `require_cadastro`, `require_exclusao_de_ficha`), as políticas `assert_pode_gerenciar_contas` e `assert_pode_ver_cadastro` (catorze ao todo), o guard `get_cadastro_by_id` e 18 mutações nas regras novas, todas derrubando testes — uma depois de ganhar o teste que confere a ausência do `DELETE` com registro; o 08, a revisão `0016`, cujo `downgrade` falha com administrador no banco. O doc 07 registra dois itens abertos: médico criado sem agenda e link pendente que sobrevive à inativação. O `backend/README.md` explica o `scripts/criar_admin.py`.
+
 ## 2026-11-11
 
 - 📄 **Lista de pacientes paginada, com busca por nome no servidor.** A tela **Pacientes** deixa de baixar todos os cadastros e filtrar no navegador: pede 20 por vez a `GET /patients/busca`, com "1–20 de N pacientes", **Anterior** e **Próxima**, e a busca por nome vai ao servidor 400 ms depois da última tecla, voltando para a primeira página. A tela passa a ser carregada sob demanda (`loadComponent`), e o pacote inicial cai de 556,71 para 541,09 kB. Estilo da paginação global (`.mv-paginacao`), provado em 375, 768 e 1440 px.
