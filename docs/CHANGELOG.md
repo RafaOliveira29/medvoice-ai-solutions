@@ -5,6 +5,10 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ---
 
+## 2026-11-12
+
+- 📱 **Lista de pacientes em cartões no celular e cadastro de paciente nos tokens.** A tabela fica no computador; com menos de 720 px de área útil (o celular, ou 768 px com o menu aberto), cada linha vira um cartão com nome, contato e "45 anos · Feminino · 3 consultas · última 04/11/2026", sem esconder dado nem rolar para o lado. A troca segue a largura da própria lista (container query). A linha, na tabela e no cartão, recebe foco visível pelo Tab e agora abre o perfil também pelo **Enter** (antes só pelo clique). O cadastro e a edição do paciente saem do azul antigo para os tokens e as classes `mv-*`. Provado em 375, 768 (menu aberto) e 1440 px.
+
 ## 2026-11-11
 
 - 🩺 **Perfil do paciente com cabeçalho de ações e histórico em linha do tempo.** Nova Consulta, Importar Laudo, Nova Receita e Editar ficam juntos no topo, ao lado do nome, e Excluir fica separado por um divisor (com a mesma confirmação); os cartões Histórico Clínico e Receituário ficam só com o título e a contagem, o que acaba com o aperto em 375 px. O histórico vira linha do tempo com marcador por status, na mesma ordem. Tudo nos tokens (o selo IMPORTADO segue âmbar, agora pelo token de alerta), com a grade do perfil e as ações reagindo à largura da própria área (container query), o que vale com o menu aberto ou recolhido. Provado em 375, 768, 1024 e 1440 px, com foco por teclado visível.

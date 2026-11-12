@@ -83,14 +83,14 @@ describe('PatientFormComponent', () => {
   it('o cadastro novo não mostra o Gerar acesso', () => {
     abrir(null);
 
-    expect(elemento('.btn-acesso')).toBeNull();
+    expect(elemento('.gerar-acesso')).toBeNull();
   });
 
   it('paciente sem e-mail salvo: Gerar acesso desabilitado com a dica', () => {
     abrir('42');
     carregar({ ...MARIA, email: undefined });
 
-    expect(elemento<HTMLButtonElement>('.btn-acesso')?.disabled).toBe(true);
+    expect(elemento<HTMLButtonElement>('.gerar-acesso')?.disabled).toBe(true);
     expect(tela()).toContain('Cadastre e salve o e-mail para gerar o acesso');
   });
 
@@ -102,7 +102,7 @@ describe('PatientFormComponent', () => {
     expect(selo?.textContent?.trim()).toBe('Acesso ativo');
     expect(selo?.querySelector('svg')).not.toBeNull();
     expect(tela()).toContain('O paciente já criou a senha e entra pelo login.');
-    expect(elemento('.btn-acesso')).toBeNull();
+    expect(elemento('.gerar-acesso')).toBeNull();
     expect(tela()).not.toContain('Gerar acesso');
   });
 
@@ -110,7 +110,7 @@ describe('PatientFormComponent', () => {
     abrir('42');
     carregar({ ...MARIA, acesso_ativo: false });
 
-    expect(elemento<HTMLButtonElement>('.btn-acesso')?.disabled).toBe(false);
+    expect(elemento<HTMLButtonElement>('.gerar-acesso')?.disabled).toBe(false);
     expect(elemento('.selo-acesso-ativo')).toBeNull();
     expect(tela()).not.toContain('Acesso ativo');
   });
@@ -119,7 +119,7 @@ describe('PatientFormComponent', () => {
     abrir('42');
     carregar(MARIA);
 
-    elemento<HTMLButtonElement>('.btn-acesso')?.click();
+    elemento<HTMLButtonElement>('.gerar-acesso')?.click();
     fixture.detectChanges();
 
     expect(elemento('app-access-link-modal')).not.toBeNull();
