@@ -224,7 +224,7 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 | Agenda (`/agenda`) — a mesma tela, três leituras | ✅ a própria | ✅ de todos os médicos | ✅ a própria | sem acesso |
 | Agendar (`/agendar`) | sem acesso | ✅ para um paciente | ✅ para si | sem acesso |
 | Reagendar (`/agenda/:id/reagendar`) | sem acesso | ✅ | sem acesso | sem acesso |
-| Buscar laudos (`/buscar-laudos`) | ✅ os próprios | sem acesso | sem acesso | sem acesso |
+| Buscar laudos e exames (`/buscar-laudos`) | ✅ os próprios | sem acesso | sem acesso | sem acesso |
 | Lista, cadastro e edição de paciente (`/patients`, `/patients/new`, `/patients/edit/:id`) | ✅ | ✅ | sem acesso | ✅ só o cadastro (sem colunas de consultas, sem "Gerar acesso", com **Excluir ficha**) |
 | Perfil do paciente (`/patients/:id`, com histórico clínico, receituário e exames) | ✅ | vai para a **edição do cadastro** (`/patients/edit/:id`) | sem acesso | vai para a **edição do cadastro** (`/patients/edit/:id`) |
 | Consulta (iniciar, gravar, processar, importar laudo, laudo) e receita | ✅ | sem acesso | sem acesso | sem acesso |
@@ -246,7 +246,7 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 
 | Médico | Recepcionista | Paciente | Administrador |
 |--------|---------------|----------|---------------|
-| **Agenda** · **Pacientes** · **Buscar laudos** | **Agenda geral** · **Pacientes** · **Novo paciente** | **Início** · **Meus agendamentos** · **Meus exames** · **Meus dados** | **Painel** · **Usuários** · **Pacientes** (só o cadastro; nenhuma entrada clínica) |
+| **Agenda** · **Pacientes** · **Buscar laudos e exames** | **Agenda geral** · **Pacientes** · **Novo paciente** | **Início** · **Meus agendamentos** · **Meus exames** · **Meus dados** | **Painel** · **Usuários** · **Pacientes** (só o cadastro; nenhuma entrada clínica) |
 
 - Fica aceso o item da tela aberta; dentro do perfil e das consultas de um paciente, "Pacientes" continua aceso.
 - O rodapé mostra o nome e o perfil de quem entrou e o botão **Sair**, que chama o `POST /auth/logout` e, mesmo se ele falhar (sessão já vencida ou servidor fora do ar) ou não responder em 5 segundos, limpa a sessão da aba e vai para `/login` — o botão nunca fica preso em "saindo".
@@ -619,7 +619,7 @@ Se algo falhar em qualquer ponto, o `except` primeiro **desfaz a transação** (
 - A tela tem cinco estados: inicial ("Digite ao menos 3 letras"), buscando, erro (com "Tentar novamente"), nenhum resultado (citando o termo) e resultados.
 - **Cada resultado** é um link para o laudo, com o paciente, a data em `dd/MM/yyyy`, o selo de origem (teal **IA**; âmbar **IMPORTADO**, com a clínica) e o trecho. O importado abre na leitura em texto corrido, somente leitura; o de IA, nas 4 seções.
 - **Destaque do termo:** o servidor manda o trecho em texto puro, com o termo entre `[[ ]]`. A tela parte o texto nesses marcadores e mostra o termo em `<mark>`, sem `innerHTML`: uma marcação escrita dentro de um laudo aparece como texto e nunca executa.
-- **O termo não vai para o endereço da tela**, para não ficar no histórico de um computador compartilhado. Ele fica só na memória da aba, junto com a conta: ao voltar de um laudo, a mesma conta reencontra a busca, e outra conta começa vazia. Recarregar a página apaga o termo.
+- **O termo não vai para o endereço da tela**, para não ficar no histórico de um computador compartilhado. Ele fica só na memória da aba, junto com a conta, e **só enquanto a pessoa estiver num resultado**: abrir um laudo ou um resultado de exame e voltar (pelo **Voltar à Busca** do laudo, pelo voltar do navegador ou pelo menu a partir do resultado) reencontra a busca; sair da tela por qualquer outro caminho, como o menu, esquece o termo, e a próxima busca começa do zero. Outra conta começa vazia. O título diz o alcance — **Buscar em laudos e exames**, com "Procure uma palavra nos seus laudos ou no texto dos resultados de exame em PDF." —, e o item do menu do médico é **Buscar laudos e exames**. O laudo aberto pela busca leva `?origem=busca` (o mesmo molde do `?origem=agenda`), e o botão de voltar dele vira **Voltar à Busca**. Recarregar a página apaga o termo.
 - **Mais de 20 resultados:** a tela diz "Mostrando 20 de N. Refine a busca para ver os outros." Ver `docs/07`.
 - **Laudos | Resultados de exame:** abas no topo da tela (as mesmas `.mv-abas` do perfil, com setas, Home e End) trocam onde a busca procura. Em **Resultados de exame**, o mesmo campo procura no texto dos PDFs de resultado (`GET /exam-results/busca?termo=&limit=20&offset=0`, sem filtrar paciente), com as mesmas regras de espera, mínimo, cancelamento, destaque e paginação. Só aparecem os pacientes com consulta ou pedido de exame do médico, e o PDF sem texto (digitalizado como imagem) nunca aparece; o texto do topo diz isso. Trocar de aba busca na hora o que está digitado (com menos de 3 letras, não busca).
 - **Cada resultado de exame** mostra o paciente, a data, o selo **PDF** com o exame (o título; sem título, a descrição do exame; sem as duas, "Resultado de exame"), "Enviado pelo paciente" quando for o caso e o trecho com o termo destacado; o clique abre o perfil do paciente já na aba **Exames** (`/patients/{id}?aba=exames`). A aba escolhida fica na memória junto com o termo: ao voltar do perfil, a busca reabre na mesma aba.

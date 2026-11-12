@@ -289,7 +289,7 @@ describe('ConsultationSearchComponent', () => {
 
       tela().querySelector<HTMLAnchorElement>('a.resultado')!.click();
 
-      expect(router.serializeUrl(navegar.mock.calls[0][0] as UrlTree)).toBe('/patients/42/consultations/77/report');
+      expect(router.serializeUrl(navegar.mock.calls[0][0] as UrlTree)).toBe('/patients/42/consultations/77/report?origem=busca');
     });
 
     it.each([
@@ -320,7 +320,10 @@ describe('ConsultationSearchComponent', () => {
   });
 
   describe('voltar à busca', () => {
+    // Volta pelo caminho do critério: abre um resultado (sem navegar de verdade) e depois retorna à tela.
     function abrirDeNovo(): void {
+      vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+      tela().querySelector<HTMLAnchorElement>('a.resultado')?.click();
       fixture.destroy();
       fixture = TestBed.createComponent(ConsultationSearchComponent);
       fixture.detectChanges();
@@ -366,6 +369,25 @@ describe('ConsultationSearchComponent', () => {
       expect(tela().querySelector<HTMLInputElement>('input')?.value).toBe('');
       expect(tela().querySelector('.busca__aviso--inicial')).not.toBeNull();
       controle.expectNone(URL_DA_BUSCA);
+    });
+
+    it('sair sem abrir um resultado (pelo menu, por exemplo) faz a volta começar vazia', () => {
+      buscarComResultado([DE_IA]);
+
+      fixture.destroy();
+      fixture = TestBed.createComponent(ConsultationSearchComponent);
+      fixture.detectChanges();
+
+      expect(tela().querySelector<HTMLInputElement>('input')?.value).toBe('');
+      expect(tela().querySelector('.busca__aviso--inicial')).not.toBeNull();
+      controle.expectNone(URL_DA_BUSCA);
+    });
+
+    it('o topo diz que a busca procura em laudos e em resultados de exame', () => {
+      expect(tela().querySelector('h1')?.textContent?.trim()).toBe('Buscar em laudos e exames');
+      expect(tela().querySelector('.busca__onde')?.textContent?.trim()).toBe(
+        'Procure uma palavra nos seus laudos ou no texto dos resultados de exame em PDF.'
+      );
     });
 
     it('apagar o termo faz a volta começar vazia', () => {
@@ -522,6 +544,8 @@ describe('ConsultationSearchComponent', () => {
 
     it('voltar à tela reabre na mesma aba, com o termo e a busca refeita nos resultados de exame', () => {
       buscarExames([FERRITINA]);
+      vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+      tela().querySelector<HTMLAnchorElement>('a.resultado--exame')!.click();
 
       fixture.destroy();
       fixture = TestBed.createComponent(ConsultationSearchComponent);
