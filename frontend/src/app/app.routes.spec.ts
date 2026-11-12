@@ -14,7 +14,7 @@ interface Chegada {
   harness: RouterTestingHarness;
 }
 
-const PERMITIDAS_AO_ADMINISTRADOR = new Set(['/admin', '/admin/usuarios', '/sem-acesso']);
+const PERMITIDAS_AO_ADMINISTRADOR = new Set(['/admin', '/admin/usuarios', '/admin/usuarios/novo', '/admin/usuarios/5/editar', '/sem-acesso']);
 
 const CAMINHOS_DAS_ROTAS = routes
   .map(rota => rota.path)
@@ -84,6 +84,22 @@ describe('rotas por papel', () => {
 
       expect(chegada.url).toBe(`/acesso/${token}`);
       expect(chegada.harness.routeNativeElement?.tagName.toLowerCase()).toBe('app-primeiro-acesso');
+    });
+
+    it('/redefinir-senha/:token sem sessão abre a redefinição, carregada sob demanda', async () => {
+      const token = crypto.randomUUID();
+      const chegada = await navegar(`/redefinir-senha/${token}`, null);
+
+      expect(chegada.url).toBe(`/redefinir-senha/${token}`);
+      expect(chegada.harness.routeNativeElement?.tagName.toLowerCase()).toBe('app-redefinir-senha');
+    });
+
+    it.each([
+      ['administrador', '/admin'],
+      ['medico', '/agenda'],
+      ['paciente', '/portal']
+    ] as const)('/redefinir-senha/:token com sessão de %s leva a %s, sem trocar a sessão', async (role, destino) => {
+      expect((await navegar(`/redefinir-senha/${crypto.randomUUID()}`, role)).url).toBe(destino);
     });
 
     it('/acesso/:token com uma sessão aberta na aba leva à tela inicial dela, sem trocá-la pela do paciente', async () => {
@@ -158,6 +174,22 @@ describe('rotas por papel', () => {
 
     it.each(['medico', 'recepcionista', 'paciente'] as const)('/admin/usuarios como %s chega em /sem-acesso', async role => {
       expect((await navegar('/admin/usuarios', role)).url).toBe('/sem-acesso');
+    });
+
+    it.each(['/admin/usuarios/novo', '/admin/usuarios/5/editar'])('%s como administrador abre o formulário da conta, carregado sob demanda', async url => {
+      const chegada = await navegar(url, 'administrador');
+
+      expect(chegada.url).toBe(url);
+      expect(chegada.harness.routeNativeElement?.tagName.toLowerCase()).toBe('app-admin-conta');
+    });
+
+    it.each([
+      ['/admin/usuarios/novo', 'medico'],
+      ['/admin/usuarios/novo', 'recepcionista'],
+      ['/admin/usuarios/5/editar', 'paciente'],
+      ['/admin/usuarios/5/editar', 'recepcionista']
+    ] as const)('%s como %s chega em /sem-acesso', async (url, role) => {
+      expect((await navegar(url, role)).url).toBe('/sem-acesso');
     });
 
     it('/admin sem sessão leva a /login com returnUrl', async () => {

@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { BaseService } from './base.service';
-import { AdminUser, FiltroDeContas, LinkDeSenha, Painel } from '../models/admin.model';
+import { AdminUser, AlteracaoDeConta, FiltroDeContas, LinkDeSenha, NovaConta, Painel } from '../models/admin.model';
 
 @Injectable({
   providedIn: 'root'
@@ -21,6 +21,18 @@ export class AdminService extends BaseService {
     if (filtro.role !== null) params = params.set('role', filtro.role);
     if (filtro.ativo !== null) params = params.set('ativo', String(filtro.ativo));
     return this.http.get<AdminUser[]>(`${this.apiUrl}/admin/users`, { params });
+  }
+
+  verConta(id: number): Observable<AdminUser> {
+    return this.http.get<AdminUser>(`${this.apiUrl}/admin/users/${id}`);
+  }
+
+  criarConta(conta: NovaConta): Observable<AdminUser> {
+    return this.http.post<AdminUser>(`${this.apiUrl}/admin/users`, conta);
+  }
+
+  editarConta(id: number, alteracao: AlteracaoDeConta): Observable<AdminUser> {
+    return this.http.put<AdminUser>(`${this.apiUrl}/admin/users/${id}`, alteracao);
   }
 
   inativar(id: number): Observable<AdminUser> {

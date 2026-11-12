@@ -72,7 +72,7 @@ describe('AdminUsuariosComponent', () => {
   }
 
   function acoes(nome: string): string[] {
-    return Array.from(linha(nome).querySelectorAll('.usuarios__acoes button')).map(b => b.textContent?.trim() ?? '');
+    return Array.from(linha(nome).querySelectorAll('.usuarios__acoes a, .usuarios__acoes button')).map(b => b.textContent?.trim() ?? '');
   }
 
   function botaoDa(nome: string, texto: string): HTMLButtonElement {
@@ -209,13 +209,22 @@ describe('AdminUsuariosComponent', () => {
     });
 
     it.each([
-      ['Dra. Helena Martins', ['Inativar', 'Excluir']],
-      ['Dra. Fernanda Castro', ['Inativar', 'Gerar link de senha', 'Excluir']],
-      ['Bruno Teixeira', ['Ativar', 'Excluir']],
+      ['Dra. Helena Martins', ['Editar', 'Inativar', 'Excluir']],
+      ['Dra. Fernanda Castro', ['Editar', 'Inativar', 'Gerar link de senha', 'Excluir']],
+      ['Bruno Teixeira', ['Editar', 'Ativar', 'Excluir']],
       ['Maria Souza', ['Inativar']],
       ['Ana Gestora', []]
     ])('%s tem as ações %j', (nome, esperadas) => {
       expect(acoes(nome)).toEqual(esperadas);
+    });
+
+    it('Editar leva à edição da conta, e Nova conta à criação', () => {
+      const editar = linha('Dra. Fernanda Castro').querySelector<HTMLAnchorElement>('.usuarios__editar');
+
+      expect(editar?.getAttribute('href')).toBe('/admin/usuarios/6/editar');
+      expect(editar?.getAttribute('aria-label')).toBe('Editar a conta de Dra. Fernanda Castro');
+      expect(tela().querySelector('.usuarios__nova')?.getAttribute('href')).toBe('/admin/usuarios/novo');
+      expect(linha('Maria Souza').querySelector('.usuarios__editar')).toBeNull();
     });
 
     it('a conta de administrador diz que não é alterada por aqui', () => {
@@ -246,7 +255,7 @@ describe('AdminUsuariosComponent', () => {
       await harness.fixture.whenStable();
 
       expect(selos('Dra. Helena Martins')).toEqual(['Inativo']);
-      expect(acoes('Dra. Helena Martins')).toEqual(['Ativar', 'Excluir']);
+      expect(acoes('Dra. Helena Martins')).toEqual(['Editar', 'Ativar', 'Excluir']);
       expect(tela().querySelector('.usuarios__aviso[role="status"]')?.textContent).toBe('Conta de Dra. Helena Martins inativada.');
     });
 
@@ -265,7 +274,7 @@ describe('AdminUsuariosComponent', () => {
       controle.expectOne(`${API}/admin/users/5/ativar`).flush({ ...BRUNO, is_active: true });
       await harness.fixture.whenStable();
 
-      expect(acoes('Bruno Teixeira')).toEqual(['Inativar', 'Gerar link de senha', 'Excluir']);
+      expect(acoes('Bruno Teixeira')).toEqual(['Editar', 'Inativar', 'Gerar link de senha', 'Excluir']);
       expect(tela().querySelector('.usuarios__aviso')?.textContent).toBe('Conta de Bruno Teixeira ativada. Ela ainda não tem senha: gere um novo link de senha.');
     });
 
@@ -274,7 +283,7 @@ describe('AdminUsuariosComponent', () => {
       controle.expectOne(`${API}/admin/users/6/inativar`).flush({ ...FERNANDA, is_active: false });
       await harness.fixture.whenStable();
 
-      expect(acoes('Dra. Fernanda Castro')).toEqual(['Ativar', 'Excluir']);
+      expect(acoes('Dra. Fernanda Castro')).toEqual(['Editar', 'Ativar', 'Excluir']);
     });
 
     it('409 do back aparece como alerta e a linha não muda', async () => {

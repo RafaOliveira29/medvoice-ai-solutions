@@ -14,6 +14,7 @@ const medico = papelGuard('medico');
 const paciente = papelGuard('paciente');
 const administrador = papelGuard('administrador');
 const receituario = () => import('./pages/prescription-form/prescription-form.component').then(m => m.PrescriptionFormComponent);
+const adminConta = () => import('./pages/admin-conta/admin-conta.component').then(m => m.AdminContaComponent);
 const primeiroAcesso = () => import('./pages/primeiro-acesso/primeiro-acesso.component').then(m => m.PrimeiroAcessoComponent);
 
 export const routes: Routes = [
@@ -24,6 +25,11 @@ export const routes: Routes = [
   },
   { path: 'acesso/:token', loadComponent: primeiroAcesso, canActivate: [publicOnlyGuard] },
   { path: 'acesso', loadComponent: primeiroAcesso, canActivate: [publicOnlyGuard] },
+  {
+    path: 'redefinir-senha/:token',
+    loadComponent: () => import('./pages/redefinir-senha/redefinir-senha.component').then(m => m.RedefinirSenhaComponent),
+    canActivate: [publicOnlyGuard]
+  },
   {
     path: 'portal',
     loadComponent: () => import('./pages/portal/portal.component').then(m => m.PortalComponent),
@@ -64,6 +70,8 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/admin-usuarios/admin-usuarios.component').then(m => m.AdminUsuariosComponent),
     canActivate: [administrador]
   },
+  { path: 'admin/usuarios/novo', loadComponent: adminConta, canActivate: [administrador] },
+  { path: 'admin/usuarios/:id/editar', loadComponent: adminConta, canActivate: [administrador] },
   {
     path: 'sem-acesso',
     loadComponent: () => import('./pages/access-denied/access-denied.component').then(m => m.AccessDeniedComponent),

@@ -36,6 +36,25 @@ export interface LinkDeSenha {
   envio: ResultadoDoEnvio;
 }
 
+export type PapelDaEquipe = Extract<Papel, 'medico' | 'recepcionista'>;
+
+export interface NovaConta {
+  name: string;
+  email: string;
+  role: PapelDaEquipe;
+  specialty?: Especialidade;
+  crm?: string;
+  duracao_consulta_min?: number;
+}
+
+export interface AlteracaoDeConta {
+  name: string;
+  email: string;
+  specialty?: Especialidade;
+  crm?: string;
+  duracao_consulta_min?: number;
+}
+
 export interface FiltroDeContas {
   role: Papel | null;
   ativo: boolean | null;

@@ -15,7 +15,8 @@ interface RotaPublica {
 const ROTAS_PUBLICAS: ReadonlyArray<RotaPublica> = [
   { metodo: 'POST', caminho: '/auth/login' },
   { metodo: 'POST', caminho: '/auth/patient-access' },
-  { metodo: 'GET', caminho: '/auth/primeiro-acesso/', prefixo: true }
+  { metodo: 'GET', caminho: '/auth/primeiro-acesso/', prefixo: true },
+  { metodo: 'POST', caminho: '/auth/redefinir-senha/', prefixo: true }
 ];
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {

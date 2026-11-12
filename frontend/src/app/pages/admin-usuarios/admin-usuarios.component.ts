@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, OnInit, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ActivatedRoute, ParamMap, Router } from '@angular/router';
+import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, Observable, catchError, map, switchMap, tap } from 'rxjs';
 import { AdminService } from '../../services/admin.service';
@@ -49,7 +49,7 @@ function filtroDaUrl(params: ParamMap): FiltroDeContas {
 @Component({
   selector: 'app-admin-usuarios',
   standalone: true,
-  imports: [LinkDeSenhaModalComponent, ExcluirContaModalComponent],
+  imports: [RouterLink, LinkDeSenhaModalComponent, ExcluirContaModalComponent],
   templateUrl: './admin-usuarios.component.html',
   styleUrls: ['./admin-usuarios.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush

@@ -72,7 +72,8 @@ describe('authInterceptor', () => {
   it.each([
     ['POST', '/auth/login'],
     ['POST', '/auth/patient-access'],
-    ['GET', `/auth/primeiro-acesso/${crypto.randomUUID()}`]
+    ['GET', `/auth/primeiro-acesso/${crypto.randomUUID()}`],
+    ['POST', `/auth/redefinir-senha/${crypto.randomUUID()}`]
   ])('não anexa o Bearer na rota pública %s %s', (metodo, caminho) => {
     http.request(metodo, `${API}${caminho}`, { body: {} }).subscribe();
     const pedido = controle.expectOne(`${API}${caminho}`);
@@ -86,6 +87,14 @@ describe('authInterceptor', () => {
     const pedido = controle.expectOne(url);
     expect(pedido.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
     pedido.flush({});
+  });
+
+  it('401 da redefinição de senha (link vencido) não mexe na sessão nem navega para o login', () => {
+    const erros = falhar(`${API}/auth/redefinir-senha/${crypto.randomUUID()}`, 401, 'POST');
+
+    expect(erros[0].status).toBe(401);
+    expect(auth.token()).toBe(token);
+    expect(router.navigate).not.toHaveBeenCalled();
   });
 
   it('com o token de onboarding no contexto, anexa esse Bearer no lugar do da sessão', () => {

@@ -205,6 +205,7 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 | `/` (início) | vai para `/agenda` | vai para `/agenda` | vai para `/portal` | vai para `/admin` |
 | Painel do administrador (`/admin`) | sem acesso | sem acesso | sem acesso | ✅ |
 | Usuários (`/admin/usuarios`) | sem acesso | sem acesso | sem acesso | ✅ |
+| Nova conta e edição de conta (`/admin/usuarios/novo`, `/admin/usuarios/:id/editar`) | sem acesso | sem acesso | sem acesso | ✅ |
 | Agenda (`/agenda`) — a mesma tela, três leituras | ✅ a própria | ✅ de todos os médicos | ✅ a própria | sem acesso |
 | Agendar (`/agendar`) | sem acesso | ✅ para um paciente | ✅ para si | sem acesso |
 | Buscar laudos (`/buscar-laudos`) | ✅ os próprios | sem acesso | sem acesso | sem acesso |
@@ -215,6 +216,7 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 | Meus exames do paciente (`/portal/exames`)¹ | sem acesso | sem acesso | ✅ | sem acesso |
 | Meus dados do paciente (`/portal/meus-dados`)¹ | sem acesso | sem acesso | ✅ | sem acesso |
 | Primeiro acesso do paciente (`/acesso/:token`), aberto **sem sessão** | vai para `/agenda` | vai para `/agenda` | vai para `/portal` | vai para `/admin` |
+| Redefinir a senha (`/redefinir-senha/:token`), aberto **sem sessão** | vai para `/agenda` | vai para `/agenda` | vai para `/portal` | vai para `/admin` |
 
 - **"Sem acesso"** é a tela `/sem-acesso`: "Seu perfil não tem acesso a esta área", com "Voltar ao início" — em vez de uma tela em branco ou de dados de outro perfil.
 - **A recepcionista** clica num paciente da lista e cai direto no formulário de cadastro: ela edita os dados do paciente, mas não vê laudos nem receitas.
@@ -274,13 +276,31 @@ A tela `pages/admin-usuarios` (só do administrador) lista as contas por `GET /a
 
 | Conta | Ações |
 |-------|-------|
-| Médico ou recepção | **Inativar** ou **Ativar** · **Gerar link de senha** (só ativa e sem senha) · **Excluir** |
+| Médico ou recepção | **Editar** · **Inativar** ou **Ativar** · **Gerar link de senha** (só ativa e sem senha) · **Excluir** |
 | Paciente | **Inativar** ou **Ativar** (o acesso dele nasce na ficha, pelo "Gerar acesso") |
 | Administrador | nenhuma: "Conta de administrador" |
 
 - **Inativar e ativar** trocam a linha pela resposta do servidor, sem recarregar a lista, e o foco fica no botão. Reativar uma conta sem senha volta a oferecer o **Gerar link de senha** e avisa que falta a senha: inativar invalida os links pendentes, então é preciso um link novo. Recusa do servidor (409, 400) aparece num alerta acima da lista.
 - **Gerar link de senha** abre um modal que pede `POST /admin/users/{id}/link-de-senha`: o e-mail mascarado, a validade (30 minutos) e o resultado do envio; o link com **Copiar** só aparece se o servidor o devolver (modo de demonstração). O 409 (conta com senha, inativa ou acima de 3 links na hora) e o 400 aparecem no próprio modal.
+- **Nova conta** fica no topo da lista e leva à criação (abaixo).
 - **Excluir, com dupla confirmação:** o primeiro passo explica que só se exclui conta sem nenhum registro e oferece **Inativar em vez disso**; o segundo pede o e-mail da conta, e o **Excluir** fica desabilitado até o digitado conferir (sem diferenciar maiúsculas e sem os espaços das pontas, a mesma conferência do servidor). O texto digitado vai como `confirmacao` no `DELETE /admin/users/{id}`. **204** tira a linha e leva o foco ao aviso "Conta de … excluída."; **400** aparece no modal; **409** (conta com registros) mostra o motivo e troca o **Excluir** por **Inativar a conta**. Fechar um modal devolve o foco ao botão que o abriu.
+
+### Criar e editar conta (`/admin/usuarios/novo` e `/admin/usuarios/:id/editar`, frontend)
+
+A tela `pages/admin-conta` serve aos dois endereços, só do administrador:
+
+- **Campos:** nome (2 a 100 caracteres) e e-mail; o **papel** só se escolhe ao criar — **Médico(a)** ou **Recepção** — e depois aparece em texto, porque não muda. Para o médico entram **especialidade**, **CRM** no formato `123456-SP` (de 4 a 7 números, hífen e a UF, conferido antes de enviar) e **duração da consulta**, de 10 a 240 minutos (padrão 30). A conta de recepção não leva nenhum desses três: os campos saem da tela e do pedido.
+- **Criar** (`POST /admin/users`): a conta nasce **sem senha**, e a tela abre a edição dela com o aviso "Conta criada sem senha" e o **Gerar link de senha** (o mesmo modal da lista).
+- **Editar** (`GET` e `PUT /admin/users/{id}`): manda nome e e-mail e, para o médico, especialidade, CRM e duração; o papel nunca vai no corpo. Salvo, mostra "Alterações salvas." na própria tela. O quadro **Acesso** mostra a situação (Ativo ou Inativo, Senha criada ou Sem senha) e oferece o link só para a conta ativa e sem senha; a inativa pede para ser ativada antes. Conta de paciente ou de administrador não abre formulário: a do paciente se edita pela ficha, e a de administrador não é alterada por aqui.
+- **Erros:** o **400** e o **409** mostram o texto do servidor (e-mail ou CRM de outra conta, médico sem CRM); o **422** diz qual campo o servidor recusou (o nome, o e-mail, o CRM ou a duração), sem repetir o valor.
+
+### Redefinir a senha (`/redefinir-senha/:token`, frontend)
+
+O link do e-mail — gerado pelo **Gerar link de senha** do administrador ou pelo "esqueci a senha" de uma conta de equipe sem senha — abre a tela pública `pages/redefinir-senha` (só sem sessão; quem já está logado vai para a própria tela inicial, como no primeiro acesso):
+
+- **Nova senha** e **confirmação**, conferidas antes de enviar: no mínimo 8 caracteres, no máximo 72 bytes UTF-8 (letras acentuadas ocupam 2) e as duas iguais.
+- `POST /auth/redefinir-senha/{token}` com `{"nova_senha"}`, sem token de sessão. **204** → "Senha definida, entre pelo login.", com o botão para o login, e o formulário é limpo na hora; **401** → "Link inválido ou expirado." (usado, vencido ou de conta inativa), sem levar ao login nem mexer em sessão; **422** → a regra da senha.
+- O token fica só na URL e no pedido: não aparece no título, no texto da tela, em mensagem de erro nem no console.
 
 ### O perfil do paciente em abas e a aba Exames (frontend)
 

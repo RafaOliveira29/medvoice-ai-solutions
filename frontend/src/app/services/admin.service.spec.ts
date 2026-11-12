@@ -116,6 +116,36 @@ describe('AdminService', () => {
       expect(terminou).toBe(true);
     });
 
+    it('lê uma conta pelo id', () => {
+      let recebida: AdminUser | undefined;
+      servico.verConta(6).subscribe(conta => (recebida = conta));
+      const pedido = controle.expectOne(`${API}/admin/users/6`);
+      pedido.flush(CONTA);
+
+      expect(pedido.request.method).toBe('GET');
+      expect(recebida).toEqual(CONTA);
+    });
+
+    it('cria a conta com POST no /admin/users', () => {
+      const nova = { name: 'Bruno Teixeira', email: 'bruno@exemplo.test', role: 'recepcionista' } as const;
+      servico.criarConta(nova).subscribe();
+      const pedido = controle.expectOne(`${API}/admin/users`);
+      pedido.flush({ ...CONTA, id: 20, role: 'recepcionista' }, { status: 201, statusText: 'Created' });
+
+      expect(pedido.request.method).toBe('POST');
+      expect(pedido.request.body).toEqual(nova);
+    });
+
+    it('edita a conta com PUT no /admin/users/{id}', () => {
+      const alteracao = { name: 'Dra. Fernanda Castro', email: 'fernanda@exemplo.test', crm: '345678-SP', specialty: 'pediatria', duracao_consulta_min: 40 } as const;
+      servico.editarConta(6, alteracao).subscribe();
+      const pedido = controle.expectOne(`${API}/admin/users/6`);
+      pedido.flush(CONTA);
+
+      expect(pedido.request.method).toBe('PUT');
+      expect(pedido.request.body).toEqual(alteracao);
+    });
+
     it('gera o link de senha com POST e devolve o envio', () => {
       let recebido: LinkDeSenha | undefined;
       servico.gerarLinkDeSenha(6).subscribe(envio => (recebido = envio));
