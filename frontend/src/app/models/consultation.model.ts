@@ -15,7 +15,7 @@ export interface Consultation {
   data: string;
   audio_path?: string;
   transcricao?: string;
-  laudo?: string;
+  laudo?: string | null;
   status: StatusConsulta;
   erro_detalhe?: CausaDoErro | null;
   origem: OrigemConsulta;
@@ -23,6 +23,8 @@ export interface Consultation {
   clinica_origem?: string | null;
   medico_externo?: string | null;
   data_documento?: string | null;
+  tem_arquivo?: boolean;
+  nome_original?: string | null;
   readonly verificacao_laudo?: VerificacaoLaudo | null;
 }
 
@@ -36,7 +38,7 @@ export interface NovoLaudoImportado {
   clinica_origem: string;
   medico_externo?: string;
   data_documento: string;
-  laudo: string;
+  arquivo: File;
 }
 
 export function ehImportado(consulta: Pick<Consultation, 'origem'>): boolean {

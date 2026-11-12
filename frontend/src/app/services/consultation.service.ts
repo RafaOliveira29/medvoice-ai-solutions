@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { BaseService } from './base.service';
 import { Consultation, NovaConsulta, NovoLaudoImportado } from '../models/consultation.model';
 import { semRedirecionarEm401 } from '../interceptors/contexto-http';
+import { formularioDoLaudoImportado } from '../utils/arquivo-pdf';
 import { Observable } from 'rxjs';
 
 @Injectable({
@@ -22,7 +23,11 @@ export class ConsultationService extends BaseService {
   }
 
   importarLaudo(pacienteId: number, laudo: NovoLaudoImportado): Observable<Consultation> {
-    return this.http.post<Consultation>(`${this.apiUrl}/patients/${pacienteId}/consultations/import`, laudo, { context: semRedirecionarEm401() });
+    return this.http.post<Consultation>(`${this.apiUrl}/patients/${pacienteId}/consultations/import`, formularioDoLaudoImportado(laudo), { context: semRedirecionarEm401() });
+  }
+
+  arquivoDoLaudo(consultationId: number): Observable<Blob> {
+    return this.http.get(`${this.apiUrl}/consultations/${consultationId}/arquivo`, { responseType: 'blob' });
   }
 
   uploadConsultationAudio(consultationId: number, audioBlob: Blob): Observable<Consultation> {

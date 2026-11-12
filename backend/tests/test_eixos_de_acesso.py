@@ -15,6 +15,7 @@ from app.services.auth_token import MENSAGEM_LINK_INVALIDO
 from app.services.consultation import ConsultationService
 from app.services.policies import MENSAGEM_AGENDA_DE_OUTRO_MEDICO, MENSAGEM_RESULTADO_NAO_ENCONTRADO
 from tests.conftest import vincular_conta_do_paciente
+from tests.laudo_importado import importar_laudo_pdf
 from tests.pdf_sintetico import pdf_com_texto
 from tests.test_politicas import usuario
 from tests.test_rotas_protegidas import ROTAS_DE_ONBOARDING, ROTAS_PUBLICAS
@@ -48,7 +49,15 @@ def prontuario(cliente_medico: TestClient, pasta_de_documentos: Path) -> dict[st
     resultado = cliente_medico.post(
         f"/patients/{paciente}/exam-results", files={"file": ("hemograma.pdf", pdf_com_texto("Hemograma"), "application/pdf")}
     ).json()["id"]
-    return {"paciente": paciente, "consulta": consulta, "receita": receita, "pedido": pedido, "resultado": resultado}
+    importado = importar_laudo_pdf(cliente_medico, paciente)
+    return {
+        "paciente": paciente,
+        "consulta": consulta,
+        "receita": receita,
+        "pedido": pedido,
+        "resultado": resultado,
+        "importado": importado,
+    }
 
 @pytest.fixture
 def sem_pipeline(pasta_de_audios: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
@@ -60,7 +69,9 @@ def caminho_concreto(path: str) -> str:
 
 def estado_do_prontuario() -> list[tuple[object, ...]]:
     with engine.connect() as conexao:
-        consultas = conexao.execute(text("SELECT id, laudo, status, audio_path FROM consultations ORDER BY id")).all()
+        consultas = conexao.execute(
+            text("SELECT id, laudo, status, audio_path, arquivo FROM consultations ORDER BY id")
+        ).all()
         receitas = conexao.execute(text("SELECT id, titulo, conteudo FROM prescriptions ORDER BY id")).all()
         pedidos = conexao.execute(text("SELECT id, indicacao_clinica FROM exam_requests ORDER BY id")).all()
         exames = conexao.execute(text("SELECT id, descricao FROM exam_request_items ORDER BY id")).all()
@@ -119,6 +130,8 @@ def test_anonimo_recebe_401(client: TestClient, metodo: str, path: str) -> None:
         ("recepcionista", "POST", "/patients/{paciente}/consultations/import"),
         ("recepcionista", "GET", "/consultations/{consulta}"),
         ("recepcionista", "GET", "/consultations/{consulta}/audio"),
+        ("recepcionista", "GET", "/consultations/{importado}/arquivo"),
+        ("paciente", "GET", "/consultations/{importado}/arquivo"),
         ("recepcionista", "GET", "/consultations/busca?termo=lombar"),
         ("paciente", "GET", "/patients/"),
         ("paciente", "GET", "/patients/{paciente}/consultations"),
@@ -155,7 +168,14 @@ def test_papel_errado_recebe_403(
 # conteúdo clínico de verdade no banco, com ids reais: o administrador recebe 403 e nada muda
 ROTAS_CLINICAS_DO_ADMINISTRADOR = [
     ("GET", "/patients/{paciente}/consultations", {}),
-    ("POST", "/patients/{paciente}/consultations/import", {"json": {"laudo": "Laudo importado"}}),
+    (
+        "POST",
+        "/patients/{paciente}/consultations/import",
+        {
+            "data": {"titulo": "Laudo", "clinica_origem": "Outra", "data_documento": "2026-01-05"},
+            "files": {"file": ("laudo.pdf", pdf_com_texto("Laudo importado"), "application/pdf")},
+        },
+    ),
     ("GET", "/patients/{paciente}/prescriptions", {}),
     ("GET", "/patients/{paciente}/exam-requests", {}),
     ("GET", "/patients/{paciente}/exam-results", {}),
@@ -167,6 +187,9 @@ ROTAS_CLINICAS_DO_ADMINISTRADOR = [
     ("DELETE", "/consultations/{consulta}", {}),
     ("GET", "/consultations/{consulta}/audio", {}),
     ("POST", "/consultations/{consulta}/audio", {"files": {"file": ("gravacao.webm", BLOB_SINTETICO, "audio/webm")}}),
+    ("GET", "/consultations/{importado}", {}),
+    ("GET", "/consultations/{importado}/arquivo", {}),
+    ("DELETE", "/consultations/{importado}", {}),
     ("GET", "/consultations/{consulta}/prescriptions", {}),
     ("GET", "/consultations/busca?termo=lombar", {}),
     ("GET", "/prescriptions/", {}),
@@ -223,6 +246,7 @@ def test_administrador_recebe_403_no_conteudo_clinico_real_e_nada_muda(
     [
         ("PUT", "/consultations/{consulta}", {"json": {"laudo": "alterado por outro medico"}}),
         ("DELETE", "/consultations/{consulta}", {}),
+        ("DELETE", "/consultations/{importado}", {}),
         ("POST", "/consultations/{consulta}/audio", {"files": {"file": ("gravacao.webm", BLOB_SINTETICO, "audio/webm")}}),
         ("PUT", "/prescriptions/{receita}", {"json": {"titulo": "Alterada por outro medico"}}),
         ("DELETE", "/prescriptions/{receita}", {}),
@@ -231,7 +255,7 @@ def test_administrador_recebe_403_no_conteudo_clinico_real_e_nada_muda(
         ("DELETE", "/exam-results/{resultado}", {}),
     ],
     ids=[
-        "editar-consulta", "excluir-consulta", "enviar-audio", "editar-receita", "excluir-receita",
+        "editar-consulta", "excluir-consulta", "excluir-importado", "enviar-audio", "editar-receita", "excluir-receita",
         "editar-pedido", "excluir-pedido", "excluir-resultado",
     ],
 )
@@ -250,7 +274,13 @@ def test_medico_nao_dono_recebe_o_404_do_inexistente(
     resposta = cliente_outro_medico.request(metodo, path.format(**prontuario), **argumentos)
     inexistente = cliente_outro_medico.request(
         metodo,
-        path.format(consulta=ID_INEXISTENTE, receita=ID_INEXISTENTE, pedido=ID_INEXISTENTE, resultado=ID_INEXISTENTE),
+        path.format(
+            consulta=ID_INEXISTENTE,
+            importado=ID_INEXISTENTE,
+            receita=ID_INEXISTENTE,
+            pedido=ID_INEXISTENTE,
+            resultado=ID_INEXISTENTE,
+        ),
         **argumentos,
     )
 
@@ -271,10 +301,12 @@ def test_medico_nao_dono_recebe_o_404_do_inexistente(
         "/exam-results/{resultado}",
         "/exam-results/{resultado}/arquivo",
         "/patients/{paciente}/exam-results",
+        "/consultations/{importado}",
+        "/consultations/{importado}/arquivo",
     ],
     ids=[
         "consulta", "receita", "pedido", "historico", "pedidos-do-paciente", "resultado", "arquivo-do-resultado",
-        "resultados-do-paciente",
+        "resultados-do-paciente", "laudo-importado", "pdf-do-laudo-importado",
     ],
 )
 def test_medico_nao_dono_le_o_prontuario_da_clinica(

@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.dependencies.auth import require_paciente
 from app.models.exam_result import ExamResult
-from app.routers.exam_result import resposta_do_pdf
+from app.routers.exam_result import nome_do_resultado
+from app.utils.documento import resposta_do_pdf
 from app.schemas.appointment import AppointmentResponse, AppointmentStatusUpdate, MeAppointmentCreate
 from app.schemas.auth import CurrentUser
 from app.schemas.exam_result import MeExamResultResponse, TituloDoResultado
@@ -65,7 +66,7 @@ def read_my_exam_result_file(
     exam_result_id: int, usuario: CurrentUser = Depends(require_paciente), db: Session = Depends(get_db)
 ) -> FileResponse:
     caminho = ExamResultService(db).arquivo_da_sessao(exam_result_id, usuario)
-    return resposta_do_pdf(caminho, exam_result_id)
+    return resposta_do_pdf(caminho, nome_do_resultado(exam_result_id))
 
 # rota de ação com id: o service confere o id contra o prontuário da sessão, e o de outro paciente é 404
 @router.delete("/exam-results/{exam_result_id}", status_code=status.HTTP_204_NO_CONTENT)
