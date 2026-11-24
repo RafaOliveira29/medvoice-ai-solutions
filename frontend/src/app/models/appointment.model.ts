@@ -27,6 +27,23 @@ export const ROTULO_STATUS_AGENDAMENTO: Record<StatusAgendamento, string> = {
 // Cancelado e falta não ocupam o médico: a contagem de qualquer visão da agenda soma só o que ocupa ou aconteceu.
 export const CONTAM_NA_AGENDA: readonly StatusAgendamento[] = ['agendado', 'confirmado', 'realizado'];
 
+export type ResumoDaAgenda = Record<StatusAgendamento, number>;
+
+export interface ContadorDoResumo {
+  status: StatusAgendamento;
+  rotulo: string;
+  singular: string;
+  plural: string;
+}
+
+export const ORDEM_DO_RESUMO: readonly ContadorDoResumo[] = [
+  { status: 'realizado', rotulo: 'Realizadas', singular: 'consulta realizada', plural: 'consultas realizadas' },
+  { status: 'faltou', rotulo: 'Faltantes', singular: 'falta', plural: 'faltas' },
+  { status: 'agendado', rotulo: 'Agendadas', singular: 'consulta agendada', plural: 'consultas agendadas' },
+  { status: 'confirmado', rotulo: 'Confirmadas', singular: 'consulta confirmada', plural: 'consultas confirmadas' },
+  { status: 'cancelado', rotulo: 'Canceladas', singular: 'consulta cancelada', plural: 'consultas canceladas' }
+];
+
 export function quantosAgendamentos(quantidade: number): string {
   return quantidade === 1 ? '1 agendamento' : `${quantidade} agendamentos`;
 }

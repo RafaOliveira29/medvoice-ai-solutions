@@ -187,4 +187,19 @@ describe('AppointmentService', () => {
     expect(Object.keys(pedido.request.body as object)).toEqual(['inicio']);
     expect(recebido?.inicio).toBe('2026-11-09T16:30:00Z');
   });
+
+  it.each(['medico', 'recepcionista'] as const)('%s lê o resumo do paciente em /appointments/resumo só com o paciente_id', papel => {
+    const resumo = { agendado: 2, confirmado: 1, realizado: 7, faltou: 3, cancelado: 0 };
+    let recebido: unknown;
+
+    servicoDo(papel).resumo(9).subscribe(r => (recebido = r));
+    const pedido = controle.expectOne(req => req.url === `${API}/appointments/resumo`);
+    pedido.flush(resumo);
+
+    expect(pedido.request.method).toBe('GET');
+    expect(pedido.request.params.keys()).toEqual(['paciente_id']);
+    expect(pedido.request.params.get('paciente_id')).toBe('9');
+    expect(pedido.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
+    expect(recebido).toEqual(resumo);
+  });
 });

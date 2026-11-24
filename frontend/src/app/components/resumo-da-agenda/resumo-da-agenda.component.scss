@@ -1,0 +1,115 @@
+@use '../status-agendamento' as status;
+
+:host {
+  display: block;
+  container: resumo-da-agenda / inline-size;
+}
+
+.resumo {
+  padding: var(--mv-esp-4) var(--mv-esp-5);
+}
+
+.resumo__titulo {
+  margin-bottom: var(--mv-esp-3);
+  color: var(--mv-cor-marinho);
+  font-size: var(--mv-texto-md);
+  font-weight: var(--mv-peso-titulo);
+}
+
+.resumo__estado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mv-esp-3);
+  color: var(--mv-cor-texto-suave);
+  font-size: var(--mv-texto-sm);
+}
+
+.resumo__estado--erro p {
+  color: var(--mv-cor-perigo);
+}
+
+.resumo__lista {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--mv-esp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.resumo__contador {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas:
+    'icone numero'
+    'rotulo rotulo';
+  align-items: center;
+  gap: var(--mv-esp-1) var(--mv-esp-2);
+  min-height: 2.75rem;
+  height: 100%;
+  padding: var(--mv-esp-3);
+  border: 1px solid var(--mv-cor-borda);
+  border-radius: var(--mv-raio-md);
+  background: var(--mv-cor-superficie);
+  color: var(--mv-cor-texto);
+  text-decoration: none;
+  transition: border-color 0.2s, background-color 0.2s;
+
+  &:hover {
+    border-color: var(--mv-cor-primaria);
+    background: var(--mv-cor-primaria-suave);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--mv-foco);
+  }
+
+  @each $status, $cores in status.$cor-do-status {
+    &.is-#{$status} .resumo__icone {
+      background: status.fundo($cores);
+      color: status.cor($cores);
+    }
+  }
+}
+
+.resumo__icone {
+  grid-area: icone;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: var(--mv-raio-redondo);
+
+  svg {
+    width: 1rem;
+    height: 1rem;
+  }
+}
+
+.resumo__numero {
+  grid-area: numero;
+  color: var(--mv-cor-marinho);
+  font-size: var(--mv-texto-xl);
+  font-weight: var(--mv-peso-titulo);
+  line-height: 1.1;
+}
+
+.resumo__rotulo {
+  grid-area: rotulo;
+  color: var(--mv-cor-texto-suave);
+  font-size: var(--mv-texto-sm);
+  font-weight: var(--mv-peso-medio);
+}
+
+@container resumo-da-agenda (max-width: 640px) {
+  .resumo {
+    padding: var(--mv-esp-4);
+  }
+
+  .resumo__lista {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
