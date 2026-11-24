@@ -4,13 +4,14 @@
       <h1>Usuários</h1>
       <p class="mv-cabecalho-pagina__subtitulo">Contas de acesso ao sistema. Pacientes ganham acesso pela ficha; aqui a conta deles só é ativada ou inativada.</p>
     </div>
-    <div class="mv-cabecalho-pagina__acoes">
-      <a routerLink="/admin/usuarios/novo" class="mv-botao mv-botao--primario usuarios__nova">
-        <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
-        Nova conta
-      </a>
-    </div>
   </header>
+
+  <div class="mv-acao-pagina">
+    <a routerLink="/admin/usuarios/novo" class="mv-botao mv-botao--primario usuarios__nova">
+      <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+      Nova conta
+    </a>
+  </div>
 
   <div class="usuarios__filtros">
     <div class="mv-abas usuarios__abas" role="tablist" aria-label="Papel das contas" (keydown)="aoTeclarNaAba($event)">

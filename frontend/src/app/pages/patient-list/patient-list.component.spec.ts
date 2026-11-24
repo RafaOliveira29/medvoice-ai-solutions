@@ -128,6 +128,82 @@ describe('PatientListComponent', () => {
     expect(botao('Anterior')!.disabled).toBe(false);
   });
 
+  function seletorPorPagina(): HTMLSelectElement | null {
+    return tela().querySelector<HTMLSelectElement>('.mv-paginacao__por-pagina select');
+  }
+
+  function escolherPorPagina(valor: string): void {
+    const seletor = seletorPorPagina()!;
+    seletor.value = valor;
+    seletor.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+  }
+
+  it('com até 10 pacientes não há seletor Por página', () => {
+    responder(pagina(10));
+    expect(seletorPorPagina()).toBeNull();
+  });
+
+  it('o seletor Por página aparece com mais de 10 pacientes, com 10, 20, 50 e 100 e o 20 escolhido', () => {
+    responder(pagina(11));
+    const seletor = seletorPorPagina()!;
+    expect(Array.from(seletor.options).map(opcao => opcao.textContent?.trim())).toEqual(['10', '20', '50', '100']);
+    expect(seletor.value).toBe('20');
+    expect(tela().querySelector('.mv-paginacao__por-pagina span')?.textContent?.trim()).toBe('Por página');
+  });
+
+  it('trocar o tamanho volta para a primeira página e mantém o termo', () => {
+    responder(pagina(200));
+    digitarEEsperar('ana');
+    responder(pagina(120));
+    clicar('Próxima');
+    expect(parametros(responder(pagina(120, 20))).offset).toBe('20');
+
+    escolherPorPagina('50');
+
+    const requisicao = responder(pagina(120, 0, 50));
+    expect(parametros(requisicao)).toEqual({ termo: 'ana', limit: '50', offset: '0' });
+    expect(resumo()).toBe('1–50 de 120 pacientes');
+    expect(botao('Anterior')?.disabled).toBe(true);
+  });
+
+  it('as páginas seguintes andam no tamanho escolhido, e os botões somem quando tudo cabe numa página', () => {
+    responder(pagina(25));
+    escolherPorPagina('10');
+    responder(pagina(25, 0, 10));
+
+    clicar('Próxima');
+    expect(parametros(responder(pagina(25, 10, 10)))).toEqual({ termo: null, limit: '10', offset: '10' });
+    clicar('Próxima');
+    responder(pagina(25, 20, 5));
+    expect(resumo()).toBe('21–25 de 25 pacientes');
+    expect(botao('Próxima')?.disabled).toBe(true);
+
+    escolherPorPagina('50');
+    responder(pagina(25, 0, 25));
+    expect(botao('Próxima')).toBeNull();
+  });
+
+  it('escolher o mesmo tamanho não pede de novo', () => {
+    responder(pagina(30));
+    escolherPorPagina('20');
+
+    controle.expectNone(() => true);
+  });
+
+  it('com 10 por página, a página que deixou de existir volta para a última de 10 em 10', () => {
+    responder(pagina(40));
+    escolherPorPagina('10');
+    responder(pagina(40, 0, 10));
+    clicar('Próxima');
+    responder(pagina(40, 10, 10));
+    clicar('Próxima');
+
+    responder({ total: 15, resultados: [] });
+
+    expect(parametros(responder(pagina(15, 10, 5)))).toEqual({ termo: null, limit: '10', offset: '10' });
+  });
+
   it('busca o nome no servidor só depois da pausa na digitação, sem os espaços das pontas', () => {
     responder(pagina(3));
 
@@ -265,6 +341,20 @@ describe('PatientListComponent', () => {
     expect(window.location.href).not.toContain('helena');
   });
 
+  it('segue a ordem título, Novo Paciente e busca, com o cabeçalho só com o título', () => {
+    responder(pagina(3));
+
+    const cabecalho = tela().querySelector('.mv-cabecalho-pagina');
+    const novo = tela().querySelector('.mv-acao-pagina a[href="/patients/new"]');
+    const busca = tela().querySelector('.search-box');
+
+    expect(cabecalho?.querySelector('a, input')).toBeNull();
+    expect(novo?.textContent?.trim()).toBe('Novo Paciente');
+    expect(seguido(cabecalho, novo)).toBe(true);
+    expect(seguido(novo, busca)).toBe(true);
+    expect(busca?.closest('.mv-acao-pagina, .mv-cabecalho-pagina')).toBeNull();
+  });
+
   it('o campo não aceita termo maior que o do servidor', () => {
     responder(pagina(3));
 
@@ -334,3 +424,7 @@ describe('PatientListComponent como administrador', () => {
     expect(tela().querySelectorAll('.clickable-row').length).toBe(2);
   });
 });
+
+function seguido(antes: Element | null, depois: Element | null): boolean {
+  return !!antes && !!depois && (antes.compareDocumentPosition(depois) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+}

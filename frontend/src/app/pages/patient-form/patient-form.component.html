@@ -42,6 +42,10 @@
     </div>
   </header>
 
+  @if (recepcao && pacienteSalvo() && patientId; as id) {
+    <app-resumo-da-agenda class="form-resumo" [pacienteId]="id" />
+  }
+
   <div class="mv-estado" *ngIf="isLoading()">
     <div class="mv-carregador"></div>
     <p>Carregando dados do paciente...</p>

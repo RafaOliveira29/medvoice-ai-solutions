@@ -20,6 +20,7 @@ from app.services.policies import (
     assert_pode_anexar_resultado,
     assert_pode_excluir_resultado,
     assert_pode_liberar_acesso,
+    assert_pode_reagendar,
     assert_pode_ver_cadastro,
     assert_pode_ver_consulta,
     assert_pode_ver_paciente,
@@ -197,6 +198,14 @@ def test_paciente_nao_libera_acesso_nem_o_proprio() -> None:
     with pytest.raises(ForbiddenError):
         assert_pode_liberar_acesso(usuario(Papel.PACIENTE, patient_id=PRONTUARIO_DO_PACIENTE))
 
+def test_so_a_recepcao_reagenda() -> None:
+    assert assert_pode_reagendar(usuario(Papel.RECEPCIONISTA)) is None
+
+@pytest.mark.parametrize("papel", [Papel.MEDICO, Papel.PACIENTE, Papel.ADMINISTRADOR])
+def test_quem_nao_e_recepcao_nunca_reagenda(papel: Papel) -> None:
+    with pytest.raises(ForbiddenError):
+        assert_pode_reagendar(usuario(papel, patient_id=PRONTUARIO_DO_PACIENTE if papel is Papel.PACIENTE else None))
+
 def test_o_prontuario_do_portal_vem_da_sessao_do_paciente() -> None:
     assert prontuario_da_sessao(usuario(Papel.PACIENTE, patient_id=PRONTUARIO_DO_PACIENTE)) == PRONTUARIO_DO_PACIENTE
 
@@ -230,6 +239,7 @@ POLITICAS_CLINICAS: dict[str, Callable[[], object]] = {
     ),
     "prontuario-do-portal": lambda: prontuario_da_sessao(ADMINISTRADOR),
     "liberar-acesso": lambda: assert_pode_liberar_acesso(ADMINISTRADOR),
+    "reagendar": lambda: assert_pode_reagendar(ADMINISTRADOR),
     "ver-paciente-pelo-prontuario": lambda: assert_pode_ver_paciente(ADMINISTRADOR, PRONTUARIO_DO_PACIENTE),
 }
 

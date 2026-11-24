@@ -3,7 +3,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { BaseService } from './base.service';
 import { AuthService } from './auth.service';
-import { Appointment, StatusPorAcao } from '../models/appointment.model';
+import { Appointment, ResumoDaAgenda, StatusPorAcao } from '../models/appointment.model';
 import { StatusAgendamento } from '../models/enums';
 
 export const LIMITE_DA_LISTA_DO_PACIENTE = 50;
@@ -55,6 +55,19 @@ export class AppointmentService extends BaseService {
 
   mudarStatus(id: number, status: StatusPorAcao): Observable<Appointment> {
     return this.http.patch<Appointment>(`${this.base()}/${id}/status`, { status });
+  }
+
+  // Reagendar é só da recepção: sempre a rota da equipe, e o corpo leva só o início, porque médico e paciente não mudam.
+  buscar(id: number): Observable<Appointment> {
+    return this.http.get<Appointment>(`${this.apiUrl}/appointments/${id}`);
+  }
+
+  reagendar(id: number, inicio: string): Observable<Appointment> {
+    return this.http.patch<Appointment>(`${this.apiUrl}/appointments/${id}/horario`, { inicio });
+  }
+
+  resumo(pacienteId: number): Observable<ResumoDaAgenda> {
+    return this.http.get<ResumoDaAgenda>(`${this.apiUrl}/appointments/resumo`, { params: { paciente_id: pacienteId } });
   }
 
   // O paciente só lê e altera o que é dele pelo /me, sem id de paciente na URL.

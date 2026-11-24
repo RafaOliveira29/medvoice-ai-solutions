@@ -5,6 +5,7 @@ import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angul
 import { provideEnvironmentNgxMask } from 'ngx-mask';
 import { PatientFormComponent } from './patient-form.component';
 import { Patient } from '../../models/patient.model';
+import { Papel } from '../../models/enums';
 import { environment } from '../../../environments/environment';
 
 const API = environment.apiUrl;
@@ -260,5 +261,87 @@ describe('PatientFormComponent como administrador', () => {
 
     expect(elemento('.modal-aviso')?.textContent).toContain('Não foi possível conectar ao servidor');
     expect(botaoDoModal('Excluir ficha')?.disabled).toBe(false);
+  });
+});
+
+describe('PatientFormComponent — contadores da agenda por papel', () => {
+  let fixture: ComponentFixture<PatientFormComponent>;
+  let controle: HttpTestingController;
+  const URL_DO_RESUMO = `${API}/appointments/resumo`;
+  const RESUMO = { agendado: 2, confirmado: 1, realizado: 6, faltou: 3, cancelado: 4 };
+
+  async function abrir(papel: Papel, id: string | null): Promise<void> {
+    const usuario = { id: 3, name: 'Conta de teste', email: `${papel}@medvoice.local`, role: papel, specialty: null, patient_id: null };
+    sessionStorage.setItem('medvoice-sessao', JSON.stringify({ access_token: crypto.randomUUID(), usuario }));
+    TestBed.configureTestingModule({
+      imports: [PatientFormComponent],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideEnvironmentNgxMask(),
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap(id === null ? {} : { id }) } } }
+      ]
+    });
+    controle = TestBed.inject(HttpTestingController);
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    fixture = TestBed.createComponent(PatientFormComponent);
+    await fixture.whenStable();
+  }
+
+  function resumoNaTela(): HTMLElement | null {
+    return (fixture.nativeElement as HTMLElement).querySelector('app-resumo-da-agenda');
+  }
+
+  afterEach(() => {
+    controle.verify();
+    sessionStorage.clear();
+  });
+
+  it('a recepção, na edição, vê os contadores do paciente depois que a ficha chega, com os links para a agenda filtrada', async () => {
+    await abrir('recepcionista', '42');
+    controle.expectNone(req => req.url === URL_DO_RESUMO);
+
+    controle.expectOne(`${API}/patients/42`).flush(MARIA);
+    await fixture.whenStable();
+    const pedido = controle.expectOne(req => req.url === URL_DO_RESUMO);
+    expect(pedido.request.params.get('paciente_id')).toBe('42');
+    pedido.flush(RESUMO);
+    await fixture.whenStable();
+
+    const links = Array.from(resumoNaTela()?.querySelectorAll<HTMLAnchorElement>('a.resumo__contador') ?? []);
+    expect(resumoNaTela()?.querySelector('h2')?.textContent?.trim()).toBe('Consultas na agenda');
+    expect(links.map(link => link.getAttribute('href'))).toEqual([
+      '/agenda?paciente=42&status=realizado',
+      '/agenda?paciente=42&status=faltou',
+      '/agenda?paciente=42&status=agendado',
+      '/agenda?paciente=42&status=confirmado',
+      '/agenda?paciente=42&status=cancelado'
+    ]);
+  });
+
+  it('a recepção não pede o resumo de uma ficha que não existe', async () => {
+    await abrir('recepcionista', '99');
+    controle.expectOne(`${API}/patients/99`).flush({ detail: 'Paciente não encontrado' }, { status: 404, statusText: 'Not Found' });
+    await fixture.whenStable();
+
+    controle.expectNone(req => req.url === URL_DO_RESUMO);
+    expect(resumoNaTela()).toBeNull();
+  });
+
+  it('a recepção, no cadastro novo, não tem contadores', async () => {
+    await abrir('recepcionista', null);
+
+    controle.expectNone(req => req.url === URL_DO_RESUMO);
+    expect(resumoNaTela()).toBeNull();
+  });
+
+  it.each(['administrador', 'medico'] as const)('%s, na edição, não vê os contadores e não faz nenhum GET do resumo', async papel => {
+    await abrir(papel, '42');
+    controle.expectOne(`${API}/patients/42`).flush(MARIA);
+    await fixture.whenStable();
+
+    controle.expectNone(req => req.url === URL_DO_RESUMO);
+    expect(resumoNaTela()).toBeNull();
   });
 });

@@ -289,7 +289,7 @@ describe('ConsultationSearchComponent', () => {
 
       tela().querySelector<HTMLAnchorElement>('a.resultado')!.click();
 
-      expect(router.serializeUrl(navegar.mock.calls[0][0] as UrlTree)).toBe('/patients/42/consultations/77/report');
+      expect(router.serializeUrl(navegar.mock.calls[0][0] as UrlTree)).toBe('/patients/42/consultations/77/report?origem=busca');
     });
 
     it.each([
@@ -310,7 +310,7 @@ describe('ConsultationSearchComponent', () => {
 
   describe('o texto da tela', () => {
     it('diz que a busca é só nos laudos do próprio médico', () => {
-      expect(tela().querySelector('.busca__topo')?.textContent).toContain('Só aparecem laudos registrados por você.');
+      expect(tela().querySelector('.busca__nota')?.textContent).toContain('Só aparecem laudos registrados por você.');
     });
 
     it('não sugere que varre a clínica inteira', () => {
@@ -320,7 +320,10 @@ describe('ConsultationSearchComponent', () => {
   });
 
   describe('voltar à busca', () => {
+    // Volta pelo caminho do critério: abre um resultado (sem navegar de verdade) e depois retorna à tela.
     function abrirDeNovo(): void {
+      vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+      tela().querySelector<HTMLAnchorElement>('a.resultado')?.click();
       fixture.destroy();
       fixture = TestBed.createComponent(ConsultationSearchComponent);
       fixture.detectChanges();
@@ -366,6 +369,36 @@ describe('ConsultationSearchComponent', () => {
       expect(tela().querySelector<HTMLInputElement>('input')?.value).toBe('');
       expect(tela().querySelector('.busca__aviso--inicial')).not.toBeNull();
       controle.expectNone(URL_DA_BUSCA);
+    });
+
+    it('sair sem abrir um resultado (pelo menu, por exemplo) faz a volta começar vazia', () => {
+      buscarComResultado([DE_IA]);
+
+      fixture.destroy();
+      fixture = TestBed.createComponent(ConsultationSearchComponent);
+      fixture.detectChanges();
+
+      expect(tela().querySelector<HTMLInputElement>('input')?.value).toBe('');
+      expect(tela().querySelector('.busca__aviso--inicial')).not.toBeNull();
+      controle.expectNone(URL_DA_BUSCA);
+    });
+
+    it('o topo diz que a busca procura em laudos e em resultados de exame', () => {
+      expect(tela().querySelector('h1')?.textContent?.trim()).toBe('Buscar em laudos e exames');
+      expect(tela().querySelector('.busca__onde')?.textContent?.trim()).toBe(
+        'Procure uma palavra nos seus laudos ou no texto dos resultados de exame em PDF.'
+      );
+    });
+
+    it('o cabeçalho é o padrão, sem ação, e a nota da aba fica abaixo das abas, antes do campo', () => {
+      const cabecalho = tela().querySelector('.mv-cabecalho-pagina');
+      const nota = tela().querySelector('.busca__nota');
+
+      expect(cabecalho?.querySelector('h1')?.textContent?.trim()).toBe('Buscar em laudos e exames');
+      expect(cabecalho?.querySelector('a, button, .busca__nota')).toBeNull();
+      expect(nota?.closest('[role="tabpanel"]')).not.toBeNull();
+      expect(seguido(tela().querySelector('[role="tablist"]'), nota)).toBe(true);
+      expect(seguido(nota, tela().querySelector('.busca__campo'))).toBe(true);
     });
 
     it('apagar o termo faz a volta começar vazia', () => {
@@ -442,7 +475,7 @@ describe('ConsultationSearchComponent', () => {
     it('o texto do topo diz o escopo de cada busca', () => {
       trocarPara(1);
 
-      const topo = tela().querySelector('.busca__topo')?.textContent ?? '';
+      const topo = tela().querySelector('.busca__nota')?.textContent ?? '';
       expect(topo).toContain('PDFs de resultado de exame');
       expect(topo).toContain('consulta ou pedido de exame seu');
       expect(topo).toContain('PDF sem texto');
@@ -522,6 +555,8 @@ describe('ConsultationSearchComponent', () => {
 
     it('voltar à tela reabre na mesma aba, com o termo e a busca refeita nos resultados de exame', () => {
       buscarExames([FERRITINA]);
+      vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+      tela().querySelector<HTMLAnchorElement>('a.resultado--exame')!.click();
 
       fixture.destroy();
       fixture = TestBed.createComponent(ConsultationSearchComponent);
@@ -536,3 +571,7 @@ describe('ConsultationSearchComponent', () => {
     });
   });
 });
+
+function seguido(antes: Element | null, depois: Element | null): boolean {
+  return !!antes && !!depois && (antes.compareDocumentPosition(depois) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+}

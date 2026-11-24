@@ -1,6 +1,5 @@
 import { inject } from '@angular/core';
 import { Routes } from '@angular/router';
-import { PatientFormComponent } from './pages/patient-form/patient-form.component';
 import { ConsultationStartComponent } from './pages/consultation-start/consultation-start.component';
 import { ConsultationRecordingComponent } from './pages/consultation-recording/consultation-recording.component';
 import { ConsultationProcessingComponent } from './pages/consultation-processing/consultation-processing.component';
@@ -15,6 +14,7 @@ const administrador = papelGuard('administrador');
 const cadastro = papelGuard('medico', 'recepcionista', 'administrador');
 const receituario = () => import('./pages/prescription-form/prescription-form.component').then(m => m.PrescriptionFormComponent);
 const adminConta = () => import('./pages/admin-conta/admin-conta.component').then(m => m.AdminContaComponent);
+const fichaDoPaciente = () => import('./pages/patient-form/patient-form.component').then(m => m.PatientFormComponent);
 const primeiroAcesso = () => import('./pages/primeiro-acesso/primeiro-acesso.component').then(m => m.PrimeiroAcessoComponent);
 
 export const routes: Routes = [
@@ -56,6 +56,11 @@ export const routes: Routes = [
     canActivate: [papelGuard('paciente', 'recepcionista')]
   },
   {
+    path: 'agenda/:id/reagendar',
+    loadComponent: () => import('./pages/reagendar/reagendar.component').then(m => m.ReagendarComponent),
+    canActivate: [papelGuard('recepcionista')]
+  },
+  {
     path: 'perfil',
     loadComponent: () => import('./pages/meu-perfil/meu-perfil.component').then(m => m.MeuPerfilComponent),
     canActivate: [papelGuard('medico', 'recepcionista')]
@@ -87,8 +92,8 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/patient-list/patient-list.component').then(m => m.PatientListComponent),
     canActivate: [cadastro]
   },
-  { path: 'patients/new', component: PatientFormComponent, canActivate: [cadastro] },
-  { path: 'patients/edit/:id', component: PatientFormComponent, canActivate: [cadastro] },
+  { path: 'patients/new', loadComponent: fichaDoPaciente, canActivate: [cadastro] },
+  { path: 'patients/edit/:id', loadComponent: fichaDoPaciente, canActivate: [cadastro] },
   {
     path: 'patients/:id',
     loadComponent: () => import('./pages/patient-profile/patient-profile.component').then(m => m.PatientProfileComponent),

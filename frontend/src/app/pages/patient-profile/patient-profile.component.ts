@@ -11,6 +11,7 @@ import { Prescription } from '../../models/prescription.model';
 import { forkJoin, catchError, of } from 'rxjs';
 import { ConsultationCardComponent } from '../../components/consultation-card/consultation-card.component';
 import { ExamesDoPacienteComponent } from '../../components/exames-do-paciente/exames-do-paciente.component';
+import { ResumoDaAgendaComponent } from '../../components/resumo-da-agenda/resumo-da-agenda.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { indiceDestino } from '../../utils/abas';
 
@@ -25,7 +26,7 @@ export const ABAS: ReadonlyArray<{ valor: Aba; rotulo: string }> = [
 @Component({
   selector: 'app-patient-profile',
   standalone: true,
-  imports: [CommonModule, RouterModule, ConsultationCardComponent, ExamesDoPacienteComponent],
+  imports: [CommonModule, RouterModule, ConsultationCardComponent, ExamesDoPacienteComponent, ResumoDaAgendaComponent],
   templateUrl: './patient-profile.component.html',
   styleUrls: ['./patient-profile.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush

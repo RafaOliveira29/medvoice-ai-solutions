@@ -5,6 +5,7 @@ import { filter } from 'rxjs';
 import { MarcaComponent } from './components/marca/marca.component';
 import { SidebarComponent } from './components/sidebar/sidebar.component';
 import { AuthService } from './services/auth.service';
+import { CarregandoService } from './services/carregando.service';
 
 @Component({
   selector: 'app-root',
@@ -17,6 +18,7 @@ import { AuthService } from './services/auth.service';
 export class App {
   protected readonly title = signal('MedVoice AI Solutions');
   protected readonly auth = inject(AuthService);
+  protected readonly carregando = inject(CarregandoService);
   protected readonly menuAberto = signal(false);
 
   constructor() {

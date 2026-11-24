@@ -211,7 +211,10 @@ ROTAS_CLINICAS_DO_ADMINISTRADOR = [
     ("DELETE", "/me/exam-results/{resultado}", {}),
     ("GET", "/me/appointments", {}),
     ("GET", f"/appointments?data={SEGUNDA}", {}),
+    ("GET", "/appointments/resumo?paciente_id={paciente}", {}),
     ("PATCH", "/appointments/{agendamento}/status", {"json": {"status": "cancelado"}}),
+    ("GET", "/appointments/{agendamento}", {}),
+    ("PATCH", "/appointments/{agendamento}/horario", {"json": {"inicio": f"{SEGUNDA}T14:00:00+00:00"}}),
     ("GET", "/doctors", {}),
 ]
 

@@ -1,0 +1,34 @@
+<section class="mv-cartao resumo" aria-labelledby="resumo-da-agenda-titulo">
+  <h2 id="resumo-da-agenda-titulo" class="resumo__titulo">Consultas na agenda</h2>
+
+  @switch (estado()) {
+    @case ('carregando') {
+      <p class="resumo__estado" role="status">Carregando os números...</p>
+    }
+    @case ('erro') {
+      <div class="resumo__estado resumo__estado--erro" role="alert">
+        <p>Não foi possível carregar os números.</p>
+        <button type="button" class="mv-botao mv-botao--secundario" (click)="carregar()">Tentar novamente</button>
+      </div>
+    }
+    @case ('pronto') {
+      <ul class="resumo__lista">
+        @for (contador of contadores(); track contador.status) {
+          <li>
+            <a
+              [class]="'resumo__contador is-' + contador.status"
+              routerLink="/agenda"
+              [queryParams]="{ paciente: pacienteId(), status: contador.status }"
+              [attr.aria-label]="contador.descricao">
+              <span class="resumo__icone" aria-hidden="true">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" [attr.d]="contador.icone"></path></svg>
+              </span>
+              <span class="resumo__numero">{{ contador.quantidade }}</span>
+              <span class="resumo__rotulo">{{ contador.rotulo }}</span>
+            </a>
+          </li>
+        }
+      </ul>
+    }
+  }
+</section>

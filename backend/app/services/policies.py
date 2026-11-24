@@ -96,6 +96,10 @@ def assert_pode_ver_cadastro(usuario: CurrentUser) -> None:
     if usuario.role not in (Papel.MEDICO, Papel.RECEPCIONISTA, Papel.ADMINISTRADOR):
         raise ForbiddenError()
 
+def assert_pode_reagendar(usuario: CurrentUser) -> None:
+    if usuario.role is not Papel.RECEPCIONISTA:
+        raise ForbiddenError()
+
 def medico_da_agenda(usuario: CurrentUser, medico_id: Optional[int]) -> Optional[int]:
     # a recepção filtra a clínica inteira; None é "todos os médicos"
     if usuario.role is Papel.RECEPCIONISTA:

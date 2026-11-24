@@ -5,6 +5,7 @@ import { FormBuilder, FormGroup, Validators, ReactiveFormsModule } from '@angula
 import { HttpErrorResponse } from '@angular/common/http';
 import { PatientService } from '../../services/patient.service';
 import { AuthService } from '../../services/auth.service';
+import { ResumoDaAgendaComponent } from '../../components/resumo-da-agenda/resumo-da-agenda.component';
 import { detalheDoErro } from '../../utils/arquivo-pdf';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgxMaskDirective } from 'ngx-mask';
@@ -14,7 +15,7 @@ import { Patient } from '../../models/patient.model';
 @Component({
   selector: 'app-patient-form',
   standalone: true,
-  imports: [CommonModule, RouterModule, ReactiveFormsModule, NgxMaskDirective, AccessLinkModalComponent],
+  imports: [CommonModule, RouterModule, ReactiveFormsModule, NgxMaskDirective, AccessLinkModalComponent, ResumoDaAgendaComponent],
   templateUrl: './patient-form.component.html',
   styleUrls: ['./patient-form.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -38,6 +39,8 @@ export class PatientFormComponent implements OnInit {
   private destroyRef = inject(DestroyRef);
   // o administrador cuida do cadastro sem tocar no acesso ao portal: vê a situação, não gera link, e pode excluir a ficha sem histórico
   readonly administrador = inject(AuthService).papel() === 'administrador';
+  // O médico vê os contadores no perfil; aqui só a recepção, e o administrador nunca pede o resumo.
+  readonly recepcao = inject(AuthService).papel() === 'recepcionista';
 
   constructor(
     private fb: FormBuilder,

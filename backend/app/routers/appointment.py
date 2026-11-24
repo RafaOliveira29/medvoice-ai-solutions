@@ -7,7 +7,14 @@ from app.dependencies.auth import require_recepcionista, require_staff
 from app.dependencies.paginacao import LIMITE_MAXIMO
 from app.models.enums import StatusAgendamento
 from app.routers.consultation import OFFSET_MAXIMO_DA_BUSCA
-from app.schemas.appointment import AppointmentCreate, AppointmentResponse, AppointmentStatusUpdate, FiltroDaAgenda
+from app.schemas.appointment import (
+    AppointmentCreate,
+    AppointmentReschedule,
+    AppointmentResponse,
+    AppointmentStatusUpdate,
+    FiltroDaAgenda,
+    ResumoDaAgendaResponse,
+)
 from app.schemas.auth import CurrentUser
 from app.services.appointment import AppointmentService
 
@@ -36,6 +43,15 @@ def read_appointments(
     )
     return AppointmentService(db).listar_agenda(usuario, filtro)
 
+# antes de qualquer rota com /{appointment_id}: declarada depois, "resumo" seria lido como id e daria 422
+@router.get("/resumo", response_model=ResumoDaAgendaResponse)
+def read_resumo_do_paciente(
+    paciente_id: int,
+    usuario: CurrentUser = Depends(require_staff),
+    db: Session = Depends(get_db),
+) -> ResumoDaAgendaResponse:
+    return AppointmentService(db).resumo_do_paciente(usuario, paciente_id)
+
 @router.post("", response_model=AppointmentResponse, status_code=status.HTTP_201_CREATED)
 def create_appointment(
     dados: AppointmentCreate,
@@ -53,3 +69,20 @@ def update_appointment_status(
     db: Session = Depends(get_db),
 ) -> AppointmentResponse:
     return AppointmentService(db).mudar_status(appointment_id, dados.status, usuario)
+
+@router.get("/{appointment_id}", response_model=AppointmentResponse)
+def read_appointment(
+    appointment_id: int,
+    usuario: CurrentUser = Depends(require_recepcionista),
+    db: Session = Depends(get_db),
+) -> AppointmentResponse:
+    return AppointmentService(db).buscar(appointment_id, usuario)
+
+@router.patch("/{appointment_id}/horario", response_model=AppointmentResponse)
+def reschedule_appointment(
+    appointment_id: int,
+    dados: AppointmentReschedule,
+    usuario: CurrentUser = Depends(require_recepcionista),
+    db: Session = Depends(get_db),
+) -> AppointmentResponse:
+    return AppointmentService(db).reagendar(appointment_id, dados, usuario)

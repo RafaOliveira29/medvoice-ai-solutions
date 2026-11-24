@@ -77,7 +77,7 @@ describe('SidebarComponent', () => {
   }
 
   it.each([
-    ['medico', ['Agenda', 'Pacientes', 'Buscar laudos', 'Meu perfil']],
+    ['medico', ['Agenda', 'Pacientes', 'Buscar laudos e exames', 'Meu perfil']],
     ['recepcionista', ['Agenda geral', 'Pacientes', 'Novo paciente', 'Meu perfil']],
     ['paciente', ['Início', 'Meus agendamentos', 'Meus exames', 'Meus dados']]
   ] as const)('o perfil %s vê o próprio menu', async (role, esperado) => {
@@ -89,7 +89,7 @@ describe('SidebarComponent', () => {
   it('troca o menu, o nome e o papel quando a sessão troca, sem recarregar', async () => {
     await entrar('medico', 'Dra. Helena Martins');
 
-    expect(textos('.sidebar__nav .sidebar__label')).toEqual(['Agenda', 'Pacientes', 'Buscar laudos', 'Meu perfil']);
+    expect(textos('.sidebar__nav .sidebar__label')).toEqual(['Agenda', 'Pacientes', 'Buscar laudos e exames', 'Meu perfil']);
     expect(texto('.sidebar__user-name')).toBe('Dra. Helena Martins');
     expect(texto('.sidebar__user-role')).toBe('Médico(a)');
 
@@ -101,7 +101,7 @@ describe('SidebarComponent', () => {
     expect(texto('.sidebar__user-role')).toBe('Recepcionista');
   });
 
-  it('todo item do médico é um link, e "Buscar laudos" abre a busca', async () => {
+  it('todo item do médico é um link, e "Buscar laudos e exames" abre a busca', async () => {
     await entrar('medico', 'Dra. Helena Martins');
     const [agenda, pacientes, buscar] = elementos('.sidebar__nav .sidebar__item');
 
@@ -115,7 +115,7 @@ describe('SidebarComponent', () => {
   it.each(['recepcionista', 'paciente'] as const)('%s não tem o item de buscar laudos', async (papel) => {
     await entrar(papel, 'Conta de teste');
 
-    expect(textos('.sidebar__nav .sidebar__label')).not.toContain('Buscar laudos');
+    expect(textos('.sidebar__nav .sidebar__label')).not.toContain('Buscar laudos e exames');
     expect(elementos('.sidebar__nav a[href="/buscar-laudos"]')).toEqual([]);
   });
 
@@ -172,7 +172,7 @@ describe('SidebarComponent', () => {
     ['medico', '/patients/3/consultations/new', ['Pacientes']],
     ['medico', '/sem-acesso', []],
     ['medico', '/agenda', ['Agenda']],
-    ['medico', '/buscar-laudos', ['Buscar laudos']],
+    ['medico', '/buscar-laudos', ['Buscar laudos e exames']],
     ['medico', '/perfil', ['Meu perfil']],
     ['recepcionista', '/perfil', ['Meu perfil']],
     ['paciente', '/agenda', ['Meus agendamentos']],
@@ -216,6 +216,20 @@ describe('SidebarComponent', () => {
     botaoSair().click();
     botaoSair().click();
 
+    controle.expectOne(`${API}/auth/logout`).flush(null, { status: 204, statusText: 'No Content' });
+    await fixture.whenStable();
+  });
+
+  it('durante a saída o botão diz "Saindo..." e fica desabilitado', async () => {
+    await entrar('medico', 'Dra. Helena Martins');
+    expect(botaoSair().textContent?.trim()).toBe('Sair');
+
+    botaoSair().click();
+    fixture.detectChanges();
+
+    expect(botaoSair().disabled).toBe(true);
+    expect(botaoSair().textContent?.trim()).toBe('Saindo...');
+    expect(botaoSair().getAttribute('aria-label')).toBe('Saindo...');
     controle.expectOne(`${API}/auth/logout`).flush(null, { status: 204, statusText: 'No Content' });
     await fixture.whenStable();
   });

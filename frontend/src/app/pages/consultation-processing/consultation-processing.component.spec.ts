@@ -19,20 +19,20 @@ function falha(status: number): Observable<Consultation> {
 }
 
 describe('ConsultationProcessingComponent', () => {
-  let getConsultation: ReturnType<typeof vi.fn>;
+  let acompanharProcessamento: ReturnType<typeof vi.fn>;
   let router: Router;
   let rota: { snapshot: { paramMap: ParamMap; queryParamMap: ParamMap } };
 
   beforeEach(() => {
     vi.useFakeTimers();
-    getConsultation = vi.fn(() => consulta('processando'));
+    acompanharProcessamento = vi.fn(() => consulta('processando'));
     rota = { snapshot: { paramMap: convertToParamMap({ id: '3', consultationId: '9' }), queryParamMap: convertToParamMap({}) } };
     TestBed.configureTestingModule({
       imports: [ConsultationProcessingComponent],
       providers: [
         provideRouter([]),
         { provide: ActivatedRoute, useValue: rota },
-        { provide: ConsultationService, useValue: { getConsultation } }
+        { provide: ConsultationService, useValue: { acompanharProcessamento } }
       ]
     });
     router = TestBed.inject(Router);
@@ -53,14 +53,14 @@ describe('ConsultationProcessingComponent', () => {
     const fixture = iniciar();
 
     vi.advanceTimersByTime(INTERVALO_MS * TENTATIVAS);
-    expect(getConsultation).toHaveBeenCalledTimes(TENTATIVAS);
+    expect(acompanharProcessamento).toHaveBeenCalledTimes(TENTATIVAS);
     expect(fixture.componentInstance.error()).toBeNull();
 
     vi.advanceTimersByTime(INTERVALO_MS);
     expect(fixture.componentInstance.error()).toBe('TIMED_OUT');
 
     vi.advanceTimersByTime(INTERVALO_MS * 10);
-    expect(getConsultation).toHaveBeenCalledTimes(TENTATIVAS);
+    expect(acompanharProcessamento).toHaveBeenCalledTimes(TENTATIVAS);
   });
 
   it('"Continuar aguardando" recomeça a contagem', () => {
@@ -71,21 +71,21 @@ describe('ConsultationProcessingComponent', () => {
     vi.advanceTimersByTime(INTERVALO_MS);
 
     expect(fixture.componentInstance.error()).toBeNull();
-    expect(getConsultation).toHaveBeenCalledTimes(TENTATIVAS + 1);
+    expect(acompanharProcessamento).toHaveBeenCalledTimes(TENTATIVAS + 1);
   });
 
   it('401 para o polling sem mostrar falha do laudo', () => {
-    getConsultation.mockReturnValue(falha(401));
+    acompanharProcessamento.mockReturnValue(falha(401));
     const fixture = iniciar();
 
     vi.advanceTimersByTime(INTERVALO_MS * 5);
 
-    expect(getConsultation).toHaveBeenCalledTimes(1);
+    expect(acompanharProcessamento).toHaveBeenCalledTimes(1);
     expect(fixture.componentInstance.error()).toBeNull();
   });
 
   it('erro de conexão mostra a mensagem de conexão, não a de falha do laudo', () => {
-    getConsultation.mockReturnValue(falha(0));
+    acompanharProcessamento.mockReturnValue(falha(0));
     const fixture = iniciar();
 
     vi.advanceTimersByTime(INTERVALO_MS);
@@ -98,7 +98,7 @@ describe('ConsultationProcessingComponent', () => {
     ['audio_ilegivel', 'O áudio não pôde ser lido. Grave novamente.'],
     [null, 'Causa não registrada']
   ] as const)('status erro_processamento com a causa %s mostra a falha e o motivo', (causa, texto) => {
-    getConsultation.mockReturnValue(of({ id: 9, paciente_id: 3, medico_id: 7, data: '2026-10-07T10:00:00Z', status: 'erro_processamento', erro_detalhe: causa }));
+    acompanharProcessamento.mockReturnValue(of({ id: 9, paciente_id: 3, medico_id: 7, data: '2026-10-07T10:00:00Z', status: 'erro_processamento', erro_detalhe: causa }));
     const fixture = iniciar();
 
     vi.advanceTimersByTime(INTERVALO_MS);
@@ -110,7 +110,7 @@ describe('ConsultationProcessingComponent', () => {
   });
 
   it('status finalizada leva ao laudo', () => {
-    getConsultation.mockReturnValue(consulta('finalizada'));
+    acompanharProcessamento.mockReturnValue(consulta('finalizada'));
     iniciar();
 
     vi.advanceTimersByTime(INTERVALO_MS + 800);
@@ -120,7 +120,7 @@ describe('ConsultationProcessingComponent', () => {
 
   it('vindo da agenda, leva ao laudo mantendo a origem', () => {
     rota.snapshot.queryParamMap = convertToParamMap({ origem: 'agenda' });
-    getConsultation.mockReturnValue(consulta('finalizada'));
+    acompanharProcessamento.mockReturnValue(consulta('finalizada'));
     iniciar();
 
     vi.advanceTimersByTime(INTERVALO_MS + 800);

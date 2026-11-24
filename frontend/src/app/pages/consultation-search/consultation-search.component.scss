@@ -9,22 +9,11 @@
   padding: 2.5rem var(--mv-esp-6);
 }
 
-.busca__topo {
-  margin-bottom: var(--mv-esp-5);
-
-  h1 {
-    margin-bottom: var(--mv-esp-2);
-    color: var(--mv-cor-marinho);
-    font-size: var(--mv-texto-2xl);
-    font-weight: var(--mv-peso-titulo);
-    line-height: 1.2;
-  }
-
-  p {
-    color: var(--mv-cor-texto-suave);
-    font-size: var(--mv-texto-md);
-    line-height: 1.5;
-  }
+.busca__nota {
+  margin-bottom: var(--mv-esp-3);
+  color: var(--mv-cor-texto-suave);
+  font-size: var(--mv-texto-sm);
+  line-height: 1.5;
 }
 
 .busca__campo {
@@ -202,10 +191,6 @@
 @container (max-width: 640px) {
   .busca {
     padding: var(--mv-esp-5) var(--mv-esp-4);
-  }
-
-  .busca__topo h1 {
-    font-size: var(--mv-texto-xl);
   }
 
   .resultado {

@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Optional
 from zoneinfo import ZoneInfo
@@ -12,10 +13,22 @@ from app.repositories.appointment import AppointmentRepository
 from app.repositories.doctor_schedule import DoctorScheduleRepository
 from app.repositories.patient import PatientRepository
 from app.repositories.user import UserRepository
-from app.schemas.appointment import AppointmentCreate, AppointmentResponse, FiltroDaAgenda, MeAppointmentCreate
+from app.schemas.appointment import (
+    AppointmentCreate,
+    AppointmentReschedule,
+    AppointmentResponse,
+    FiltroDaAgenda,
+    MeAppointmentCreate,
+    ResumoDaAgendaResponse,
+)
 from app.schemas.auth import CurrentUser
 from app.schemas.doctor import DoctorPublicResponse, FreeSlotResponse
-from app.services.policies import MENSAGEM_PACIENTE_NAO_ENCONTRADO, medico_da_agenda, prontuario_da_sessao
+from app.services.policies import (
+    MENSAGEM_PACIENTE_NAO_ENCONTRADO,
+    assert_pode_reagendar,
+    medico_da_agenda,
+    prontuario_da_sessao,
+)
 from app.services.scheduling import STATUS_QUE_OCUPAM_O_HORARIO, Janela, Ocupacao, gerar_slots_livres
 from app.utils.datetime import agora, combinar, fuso_local
 
@@ -30,6 +43,10 @@ MENSAGEM_AGENDAMENTO_JA_VINCULADO = "Esse agendamento já tem uma consulta regis
 MENSAGEM_HORARIO_OCUPADO = "Esse horário acabou de ser ocupado."
 MENSAGEM_HORARIO_INDISPONIVEL = "Esse horário não está mais disponível."
 MENSAGEM_PACIENTE_JA_AGENDADO = "O paciente já tem um agendamento nesse horário."
+MENSAGEM_REAGENDAMENTO_SO_ATIVO = "Só um agendamento agendado ou confirmado pode ser reagendado."
+MENSAGEM_REAGENDAMENTO_DEPOIS_DO_FIM = "O agendamento já terminou e não pode mais ser reagendado."
+MENSAGEM_MESMO_HORARIO = "Escolha um horário diferente do atual."
+MENSAGEM_MEDICO_INATIVO = "Esse médico não está mais atendendo; cancele e agende com outro."
 MENSAGEM_PERIODO_INVALIDO = "O período vai de 1 a 31 dias, com o fim igual ou depois do início."
 MENSAGEM_PERIODO_OU_PACIENTE = "Informe o período (de 1 a 31 dias) ou o paciente."
 MENSAGEM_PERIODO_INCOMPLETO = "Informe o início e o fim do período."
@@ -126,6 +143,12 @@ class AppointmentService:
         )
         return [self._resposta(item) for item in itens]
 
+    # o mesmo escopo da lista do paciente na agenda: o médico conta só os agendamentos dele
+    def resumo_do_paciente(self, usuario: CurrentUser, paciente_id: int) -> ResumoDaAgendaResponse:
+        medico = medico_da_agenda(usuario, None)
+        totais = self.repository.contar_por_situacao(medico_id=medico, paciente_id=paciente_id)
+        return ResumoDaAgendaResponse(**{situacao.value: totais.get(situacao, 0) for situacao in StatusAgendamento})
+
     def listar_do_paciente(
         self, usuario: CurrentUser, data_inicio: date, data_fim: date, status: tuple[StatusAgendamento, ...] = ()
     ) -> list[AppointmentResponse]:
@@ -166,6 +189,39 @@ class AppointmentService:
             raise NotFoundError(MENSAGEM_AGENDAMENTO_NAO_ENCONTRADO)
         return self._aplicar(agendamento, novo, usuario)
 
+    def buscar(self, appointment_id: int, usuario: CurrentUser) -> AppointmentResponse:
+        assert_pode_reagendar(usuario)
+        agendamento = self.repository.get_by_id(appointment_id)
+        if agendamento is None:
+            raise NotFoundError(MENSAGEM_AGENDAMENTO_NAO_ENCONTRADO)
+        return self._resposta(agendamento)
+
+    def reagendar(
+        self, appointment_id: int, dados: AppointmentReschedule, usuario: CurrentUser
+    ) -> AppointmentResponse:
+        assert_pode_reagendar(usuario)
+        agendamento = self.repository.get_para_atualizar(appointment_id)
+        if agendamento is None:
+            raise NotFoundError(MENSAGEM_AGENDAMENTO_NAO_ENCONTRADO)
+        if agendamento.status not in (StatusAgendamento.AGENDADO, StatusAgendamento.CONFIRMADO):
+            raise BusinessRuleError(MENSAGEM_REAGENDAMENTO_SO_ATIVO)
+        # depois do fim o caso é falta e agendamento novo: reagendar apagaria a falta dos registros
+        if agendamento.fim <= agora():
+            raise BusinessRuleError(MENSAGEM_REAGENDAMENTO_DEPOIS_DO_FIM)
+        if dados.inicio == agendamento.inicio:
+            raise InvalidDataError(MENSAGEM_MESMO_HORARIO)
+        medico = self.users.get_medico_ativo(agendamento.medico_id)
+        if medico is None:
+            raise BusinessRuleError(MENSAGEM_MEDICO_INATIVO)
+        self._conferir_horario(medico, agendamento.paciente_id, dados.inicio, 0)
+        # a presença confirmada era do horário antigo: no novo, o paciente chega de novo como agendado
+        alteracoes: dict[str, object] = {
+            "inicio": dados.inicio,
+            "fim": dados.inicio + timedelta(minutes=medico.duracao_consulta_min),
+            "status": StatusAgendamento.AGENDADO,
+        }
+        return self._resposta(self._gravar(lambda: self.repository.atualizar(agendamento, alteracoes)))
+
     def _aplicar(self, agendamento: Appointment, novo: StatusAgendamento, usuario: CurrentUser) -> AppointmentResponse:
         # realizado só nasce com a consulta gravada pelo médico, nunca por uma mudança de status avulsa
         if novo is StatusAgendamento.REALIZADO:
@@ -192,12 +248,7 @@ class AppointmentService:
             raise NotFoundError(MENSAGEM_MEDICO_NAO_ENCONTRADO)
         if self.patients.get_by_id(paciente_id) is None:
             raise NotFoundError(MENSAGEM_PACIENTE_NAO_ENCONTRADO)
-        if not self._horario_disponivel(medico, inicio, antecedencia_min):
-            raise BusinessRuleError(MENSAGEM_HORARIO_INDISPONIVEL)
-        if self.repository.existe_ativo_do_medico(medico.id, inicio, STATUS_ATIVOS):
-            raise BusinessRuleError(MENSAGEM_HORARIO_OCUPADO)
-        if self.repository.existe_ativo_do_paciente(paciente_id, inicio, STATUS_ATIVOS):
-            raise BusinessRuleError(MENSAGEM_PACIENTE_JA_AGENDADO)
+        self._conferir_horario(medico, paciente_id, inicio, antecedencia_min)
         agendamento = Appointment(
             medico_id=medico.id,
             paciente_id=paciente_id,
@@ -207,14 +258,25 @@ class AppointmentService:
             origem=origem,
             criado_por_user_id=usuario.id,
         )
+        return self._resposta(self._gravar(lambda: self.repository.criar(agendamento)))
+
+    def _conferir_horario(self, medico: User, paciente_id: int, inicio: datetime, antecedencia_min: int) -> None:
+        if not self._horario_disponivel(medico, inicio, antecedencia_min):
+            raise BusinessRuleError(MENSAGEM_HORARIO_INDISPONIVEL)
+        if self.repository.existe_ativo_do_medico(medico.id, inicio, STATUS_ATIVOS):
+            raise BusinessRuleError(MENSAGEM_HORARIO_OCUPADO)
+        if self.repository.existe_ativo_do_paciente(paciente_id, inicio, STATUS_ATIVOS):
+            raise BusinessRuleError(MENSAGEM_PACIENTE_JA_AGENDADO)
+
+    @staticmethod
+    def _gravar(operacao: Callable[[], Appointment]) -> Appointment:
         try:
-            criado = self.repository.criar(agendamento)
+            return operacao()
         except IntegrityError as erro:
             # dois pedidos passaram juntos pela checagem acima: o índice parcial do banco decide quem fica
             if violou_restricao(erro, INDICE_DO_HORARIO_ATIVO):
                 raise BusinessRuleError(MENSAGEM_HORARIO_OCUPADO) from None
             raise
-        return self._resposta(criado)
 
     def _horario_disponivel(self, medico: User, inicio: datetime, antecedencia_min: int) -> bool:
         fuso = fuso_local()

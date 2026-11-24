@@ -1,11 +1,9 @@
 <div class="busca">
-  <header class="busca__topo">
-    <h1>Buscar laudos</h1>
-    @if (alvo() === 'laudos') {
-      <p>Procure uma palavra nos seus laudos, gerados pelo sistema ou importados. Só aparecem laudos registrados por você.</p>
-    } @else {
-      <p>Procure uma palavra no texto dos PDFs de resultado de exame. Só aparecem os pacientes com consulta ou pedido de exame seu; PDF sem texto (digitalizado como imagem) não aparece.</p>
-    }
+  <header class="mv-cabecalho-pagina">
+    <div>
+      <h1>Buscar em laudos e exames</h1>
+      <p class="mv-cabecalho-pagina__subtitulo busca__onde">Procure uma palavra nos seus laudos ou no texto dos resultados de exame em PDF.</p>
+    </div>
   </header>
 
   <div class="mv-abas busca__abas" role="tablist" aria-label="Onde buscar" (keydown)="aoTeclarNaAba($event)">
@@ -23,6 +21,12 @@
   </div>
 
   <div id="painel-busca" role="tabpanel" [attr.aria-labelledby]="'aba-' + alvo()">
+    @if (alvo() === 'laudos') {
+      <p class="busca__nota">Em <strong>Laudos</strong>: os gerados pelo sistema e os importados. Só aparecem laudos registrados por você.</p>
+    } @else {
+      <p class="busca__nota">Em <strong>Resultados de exame</strong>: o texto dos PDFs de resultado de exame. Só aparecem os pacientes com consulta ou pedido de exame seu; PDF sem texto (digitalizado como imagem) não aparece.</p>
+    }
+
     <div class="busca__campo">
       <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
       <input
@@ -83,7 +87,7 @@
             @if (alvo() === 'laudos') {
               @for (resultado of resultados(); track resultado.consultation_id) {
                 <li>
-                  <a class="resultado" [routerLink]="['/patients', resultado.paciente_id, 'consultations', resultado.consultation_id, 'report']">
+                  <a class="resultado" [routerLink]="['/patients', resultado.paciente_id, 'consultations', resultado.consultation_id, 'report']" [queryParams]="origemBusca" (click)="aoAbrirResultado()">
                     <div class="resultado__topo">
                       <span class="resultado__paciente">{{ resultado.paciente_nome }}</span>
                       <span class="resultado__data">{{ resultado.data | date:'dd/MM/yyyy' }}</span>
@@ -103,7 +107,7 @@
             } @else {
               @for (resultado of resultadosDeExames(); track resultado.exam_result_id) {
                 <li>
-                  <a class="resultado resultado--exame" [routerLink]="['/patients', resultado.paciente_id]" [queryParams]="{ aba: 'exames' }">
+                  <a class="resultado resultado--exame" [routerLink]="['/patients', resultado.paciente_id]" [queryParams]="{ aba: 'exames' }" (click)="aoAbrirResultado()">
                     <div class="resultado__topo">
                       <span class="resultado__paciente">{{ resultado.paciente_nome }}</span>
                       <span class="resultado__data">{{ resultado.data | date:'dd/MM/yyyy' }}</span>
