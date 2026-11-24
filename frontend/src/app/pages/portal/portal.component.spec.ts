@@ -26,6 +26,7 @@ const PACIENTE: UsuarioSessao = {
 const CONSULTA: MinhaConsulta = {
   id: 9,
   data: '2026-10-15T13:00:00Z',
+  titulo: 'Retorno de cefaleia',
   liberado_em: '2026-10-15T15:00:00Z',
   laudo: '### Queixa principal\nDor de cabeça\n\n### Conduta\nRepouso\nHidratação',
   medico_nome: 'Dra. Helena Martins'
@@ -124,10 +125,25 @@ describe('PortalComponent (Início)', () => {
     carregar();
 
     const secoes = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.consulta-secao'));
-    expect(secoes.map(secao => secao.querySelector('h3')?.textContent?.trim())).toEqual(['Queixa principal', 'Conduta']);
+    expect(secoes.map(secao => secao.querySelector('h4')?.textContent?.trim())).toEqual(['Queixa principal', 'Conduta']);
     expect(secoes[1].querySelector('p')?.textContent).toBe('Repouso\nHidratação');
     expect(tela()).toContain('Dra. Helena Martins');
     expect(tela()).toContain('15/10/2026');
+  });
+
+  it('cada laudo tem o título que veio do servidor como cabeçalho, em texto', () => {
+    carregar([{ ...CONSULTA, titulo: '<b>Retorno</b> de cefaleia' }]);
+
+    const titulo = (fixture.nativeElement as HTMLElement).querySelector('.consulta h3.consulta-titulo');
+    expect(titulo?.textContent?.trim()).toBe('<b>Retorno</b> de cefaleia');
+    expect(titulo?.querySelector('b')).toBeNull();
+  });
+
+  it('sem título na resposta, o cabeçalho do laudo é o neutro, nunca o da IA', () => {
+    carregar([{ ...CONSULTA, titulo: null }]);
+
+    expect((fixture.nativeElement as HTMLElement).querySelector('.consulta-titulo')?.textContent?.trim()).toBe('Laudo Médico');
+    expect(tela()).not.toContain('Gerado por IA');
   });
 
   it('sem laudo liberado, diz quando eles aparecem', () => {

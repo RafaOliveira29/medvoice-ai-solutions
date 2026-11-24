@@ -3,7 +3,7 @@ import { By } from '@angular/platform-browser';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
-import { ConsultationReportComponent } from './consultation-report.component';
+import { ConsultationReportComponent, MENSAGEM_DO_TITULO } from './consultation-report.component';
 import { LoginFormComponent } from '../../components/login-form/login-form.component';
 import { AuthService } from '../../services/auth.service';
 import { authInterceptor } from '../../interceptors/auth.interceptor';
@@ -118,6 +118,23 @@ describe('ConsultationReportComponent — sessão expirada ao salvar', () => {
     expect(router.navigate).not.toHaveBeenCalled();
   });
 
+  it('entrando de novo com a mesma conta, o PUT único leva também o título editado', async () => {
+    await editarQueixa('Dor de cabeça há três dias');
+    const titulo = tela().querySelector<HTMLInputElement>('#titulo-do-laudo')!;
+    titulo.value = 'Retorno de cefaleia';
+    titulo.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    await salvarComSessaoVencida();
+
+    await entrarDeNovo(MEDICA);
+
+    const pedido = pedidoDeSalvar();
+    expect(pedido.request.body.titulo).toBe('Retorno de cefaleia');
+    pedido.flush({ id: 9, paciente_id: 3, medico_id: 7, data: '2026-10-15T10:00:00Z', status: 'finalizada', titulo: 'Retorno de cefaleia' });
+    await fixture.whenStable();
+    expect(tela().querySelector('.brand')?.textContent?.trim()).toBe('Retorno de cefaleia');
+  });
+
   it('entrando com outra conta, não salva sozinho: o texto fica e o Salvar volta a valer', async () => {
     await editarQueixa('Texto da Dra. Helena');
     await salvarComSessaoVencida();
@@ -155,7 +172,7 @@ describe('ConsultationReportComponent — por origem do laudo', () => {
     id: 9, paciente_id: 3, medico_id: 7, data: '2019-05-20T15:00:00Z', status: 'finalizada', origem: 'importado',
     titulo: 'Avaliação cardiológica', clinica_origem: 'Clínica São Lucas', medico_externo: 'Dr. Souza', data_documento: '2019-05-20', laudo: TEXTO_EXTERNO
   };
-  const DE_IA = { id: 9, paciente_id: 3, medico_id: 7, data: '2026-10-15T10:00:00Z', status: 'finalizada', origem: 'ia_local', laudo: LAUDO };
+  const DE_IA = { id: 9, paciente_id: 3, medico_id: 7, data: '2026-10-15T10:00:00Z', status: 'finalizada', origem: 'ia_local', titulo: 'Laudo Médico Gerado por IA', laudo: LAUDO };
   const RECEITA = { id: 4, paciente_id: 3, medico_id: 7, titulo: 'Receita de losartana', conteudo: 'Losartana 50 mg' };
 
   let fixture: ComponentFixture<ConsultationReportComponent>;
@@ -425,6 +442,162 @@ describe('ConsultationReportComponent — por origem do laudo', () => {
     });
   });
 
+  describe('título do laudo', () => {
+    function campoDoTitulo(): HTMLInputElement {
+      return tela().querySelector<HTMLInputElement>('#titulo-do-laudo')!;
+    }
+
+    function erroDoTitulo(): string | undefined {
+      return tela().querySelector('.campo-titulo__erro')?.textContent?.trim();
+    }
+
+    function pedidoDeSalvar(): TestRequest {
+      return controle.expectOne(requisicao => requisicao.method === 'PUT' && requisicao.url === URL_DA_CONSULTA);
+    }
+
+    async function editarTitulo(valor: string): Promise<void> {
+      if (!campoDoTitulo()) {
+        (Array.from(tela().querySelectorAll('.header-actions button')).find(b => b.textContent?.includes('Editar Documento')) as HTMLButtonElement).click();
+        await fixture.whenStable();
+      }
+      campoDoTitulo().value = valor;
+      campoDoTitulo().dispatchEvent(new Event('input'));
+      await fixture.whenStable();
+    }
+
+    async function salvar(): Promise<void> {
+      (Array.from(tela().querySelectorAll('.header-actions button')).find(b => b.textContent?.includes('Salvar Alterações')) as HTMLButtonElement).click();
+      await fixture.whenStable();
+    }
+
+    it('o topo mostra o título que veio do servidor', async () => {
+      await abrir({ ...DE_IA, titulo: 'Retorno de hipertensão' });
+
+      expect(marca()).toBe('Retorno de hipertensão');
+      expect(tela().textContent).not.toContain('Gerado por IA');
+    });
+
+    it('sem título na resposta, o topo usa o título neutro, nunca o da IA', async () => {
+      await abrir({ ...DE_IA, titulo: null });
+
+      expect(marca()).toBe('Laudo Médico');
+      expect(tela().textContent).not.toContain('Gerado por IA');
+    });
+
+    it('o título é mostrado como texto, sem interpretar marcação', async () => {
+      await abrir({ ...DE_IA, titulo: '<b>Retorno</b>' });
+
+      expect(marca()).toBe('<b>Retorno</b>');
+      expect(tela().querySelector('.brand b')).toBeNull();
+    });
+
+    it('a edição abre com o título atual, o limite de 120 e o contador', async () => {
+      await abrir(DE_IA);
+
+      await editarTitulo('Laudo Médico Gerado por IA');
+
+      expect(campoDoTitulo().maxLength).toBe(120);
+      expect(tela().querySelector('.campo-titulo__contador')?.textContent?.trim()).toBe('26/120');
+      expect(campoDoTitulo().getAttribute('aria-describedby')).toBe('titulo-do-laudo-contador');
+      expect(campoDoTitulo().hasAttribute('aria-invalid')).toBe(false);
+    });
+
+    it('o título mudado vai no PUT sem os espaços das pontas, e o topo passa a mostrar o da resposta', async () => {
+      await abrir(DE_IA);
+
+      await editarTitulo('  Retorno de hipertensão  ');
+      expect(tela().querySelector('.campo-titulo__contador')?.textContent?.trim()).toBe('26/120');
+      await salvar();
+
+      const pedido = pedidoDeSalvar();
+      expect(pedido.request.body).toEqual({ titulo: 'Retorno de hipertensão', laudo: LAUDO, prescription_ids: [] });
+      pedido.flush({ ...DE_IA, titulo: 'Retorno de hipertensão' });
+      await fixture.whenStable();
+
+      expect(campoDoTitulo()).toBeNull();
+      expect(marca()).toBe('Retorno de hipertensão');
+    });
+
+    it.each([
+      ['2 caracteres', 'AB'],
+      ['120 caracteres', 'x'.repeat(120)]
+    ])('o título com %s é aceito', async (_caso, valor) => {
+      await abrir(DE_IA);
+
+      await editarTitulo(valor);
+      await salvar();
+
+      expect(pedidoDeSalvar().request.body.titulo).toBe(valor);
+      expect(erroDoTitulo()).toBeUndefined();
+    });
+
+    it.each([
+      ['1 caractere', 'A'],
+      ['121 caracteres', 'x'.repeat(121)],
+      ['só espaços', '   '],
+      ['vazio', '']
+    ])('título com %s: nada sai e a mensagem aparece no campo; digitar de novo a apaga', async (_caso, valor) => {
+      await abrir(DE_IA);
+
+      await editarTitulo(valor);
+      await salvar();
+
+      controle.expectNone(requisicao => requisicao.method === 'PUT');
+      expect(erroDoTitulo()).toBe(MENSAGEM_DO_TITULO);
+      expect(campoDoTitulo().getAttribute('aria-invalid')).toBe('true');
+      expect(campoDoTitulo().getAttribute('aria-describedby')).toBe('titulo-do-laudo-erro titulo-do-laudo-contador');
+
+      await editarTitulo('Retorno');
+      expect(erroDoTitulo()).toBeUndefined();
+    });
+
+    it('o 422 do servidor no título mostra a mensagem no campo e mantém o texto, sem o aviso genérico', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      await abrir(DE_IA);
+
+      await editarTitulo('Retorno de hipertensão');
+      await salvar();
+      pedidoDeSalvar().flush({ detail: [{ loc: ['body', 'titulo'], msg: 'String should have at most 120 characters', type: 'string_too_long' }] }, { status: 422, statusText: 'Unprocessable Entity' });
+      await fixture.whenStable();
+
+      expect(erroDoTitulo()).toBe(MENSAGEM_DO_TITULO);
+      expect(campoDoTitulo().value).toBe('Retorno de hipertensão');
+      expect(tela().querySelector('.save-notice')).toBeNull();
+      expect(marca()).toBe('Laudo Médico Gerado por IA');
+    });
+
+    it('o 422 de outro campo segue o aviso genérico, sem marcar o título', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      await abrir(DE_IA);
+
+      await editarTitulo('Retorno de hipertensão');
+      await salvar();
+      pedidoDeSalvar().flush({ detail: [{ loc: ['body', 'laudo'], msg: 'Too long', type: 'string_too_long' }] }, { status: 422, statusText: 'Unprocessable Entity' });
+      await fixture.whenStable();
+
+      expect(erroDoTitulo()).toBeUndefined();
+      expect(tela().querySelector('.save-notice')?.textContent).toContain('Não foi possível salvar o laudo.');
+    });
+
+    it('numa consulta antiga sem título, salvar o laudo com o campo vazio não exige título nem o manda', async () => {
+      await abrir({ ...DE_IA, titulo: null });
+
+      await editarTitulo('');
+      await salvar();
+
+      expect(pedidoDeSalvar().request.body).toEqual({ laudo: LAUDO, prescription_ids: [] });
+    });
+
+    it('o laudo importado não tem campo de título', async () => {
+      await abrir(IMPORTADO);
+
+      fixture.componentInstance.toggleEdit();
+      await fixture.whenStable();
+
+      expect(campoDoTitulo()).toBeNull();
+    });
+  });
+
   describe('aviso de verificação do laudo', () => {
     const NAO_APOIADO = { apoiado: false, secoes_sem_apoio: ['conduta'], numeros_sem_apoio: ['500'] };
 
@@ -660,6 +833,22 @@ describe('ConsultationReportComponent — enquanto a consulta processa', () => {
     expect(Array.from(tela().querySelectorAll('.doc-section h3')).map(titulo => titulo.textContent)).toEqual(['Identificação', 'Queixa Principal', 'História da Moléstia Atual (HMA)', 'Conduta Clínica', 'Receituário']);
     vi.advanceTimersByTime(2000 * 3);
     controle.expectNone(URL_DA_CONSULTA);
+  });
+
+  it('durante o andamento o topo mostra o título da consulta, e o do laudo pronto depois', async () => {
+    await abrir({ ...PROCESSANDO, titulo: 'Consulta de retorno' });
+    expect(tela().querySelector('.brand')?.textContent?.trim()).toBe('Consulta de retorno');
+
+    await perguntar({ ...PROCESSANDO, status: 'finalizada', laudo: LAUDO, titulo: 'Retorno de hipertensão' });
+
+    expect(tela().querySelector('.brand')?.textContent?.trim()).toBe('Retorno de hipertensão');
+  });
+
+  it('durante o andamento, sem título na resposta, o topo usa o neutro, nunca o da IA', async () => {
+    await abrir(PROCESSANDO);
+
+    expect(tela().querySelector('.brand')?.textContent?.trim()).toBe('Laudo Médico');
+    expect(tela().textContent).not.toContain('Gerado por IA');
   });
 
   it('o laudo importado nunca mostra o esqueleto nem pergunta o andamento', async () => {

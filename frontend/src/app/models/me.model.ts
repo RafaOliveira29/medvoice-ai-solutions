@@ -14,6 +14,7 @@ export type AtualizacaoDoCadastro = Partial<Pick<MeuCadastro, 'age' | 'gender' |
 export interface MinhaConsulta {
   id: number;
   data: string | null;
+  titulo: string | null;
   liberado_em: string;
   laudo: string | null;
   medico_nome: string;

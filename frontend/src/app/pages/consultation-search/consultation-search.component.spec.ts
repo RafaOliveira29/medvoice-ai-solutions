@@ -14,11 +14,11 @@ const MEDICA: UsuarioSessao = { id: 7, name: 'Dra. Helena Martins', email: 'medi
 const OUTRO_MEDICO: UsuarioSessao = { ...MEDICA, id: 8, name: 'Dr. Paulo Lima', email: 'paulo@medvoice.local' };
 
 const DE_IA: ResultadoDaBusca = {
-  consultation_id: 9, paciente_id: 3, paciente_nome: 'Ana Souza', data: '2026-10-20T13:30:00Z', origem: 'ia_local', clinica_origem: null,
+  consultation_id: 9, paciente_id: 3, paciente_nome: 'Ana Souza', data: '2026-10-20T13:30:00Z', origem: 'ia_local', titulo: 'Retorno de cefaleia', clinica_origem: null,
   trecho: 'relata [[História]], de dois dias'
 };
 const IMPORTADO: ResultadoDaBusca = {
-  consultation_id: 11, paciente_id: 3, paciente_nome: 'Ana Souza', data: '2019-05-20T15:00:00Z', origem: 'importado', clinica_origem: 'Clínica São Lucas',
+  consultation_id: 11, paciente_id: 3, paciente_nome: 'Ana Souza', data: '2019-05-20T15:00:00Z', origem: 'importado', titulo: null, clinica_origem: 'Clínica São Lucas',
   trecho: '[[historia]] familiar'
 };
 
@@ -273,6 +273,17 @@ describe('ConsultationSearchComponent', () => {
       expect(trecho.textContent).toContain('<script>alert(1)</script>');
       expect(trecho.querySelector('mark')?.textContent).toBe('<b>termo</b>');
       expect(alerta).not.toHaveBeenCalled();
+    });
+
+    it('mostra o título do laudo cru, acima do trecho, sem destaque; sem título, a linha não aparece', () => {
+      buscarComResultado([{ ...DE_IA, titulo: 'História de [[cefaleia]] <b>crônica</b>' }, IMPORTADO]);
+      const [ia, importado] = Array.from(tela().querySelectorAll('.resultado'));
+      const titulo = ia.querySelector('.resultado__titulo')!;
+
+      expect(titulo.textContent).toBe('História de [[cefaleia]] <b>crônica</b>');
+      expect(titulo.querySelector('mark, b')).toBeNull();
+      expect(titulo.nextElementSibling?.classList.contains('resultado__trecho')).toBe(true);
+      expect(importado.querySelector('.resultado__titulo')).toBeNull();
     });
 
     it('nome do paciente e clínica também saem como texto', () => {

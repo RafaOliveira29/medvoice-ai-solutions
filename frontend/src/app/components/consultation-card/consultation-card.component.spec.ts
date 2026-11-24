@@ -116,6 +116,26 @@ describe('ConsultationCardComponent', () => {
       expect(tela.querySelector('.badge-importado')).toBeNull();
     });
 
+    it('o laudo de IA mostra o título que veio do servidor, em texto', async () => {
+      const tela = await card({ ...LAUDO_DE_IA, titulo: '<b>Retorno</b> de cefaleia' });
+
+      expect(tela.querySelector('.titulo-do-laudo')?.textContent?.trim()).toBe('<b>Retorno</b> de cefaleia');
+      expect(tela.querySelector('.titulo-do-laudo b')).toBeNull();
+    });
+
+    it('o laudo de IA sem título não mostra a linha do título', async () => {
+      const tela = await card({ ...LAUDO_DE_IA, titulo: null });
+
+      expect(tela.querySelector('.titulo-do-laudo')).toBeNull();
+    });
+
+    it('o importado não repete o título na linha da IA', async () => {
+      const tela = await card({ ...LAUDO_DE_IA, origem: 'importado', titulo: 'Avaliação cardiológica', clinica_origem: 'Clínica São Lucas', data_documento: '2019-05-20' });
+
+      expect(tela.querySelector('.titulo-do-laudo')).toBeNull();
+      expect(tela.querySelector('.titulo-externo')?.textContent?.trim()).toBe('Avaliação cardiológica');
+    });
+
     it('a consulta de IA sem transcrição segue dizendo que nada foi capturado', async () => {
       const tela = await card({ ...LAUDO_DE_IA, transcricao: undefined, laudo: undefined });
 

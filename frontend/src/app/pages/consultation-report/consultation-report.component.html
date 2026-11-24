@@ -126,6 +126,23 @@
       </div>
 
       <div class="doc-body editing" *ngIf="isEditing()">
+        <section class="doc-section campo-titulo">
+          <label for="titulo-do-laudo">Título do laudo</label>
+          <input
+            id="titulo-do-laudo"
+            type="text"
+            class="form-input"
+            [maxlength]="tituloMaximo"
+            [ngModel]="tituloEmEdicao()"
+            (ngModelChange)="aoMudarOTitulo($event)"
+            [attr.aria-invalid]="erroDoTitulo() ? 'true' : null"
+            [attr.aria-describedby]="erroDoTitulo() ? 'titulo-do-laudo-erro titulo-do-laudo-contador' : 'titulo-do-laudo-contador'" />
+          <div class="campo-titulo__rodape">
+            <p class="campo-titulo__erro" id="titulo-do-laudo-erro" *ngIf="erroDoTitulo() as erro">{{ erro }}</p>
+            <p class="campo-titulo__contador" id="titulo-do-laudo-contador">{{ tituloEmEdicao().length }}/{{ tituloMaximo }}</p>
+          </div>
+        </section>
+
         <section class="doc-section">
           <label>Identificação</label>
           <textarea [(ngModel)]="editBuffer.identificacao" rows="2" class="form-input"></textarea>

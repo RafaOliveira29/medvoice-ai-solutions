@@ -16,6 +16,15 @@
   padding-top: var(--mv-esp-4);
   border-top: 1px solid var(--mv-cor-borda);
 
+  .consulta-titulo {
+    margin: 0 0 var(--mv-esp-1);
+    color: var(--mv-cor-texto);
+    font-size: var(--mv-texto-md);
+    font-weight: var(--mv-peso-forte);
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+
   .consulta-cabecalho {
     display: flex;
     flex-wrap: wrap;
@@ -33,7 +42,7 @@
   .consulta-secao {
     margin-bottom: var(--mv-esp-3);
 
-    h3 {
+    h4 {
       font-size: var(--mv-texto-sm);
       font-weight: var(--mv-peso-forte);
       color: var(--mv-cor-primaria);

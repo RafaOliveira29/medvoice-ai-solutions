@@ -6,6 +6,7 @@ export interface ResultadoDaBusca {
   paciente_nome: string;
   data: string;
   origem: OrigemConsulta;
+  titulo: string | null;
   clinica_origem: string | null;
   trecho: string;
 }
