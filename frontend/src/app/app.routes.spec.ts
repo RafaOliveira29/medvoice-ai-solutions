@@ -148,6 +148,27 @@ describe('rotas por papel', () => {
     });
   });
 
+  describe('endereço antigo do processamento', () => {
+    it.each([
+      ['/patients/5/consultations/9/process?origem=agenda', '/patients/5/consultations/9/report?origem=agenda'],
+      ['/patients/5/consultations/9/process', '/patients/5/consultations/9/report']
+    ])('%s como médico termina em %s, na tela do laudo', async (url, destino) => {
+      const chegada = await navegar(url, 'medico');
+
+      expect(chegada.url).toBe(destino);
+      expect(chegada.harness.routeNativeElement?.tagName.toLowerCase()).toBe('app-consultation-report');
+    });
+
+    it.each(['recepcionista', 'paciente'] as const)('/process como %s segue a regra do laudo e chega em /sem-acesso', async role => {
+      expect((await navegar('/patients/5/consultations/9/process?origem=agenda', role)).url).toBe('/sem-acesso');
+    });
+
+    it('/process sem sessão leva a /login com o returnUrl do laudo, mantendo a origem', async () => {
+      expect((await navegar('/patients/5/consultations/9/process?origem=agenda', null)).url)
+        .toBe('/login?returnUrl=%2Fpatients%2F5%2Fconsultations%2F9%2Freport%3Forigem%3Dagenda');
+    });
+  });
+
   describe('meu perfil da equipe', () => {
     it.each(['medico', 'recepcionista'] as const)('/perfil como %s abre a tela própria, carregada sob demanda', async role => {
       const chegada = await navegar('/perfil', role);

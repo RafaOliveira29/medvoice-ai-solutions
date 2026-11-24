@@ -1,8 +1,7 @@
 import { inject } from '@angular/core';
-import { Routes } from '@angular/router';
+import { Router, Routes } from '@angular/router';
 import { ConsultationStartComponent } from './pages/consultation-start/consultation-start.component';
 import { ConsultationRecordingComponent } from './pages/consultation-recording/consultation-recording.component';
-import { ConsultationProcessingComponent } from './pages/consultation-processing/consultation-processing.component';
 import { ConsultationReportComponent } from './pages/consultation-report/consultation-report.component';
 import { authGuard, papelGuard, publicOnlyGuard } from './guards/auth.guard';
 import { perfilPacienteGuard } from './guards/perfil-paciente.guard';
@@ -106,7 +105,11 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/consultation-import/consultation-import.component').then(m => m.ConsultationImportComponent),
     canActivate: [medico]
   },
-  { path: 'patients/:id/consultations/:consultationId/process', component: ConsultationProcessingComponent, canActivate: [medico] },
+  {
+    path: 'patients/:id/consultations/:consultationId/process',
+    redirectTo: ({ params, queryParams }) =>
+      inject(Router).createUrlTree(['/patients', params['id'], 'consultations', params['consultationId'], 'report'], { queryParams })
+  },
   { path: 'patients/:id/consultations/:consultationId/report', component: ConsultationReportComponent, canActivate: [medico] },
   { path: 'patients/:id/prescriptions/new', loadComponent: receituario, canActivate: [medico] },
   { path: 'patients/:id/prescriptions/:prescriptionId/edit', loadComponent: receituario, canActivate: [medico] },
