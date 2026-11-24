@@ -1,0 +1,66 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.calendario {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mv-esp-1);
+}
+
+.calendario__semana,
+.calendario__grade {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.25rem;
+}
+
+.calendario__semana span {
+  color: var(--mv-cor-texto-suave);
+  font-size: var(--mv-texto-xs);
+  font-weight: var(--mv-peso-forte);
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.calendario__dia {
+  min-width: 0;
+  height: 2.75rem;
+  padding: 0;
+  border: 1px solid var(--mv-cor-borda);
+  border-radius: var(--mv-raio-md);
+  background: var(--mv-cor-superficie);
+  color: var(--mv-cor-texto);
+  font: inherit;
+  font-weight: var(--mv-peso-forte);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s, color 0.2s;
+
+  &:not(:disabled):hover {
+    border-color: var(--mv-cor-primaria);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--mv-foco);
+  }
+
+  &.is-hoje {
+    color: var(--mv-cor-primaria);
+  }
+
+  &.is-selecionado {
+    border-color: var(--mv-cor-primaria);
+    background: var(--mv-cor-primaria);
+    color: #fff;
+  }
+
+  &:disabled {
+    background: var(--mv-cor-fundo);
+    color: var(--mv-cor-texto-suave);
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+}

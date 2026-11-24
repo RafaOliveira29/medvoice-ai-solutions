@@ -41,15 +41,56 @@
   }
 }
 
-.passo__select {
+.passo__busca,
+.passo__selo {
+  max-width: 420px;
+}
+
+.passo__selo {
+  display: flex;
+  align-items: center;
+  gap: var(--mv-esp-2);
   min-height: 2.75rem;
-  padding: 0 var(--mv-esp-3);
-  border: 1px solid var(--mv-cor-borda-campo);
+  padding-left: var(--mv-esp-3);
+  border: 1px solid var(--mv-cor-primaria);
   border-radius: var(--mv-raio-md);
-  background: var(--mv-cor-superficie);
-  color: var(--mv-cor-texto);
-  font: inherit;
-  font-size: var(--mv-texto-md);
+  background: var(--mv-cor-primaria-suave);
+}
+
+.passo__nome {
+  flex: 1;
+  min-width: 0;
+  color: var(--mv-cor-marinho);
+  font-weight: var(--mv-peso-forte);
+  overflow-wrap: anywhere;
+}
+
+.passo__limpar {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 0;
+  border-radius: var(--mv-raio-md);
+  background: transparent;
+  color: var(--mv-cor-marinho);
+  cursor: pointer;
+
+  svg {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+
+  &:hover {
+    background: var(--mv-cor-superficie);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--mv-foco);
+  }
 }
 
 .passo__chips,
@@ -103,7 +144,50 @@
   }
 }
 
-.passo__semana {
+.passo__topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mv-esp-2);
+}
+
+.passo__visoes {
+  display: inline-flex;
+  padding: var(--mv-esp-1);
+  border: 1px solid var(--mv-cor-borda);
+  border-radius: var(--mv-raio-md);
+  background: var(--mv-cor-superficie);
+}
+
+.passo__visao {
+  min-width: 4.5rem;
+  min-height: 2.75rem;
+  padding: 0 var(--mv-esp-3);
+  border: 0;
+  border-radius: var(--mv-raio-sm);
+  background: transparent;
+  color: var(--mv-cor-texto-suave);
+  font: inherit;
+  font-weight: var(--mv-peso-forte);
+  cursor: pointer;
+
+  &:hover {
+    color: var(--mv-cor-texto);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--mv-foco);
+  }
+
+  &[aria-pressed='true'] {
+    background: var(--mv-cor-primaria);
+    color: var(--mv-cor-superficie);
+  }
+}
+
+.passo__navegacao {
   display: flex;
   align-items: center;
   justify-content: space-between;

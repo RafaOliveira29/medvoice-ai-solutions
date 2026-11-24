@@ -7,6 +7,7 @@
     [class.is-hoje]="item.dia === hoje()"
     [attr.aria-pressed]="item.dia === selecionado()"
     [attr.aria-label]="item.rotulo"
+    [disabled]="item.passado"
     (click)="escolher.emit(item.dia)">
     <span class="faixa__semana">{{ item.semana }}</span>
     <span class="faixa__numero">{{ item.numero }}</span>

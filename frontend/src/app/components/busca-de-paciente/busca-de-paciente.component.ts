@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, output, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, Subject, catchError, debounceTime, map, switchMap } from 'rxjs';
 import { PatientService, TERMO_MAXIMO_DA_LISTA } from '../../services/patient.service';
@@ -24,6 +24,7 @@ let proximoId = 0;
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class BuscaDePacienteComponent {
+  readonly rotuloVisivel = input<boolean>(true);
   readonly escolher = output<PacienteEscolhido>();
 
   private readonly pacientes = inject(PatientService);

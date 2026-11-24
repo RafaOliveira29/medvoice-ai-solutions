@@ -1,5 +1,5 @@
 <div class="busca">
-  <label class="busca__rotulo" [for]="idDoCampo">Paciente</label>
+  <label class="busca__rotulo" [class.busca__rotulo--oculto]="!rotuloVisivel()" [for]="idDoCampo">Paciente</label>
   <input
     #campo
     type="text"
