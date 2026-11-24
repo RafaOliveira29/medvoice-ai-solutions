@@ -1,4 +1,4 @@
-import { Especialidade, Papel } from './enums';
+import { Papel } from './enums';
 
 export interface Perfil {
   id: number;
@@ -6,7 +6,7 @@ export interface Perfil {
   email: string;
   phone: string | null;
   role: Papel;
-  specialty: Especialidade | null;
+  specialty: string | null;
   specialty_nome: string | null;
   crm: string | null;
 }

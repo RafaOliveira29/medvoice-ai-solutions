@@ -185,8 +185,8 @@ describe('PortalComponent (Início)', () => {
 
     it('mostra só agendadas e confirmadas que ainda não terminaram, da mais próxima à mais distante, acima dos laudos', () => {
       carregar([CONSULTA], [
-        agendamento({ id: 2, status: 'confirmado', inicio: daqui(48), fim: daqui(48.5), medico_nome: 'Dra. Beatriz Costa', medico_especialidade: 'cardiologia', medico_especialidade_nome: 'Cardiologia' }),
-        agendamento({ id: 1, status: 'agendado', inicio: daqui(2), fim: daqui(2.5), medico_nome: 'Dr. Paulo Lima' }),
+        agendamento({ id: 2, status: 'confirmado', inicio: daqui(48), fim: daqui(48.5), medico_nome: 'Dra. Beatriz Costa', medico_especialidade: 'cardiologia', medico_especialidade_nome: 'Cardiologia e Arritmias' }),
+        agendamento({ id: 1, status: 'agendado', inicio: daqui(2), fim: daqui(2.5), medico_nome: 'Dr. Paulo Lima', medico_especialidade: null, medico_especialidade_nome: null }),
         agendamento({ id: 3, status: 'cancelado', inicio: daqui(5), fim: daqui(5.5), medico_nome: 'Cancelada' }),
         agendamento({ id: 4, status: 'faltou', inicio: daqui(-3), fim: daqui(-2.5), medico_nome: 'Faltou' }),
         agendamento({ id: 5, status: 'agendado', inicio: daqui(-2), fim: daqui(-1), medico_nome: 'Já terminou' })
@@ -197,7 +197,8 @@ describe('PortalComponent (Início)', () => {
       expect(linhas[0].querySelector('.proxima__status')?.textContent?.trim()).toBe('Agendado');
       expect(linhas[1].querySelector('.proxima__status')?.textContent?.trim()).toBe('Confirmado');
       expect(linhas[1].querySelector('.proxima__status svg')).not.toBeNull();
-      expect(linhas[1].textContent).toContain('Cardiologia');
+      expect(linhas[0].querySelector('.proxima__especialidade')).toBeNull();
+      expect(linhas[1].querySelector('.proxima__especialidade')?.textContent?.trim()).toBe('Cardiologia e Arritmias');
       expect(linhas[0].querySelector('.proxima__quando strong')?.textContent).toMatch(/^[a-zá]{3}, \d{2}\/\d{2}$/);
       const quadro = elemento('.proximas')!;
       const laudos = elemento('#titulo-consultas')!;

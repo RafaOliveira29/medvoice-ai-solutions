@@ -58,9 +58,9 @@
               type="button"
               *ngFor="let item of especialidades()"
               class="chip"
-              [class.is-selecionado]="item === especialidade()"
-              [attr.aria-pressed]="item === especialidade()"
-              (click)="escolherEspecialidade(item)">{{ rotuloEspecialidade[item] }}</button>
+              [class.is-selecionado]="item.codigo === especialidade()"
+              [attr.aria-pressed]="item.codigo === especialidade()"
+              (click)="escolherEspecialidade(item.codigo)">{{ item.nome }}</button>
           </div>
         }
       </section>
@@ -77,7 +77,7 @@
               [attr.aria-pressed]="item.id === medicoId()"
               (click)="escolherMedico(item.id)">
               <strong>{{ item.name }}</strong>
-              <span>{{ rotuloEspecialidade[item.specialty] }}</span>
+              <span>{{ item.specialty_nome }}</span>
             </button>
           </div>
         </section>

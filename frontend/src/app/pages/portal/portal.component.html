@@ -38,8 +38,8 @@
                   </div>
                   <div class="proxima__medico">
                     <span>{{ agendamento.medico_nome }}</span>
-                    @if (agendamento.medico_especialidade; as especialidade) {
-                      <span class="proxima__especialidade">{{ rotuloEspecialidade[especialidade] }}</span>
+                    @if (agendamento.medico_especialidade_nome; as especialidade) {
+                      <span class="proxima__especialidade">{{ especialidade }}</span>
                     }
                   </div>
                   <span class="mv-selo proxima__status" [class.mv-selo--info]="agendamento.status === 'agendado'" [class.mv-selo--primario]="agendamento.status === 'confirmado'">
