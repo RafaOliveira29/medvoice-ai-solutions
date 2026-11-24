@@ -55,6 +55,13 @@ export class AuthService extends BaseService {
     );
   }
 
+  trocarSenha(senhaAtual: string, novaSenha: string): Observable<void> {
+    return this.http.post<LoginResponse>(`${this.apiUrl}/auth/senha`, { senha_atual: senhaAtual, nova_senha: novaSenha }).pipe(
+      tap(resposta => this.iniciarSessao(resposta)),
+      map(() => undefined)
+    );
+  }
+
   iniciarSessao(resposta: LoginResponse): void {
     this.guardarSessao({ access_token: resposta.access_token, usuario: resposta.usuario });
   }

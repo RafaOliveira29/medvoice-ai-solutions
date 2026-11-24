@@ -37,6 +37,7 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 | `GET /doctors` · `GET /doctors/{id}/free-slots` (escolher o médico e o horário) | ✅ | ✅ | ✅ | **403** |
 | `GET` · `POST /admin/users` · `GET` · `PUT` · `DELETE /admin/users/{id}` · `POST /admin/users/{id}/inativar` · `/ativar` · `/link-de-senha` · `GET /admin/painel` (gestão de contas e painel) | **403** | **403** | **403** | ✅ |
 | `GET /auth/me` · `POST /auth/logout` · `POST /auth/senha` (a própria sessão) | ✅ | ✅ | ✅ | ✅ |
+| `GET /perfil` · `PUT /perfil` (Meu perfil: a própria conta) | ✅ | ✅ | — | **403** |
 
 - **Duas checagens, nesta ordem:** o **papel** é conferido na rota (quem está fora da coluna recebe 403); o **dono** do registro, depois, no service. O que um médico não pode alterar — a consulta ou a receita de outro médico — devolve **404**, com a **mesma** resposta de um id que não existe (`{"detail": "Consulta não encontrada"}`, `"Receita não encontrada"`, `"Pedido de exame não encontrado"`, `"Paciente não encontrado"`): a resposta não revela que o registro existe. A regra de produto por trás está no [02-arquitetura.md](02-arquitetura.md#quem-vê-e-quem-altera-o-prontuário).
 - **A recepcionista** cadastra, lista e edita pacientes, mas não lê conteúdo clínico: o histórico de um paciente devolve 403 para ela — a função dela não exige laudo nem receita. Excluir um paciente também não é dela (**403**).
@@ -215,6 +216,22 @@ O médico envia o **PDF** de um laudo emitido fora da clínica, e ele entra no m
 - **Fora do portal:** `liberado_em` fica nulo para sempre, então o paciente não vê o laudo importado, que nunca passou pela revisão de um médico daqui.
 - **Na lista de pacientes:** `consultation_count` e `last_consultation_date` falam de consultas na clínica e não contam o importado. Mesmo assim, ele é histórico clínico: a ficha que só tem laudo importado continua sem poder ser excluída (**409**).
 
+### Meu perfil da equipe (`/perfil`)
+
+O médico e a recepção leem e alteram os dados da **própria conta**, sem id na URL (`routers/perfil.py` → `PerfilService` → `UserRepository`). O router tem a barreira da equipe no próprio `APIRouter`, e o service confere de novo pela política `assert_pode_editar_o_proprio_perfil`: o paciente (que tem o `/me`) e o administrador recebem **403**.
+
+| Rota | Corpo | Respostas |
+| --- | --- | --- |
+| `GET /perfil` | — | **200** `{"id", "name", "email", "phone", "role", "specialty", "crm"}` (nunca o hash, a versão do token nem os contadores de login) · **401** · **403** |
+| `PUT /perfil` | `{"name", "email", "phone"?, "senha_atual"?}` | **200** o perfil gravado · **400** e-mail trocado sem a senha atual · **409** senha atual errada, ou e-mail de outra conta · **422** · **429** conta travada · **401** · **403** |
+
+- **O que muda:** nome (2 a 100 caracteres), e-mail e telefone (até 20; vazio apaga). **CRM, especialidade e papel são do administrador:** mandados aqui, dão **422** e nada muda (o corpo não aceita campo fora da lista).
+- **Trocar o e-mail pede a senha atual** no mesmo `PUT`, só quando o e-mail muda (o mesmo e-mail em outra caixa não é troca). O e-mail é o login e o destino do link de redefinição: com uma sessão roubada, trocá-lo entregaria a conta. Sem a senha → **400** "Para trocar o e-mail, informe a senha atual."; senha errada → **409** "A senha atual não confere.", a mesma conferência da troca de senha, que conta no bloqueio do login, e nada é gravado. A senha é conferida **antes** do e-mail em uso, para a sessão não descobrir quais e-mails têm conta; e-mail de outra conta (sem diferenciar maiúsculas) → **409** "Este e-mail já pertence a outra conta.".
+- **Trocar o e-mail não derruba a sessão:** o token identifica a conta pelo id, e o próximo login já é pelo e-mail novo. O nome novo aparece no `GET /auth/me` seguinte.
+- **A troca de senha continua pela rota existente** (`POST /auth/senha`, no Passo 0), agora com tela: o cartão **Trocar senha** do Meu perfil (abaixo).
+- **Na tela** (`pages/meu-perfil`, item **Meu perfil** no fim do menu do médico e da recepção): o formulário já abre preenchido. O campo **Senha atual** só aparece quando o e-mail digitado é outro (espaços e maiúsculas não contam), e só então `senha_atual` vai no corpo; voltar ao e-mail atual esconde o campo e apaga o que foi digitado. Os erros ficam junto do campo: a senha errada e o **400** no campo Senha atual, o e-mail de outra conta no campo E-mail; o **422**, o **429** (conta travada, com o tempo de espera) e a falta de conexão num aviso geral. O botão fica em **Salvando...** enquanto o pedido não volta, sem segundo envio. Depois de salvar, o aviso "Seus dados foram atualizados." e uma releitura de `/auth/me`, que põe o nome novo no menu. O médico vê CRM e especialidade só leitura, com a nota de que são alterados pelo administrador; a recepção não vê esses campos.
+- **Trocar senha (tela):** um segundo cartão na mesma página, com formulário próprio: Senha atual, Nova senha (de 8 caracteres a 72 bytes, a regra do servidor) e Confirmar nova senha. Nada sai com a nova curta, longa demais em bytes ou com a confirmação diferente, e o erro aparece junto do campo. O `AuthService.trocarSenha` manda `{"senha_atual", "nova_senha"}` e guarda o token novo da resposta como a sessão desta aba; as outras sessões da conta caem, porque a troca sobe a versão do token. Senha atual errada (**409**) aparece no campo Senha atual e a sessão não muda; **422**, **429** e a falta de conexão vão num aviso dentro do cartão. O botão fica em **Trocando...** sem segundo envio, e o sucesso limpa os três campos e avisa "Senha alterada. As outras sessões desta conta foram encerradas.". Os campos novos usam `autocomplete="new-password"`, para o navegador não preencher a senha salva. Os dois cartões são independentes: salvar os dados não confere nem limpa a senha, e o contrário também vale.
+
 ### Quais telas cada perfil abre (frontend)
 
 As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`). Quem não está logado vai para `/login`, guardando a tela pedida.
@@ -229,6 +246,7 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 | Agendar (`/agendar`) | sem acesso | ✅ para um paciente | ✅ para si | sem acesso |
 | Reagendar (`/agenda/:id/reagendar`) | sem acesso | ✅ | sem acesso | sem acesso |
 | Buscar laudos e exames (`/buscar-laudos`) | ✅ os próprios | sem acesso | sem acesso | sem acesso |
+| Meu perfil (`/perfil`) | ✅ a própria conta | ✅ a própria conta | sem acesso (tem Meus dados) | sem acesso |
 | Lista, cadastro e edição de paciente (`/patients`, `/patients/new`, `/patients/edit/:id`) | ✅ | ✅ | sem acesso | ✅ só o cadastro (sem colunas de consultas, sem "Gerar acesso", com **Excluir ficha**) |
 | Perfil do paciente (`/patients/:id`, com histórico clínico, receituário e exames) | ✅ | vai para a **edição do cadastro** (`/patients/edit/:id`) | sem acesso | vai para a **edição do cadastro** (`/patients/edit/:id`) |
 | Consulta (iniciar, gravar, processar, importar laudo, laudo) e receita | ✅ | sem acesso | sem acesso | sem acesso |

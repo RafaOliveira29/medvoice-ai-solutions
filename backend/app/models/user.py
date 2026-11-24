@@ -37,6 +37,7 @@ class User(Base):
         nullable=True,
     )
     crm = Column(String(20), nullable=True)
+    phone = Column(String(20), nullable=True)
     is_active = Column(Boolean, nullable=False, default=True, server_default=true())
     token_version = Column(Integer, nullable=False, default=1, server_default="1")
     password_changed_at = Column(DateTime(timezone=True), nullable=True)

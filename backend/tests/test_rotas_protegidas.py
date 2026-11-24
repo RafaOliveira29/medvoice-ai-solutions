@@ -3,7 +3,7 @@ import pytest
 from fastapi.dependencies.models import Dependant
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
-from app.dependencies.auth import get_current_user, get_onboarding_session, require_admin, require_paciente
+from app.dependencies.auth import get_current_user, get_onboarding_session, require_admin, require_paciente, require_staff
 from app.exceptions import AuthenticationError
 from app.main import app
 
@@ -80,6 +80,12 @@ def test_o_router_do_administrador_exige_o_administrador_em_toda_rota() -> None:
 
     assert rotas_do_admin != set()
     assert rotas_sem_a_barreira(lambda path: path.startswith("/admin/"), require_admin) == set()
+
+def test_o_router_do_perfil_exige_a_equipe_em_toda_rota() -> None:
+    rotas_do_perfil = {rota.path for rota in app.routes if isinstance(rota, APIRoute) and rota.path.startswith("/perfil")}
+
+    assert rotas_do_perfil != set()
+    assert rotas_sem_a_barreira(lambda path: path.startswith("/perfil"), require_staff) == set()
 
 def test_o_swagger_oferece_a_caixa_de_colar_o_token_alem_do_login() -> None:
     esquemas = app.openapi()["components"]["securitySchemes"]
