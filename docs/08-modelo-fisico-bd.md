@@ -3,7 +3,7 @@
 **Última atualização:** 2026-11-12
 **SGBD:** PostgreSQL 16 (container Docker `medvoice-postgres`)
 
-Modelo relacional com **10 tabelas de domínio**, **1 tabela de junção** e **1 tabela de credenciais** (`auth_tokens`), e **22 relacionamentos** (dezenove 1:N, dois 1:1 opcionais e um N:N). Descrito pelos `models/` (SQLAlchemy) e versionado por migrações Alembic em `backend/alembic/versions/`: `0001_baseline` (o schema da parte 1), `0002_integridade` (paciente obrigatório, exclusão em cascata, datas com fuso, `created_at`/`updated_at`), `0003_email_unico` (e-mail de paciente único, sem diferenciar maiúsculas), `0004_status_consulta` (status da consulta restrito ao vocabulário do `enums.py` por CHECK), `0005_users` (as contas de acesso dos três perfis — médico, recepcionista e paciente — e o vínculo opcional entre paciente e conta), `0006_autoria` (o médico dono de cada consulta e de cada receita), `0007_auth_tokens` (os links descartáveis de primeiro acesso e de redefinição de senha, guardados só como hash), `0008_liberado_em` (quando o laudo revisado pelo médico foi liberado ao paciente), `0009_erro_detalhe` (a causa de uma falha do processamento da IA, num vocabulário fechado), `0010_agenda` (os agendamentos, as janelas de atendimento de cada médico e a duração da consulta, com o índice que impede dois agendamentos ativos no mesmo horário), `0011_laudo_importado` (a origem da consulta e os dados do laudo trazido de outra clínica, com a restrição que o mantém fora do processamento da IA) `0012_busca_full_text` (o índice da busca por palavra-chave nos laudos, em português e sem diferenciar acento) `0013_pedidos_de_exame` (os itens da receita, com medicamento e posologia em campos próprios, e os pedidos de exame, com vários exames por pedido) `0014_resultados_de_exame` (os resultados de exame em PDF, com quem enviou, o vínculo opcional a um exame do pedido e o texto extraído para a busca) `0015_verificacao_laudo` (o resultado da conferência do laudo da IA contra a transcrição), `0016_papel_administrador` (o papel de administrador) e `0017_laudo_importado_pdf` (o PDF do laudo importado, que vale pelo texto quando o PDF não tem texto). Além delas, o banco guarda a tabela técnica `alembic_version`, com uma linha: a revisão aplicada. A DDL abaixo é a do `pg_dump --schema-only` do banco real, e o dicionário de dados separa **o que o banco garante** do **que só a aplicação valida**.
+Modelo relacional com **10 tabelas de domínio**, **1 tabela de junção** e **1 tabela de credenciais** (`auth_tokens`), e **22 relacionamentos** (dezenove 1:N, dois 1:1 opcionais e um N:N). Descrito pelos `models/` (SQLAlchemy) e versionado por migrações Alembic em `backend/alembic/versions/`: `0001_baseline` (o schema da parte 1), `0002_integridade` (paciente obrigatório, exclusão em cascata, datas com fuso, `created_at`/`updated_at`), `0003_email_unico` (e-mail de paciente único, sem diferenciar maiúsculas), `0004_status_consulta` (status da consulta restrito ao vocabulário do `enums.py` por CHECK), `0005_users` (as contas de acesso dos três perfis — médico, recepcionista e paciente — e o vínculo opcional entre paciente e conta), `0006_autoria` (o médico dono de cada consulta e de cada receita), `0007_auth_tokens` (os links descartáveis de primeiro acesso e de redefinição de senha, guardados só como hash), `0008_liberado_em` (quando o laudo revisado pelo médico foi liberado ao paciente), `0009_erro_detalhe` (a causa de uma falha do processamento da IA, num vocabulário fechado), `0010_agenda` (os agendamentos, as janelas de atendimento de cada médico e a duração da consulta, com o índice que impede dois agendamentos ativos no mesmo horário), `0011_laudo_importado` (a origem da consulta e os dados do laudo trazido de outra clínica, com a restrição que o mantém fora do processamento da IA) `0012_busca_full_text` (o índice da busca por palavra-chave nos laudos, em português e sem diferenciar acento) `0013_pedidos_de_exame` (os itens da receita, com medicamento e posologia em campos próprios, e os pedidos de exame, com vários exames por pedido) `0014_resultados_de_exame` (os resultados de exame em PDF, com quem enviou, o vínculo opcional a um exame do pedido e o texto extraído para a busca) `0015_verificacao_laudo` (o resultado da conferência do laudo da IA contra a transcrição), `0016_papel_administrador` (o papel de administrador), `0017_laudo_importado_pdf` (o PDF do laudo importado, que vale pelo texto quando o PDF não tem texto) e `0018_telefone_usuario` (o telefone da conta, que médico e recepção editam no Meu perfil). Além delas, o banco guarda a tabela técnica `alembic_version`, com uma linha: a revisão aplicada. A DDL abaixo é a do `pg_dump --schema-only` do banco real, e o dicionário de dados separa **o que o banco garante** do **que só a aplicação valida**.
 
 ---
 
@@ -42,6 +42,7 @@ erDiagram
         varchar role
         varchar specialty
         varchar crm
+        varchar phone
         boolean is_active
         integer token_version
         timestamptz password_changed_at
@@ -327,7 +328,14 @@ stateDiagram-v2
 
 ---
 
-## DDL real (extraída do PostgreSQL via `pg_dump --schema-only`, revisão `0017`)
+### Como o telefone da conta entrou (revisão `0018`)
+A revisão é **aditiva**: uma coluna `users.phone varchar(20)` que aceita nulo. Nenhuma conta é tocada: todas sobem com o telefone nulo.
+
+- **Quem grava:** só o médico e a recepção, cada um na própria conta, pelo Meu perfil (`PUT /perfil`). O paciente segue com o telefone da ficha (`patients.phone`), e o administrador não vê nem edita o telefone da equipe.
+- **O tamanho:** o banco recusa mais de 20 caracteres; a API recusa antes, com **422**, e grava nulo quando o campo vem vazio.
+- **`downgrade` não apaga telefone:** com alguma conta com telefone, a descida **falha** com um erro que diz quantas há, e a coluna fica; sem nenhum, a coluna sai.
+
+## DDL real (extraída do PostgreSQL via `pg_dump --schema-only`, revisão `0018`)
 
 ```sql
 CREATE EXTENSION IF NOT EXISTS unaccent WITH SCHEMA public;
@@ -353,6 +361,7 @@ CREATE TABLE public.users (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     duracao_consulta_min smallint DEFAULT '30'::smallint NOT NULL,
+    phone character varying(20),
     CONSTRAINT ck_users_doctor_fields CHECK (((((role)::text = 'medico'::text) AND (crm IS NOT NULL) AND (specialty IS NOT NULL)) OR (((role)::text <> 'medico'::text) AND (crm IS NULL) AND (specialty IS NULL)))),
     CONSTRAINT ck_users_duracao_consulta_min CHECK ((duracao_consulta_min > 0)),
     CONSTRAINT ck_users_role CHECK (((role)::text = ANY ((ARRAY['medico'::character varying, 'recepcionista'::character varying, 'paciente'::character varying, 'administrador'::character varying])::text[]))),
@@ -612,6 +621,7 @@ Cada tabela separa **duas camadas de regra**:
 | `role` | varchar(20) | `NOT NULL`; **CHECK `ck_users_role`**: `medico`, `recepcionista`, `paciente`, `administrador` (revisão `0016`) | enum `Papel` (`enums.py`); o administrador cria só `medico` e `recepcionista`, e nenhuma rota muda o papel de uma conta |
 | `specialty` | varchar(30) | **CHECK `ck_users_specialty`**: `clinica_geral`, `cardiologia`, `dermatologia`, `ginecologia`, `neurologia`, `ortopedia`, `pediatria`, `psiquiatria`; obrigatória para médico e proibida nos outros papéis (**CHECK `ck_users_doctor_fields`**) | enum `Especialidade` (`enums.py`) |
 | `crm` | varchar(20) | obrigatório para médico e proibido nos outros papéis (`ck_users_doctor_fields`); único onde houver (`uq_users_crm`, parcial) | na gestão de contas, formato `^\d{4,7}-[A-Za-z]{2}$` (`123456-SP`), gravado em maiúsculas; CRM de outra conta → **409** |
+| `phone` | varchar(20) | nulo permitido (revisão `0018`) | só médico e recepção, na própria conta pelo `PUT /perfil`; até 20 caracteres, vazio grava nulo |
 | `is_active` | boolean | `NOT NULL`, `DEFAULT true` | desativar bloqueia o acesso sem apagar a conta; o administrador inativa e ativa (inativar também incrementa `token_version`) |
 | `token_version` | integer | `NOT NULL`, `DEFAULT 1` | vai no token de sessão (claim `ver`); incrementá-la invalida os tokens já emitidos (Sprint 2) |
 | `password_changed_at` | timestamptz | pode ser nulo | o script grava `agora()` junto com a senha |

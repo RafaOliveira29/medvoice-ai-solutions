@@ -148,6 +148,23 @@ describe('rotas por papel', () => {
     });
   });
 
+  describe('meu perfil da equipe', () => {
+    it.each(['medico', 'recepcionista'] as const)('/perfil como %s abre a tela própria, carregada sob demanda', async role => {
+      const chegada = await navegar('/perfil', role);
+
+      expect(chegada.url).toBe('/perfil');
+      expect(chegada.harness.routeNativeElement?.tagName.toLowerCase()).toBe('app-meu-perfil');
+    });
+
+    it.each(['paciente', 'administrador'] as const)('/perfil como %s chega em /sem-acesso', async role => {
+      expect((await navegar('/perfil', role)).url).toBe('/sem-acesso');
+    });
+
+    it('/perfil sem sessão leva a /login com returnUrl', async () => {
+      expect((await navegar('/perfil', null)).url).toBe('/login?returnUrl=%2Fperfil');
+    });
+  });
+
   describe('raiz por papel', () => {
     it.each([
       ['medico', '/agenda'],

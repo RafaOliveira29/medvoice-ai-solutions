@@ -1,7 +1,7 @@
 from typing import Optional
 import pytest
 from sqlalchemy import Connection, Engine, text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DataError, IntegrityError
 from app.utils.security import gerar_token, hash_token
 from tests.conftest import BancoDeMigracao
 
@@ -706,3 +706,42 @@ def test_0017_aceita_o_laudo_importado_por_pdf_sem_tocar_o_de_texto_e_desce_e_so
 
     banco_de_migracao.subir("0017")
     assert colunas_do_arquivo(banco_de_migracao.engine) == ["arquivo", "nome_original", "tamanho_bytes"]
+
+def tem_a_coluna_do_telefone(engine: Engine) -> bool:
+    with engine.connect() as conexao:
+        return conexao.execute(
+            text("SELECT count(*) FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'phone'")
+        ).scalar_one() == 1
+
+def test_0018_acrescenta_o_telefone_nulo_sem_tocar_as_contas_e_desce_e_sobe(banco_de_migracao: BancoDeMigracao) -> None:
+    banco_de_migracao.subir("0017")
+    with banco_de_migracao.engine.begin() as conexao:
+        medico_id = inserir_medico(conexao, "medica@teste.com", "000079-SP", ativo=True)
+        recepcao_id = inserir_conta(conexao, "recepcao@teste.com", "recepcionista")
+
+    banco_de_migracao.subir("0018")
+    with banco_de_migracao.engine.connect() as conexao:
+        telefones = dict(conexao.execute(text("SELECT id, phone FROM users ORDER BY id")).all())
+    assert telefones == {medico_id: None, recepcao_id: None}
+    with pytest.raises(DataError), banco_de_migracao.engine.begin() as conexao:
+        conexao.execute(text("UPDATE users SET phone = :telefone WHERE id = :id"), {"telefone": "9" * 21, "id": recepcao_id})
+    with banco_de_migracao.engine.begin() as conexao:
+        conexao.execute(text("UPDATE users SET phone = '(19) 99999-0000' WHERE id = :id"), {"id": recepcao_id})
+
+    with pytest.raises(RuntimeError, match="telefone"):
+        banco_de_migracao.descer("0017")
+    with banco_de_migracao.engine.connect() as conexao:
+        revisao = conexao.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+    assert revisao == "0018"
+    assert tem_a_coluna_do_telefone(banco_de_migracao.engine)
+
+    with banco_de_migracao.engine.begin() as conexao:
+        conexao.execute(text("UPDATE users SET phone = NULL"))
+    banco_de_migracao.descer("0017")
+    assert not tem_a_coluna_do_telefone(banco_de_migracao.engine)
+    with banco_de_migracao.engine.connect() as conexao:
+        restantes = conexao.execute(text("SELECT count(*) FROM users")).scalar_one()
+    assert restantes == 2
+
+    banco_de_migracao.subir("0018")
+    assert tem_a_coluna_do_telefone(banco_de_migracao.engine)

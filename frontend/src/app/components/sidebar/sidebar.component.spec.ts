@@ -77,8 +77,8 @@ describe('SidebarComponent', () => {
   }
 
   it.each([
-    ['medico', ['Agenda', 'Pacientes', 'Buscar laudos e exames']],
-    ['recepcionista', ['Agenda geral', 'Pacientes', 'Novo paciente']],
+    ['medico', ['Agenda', 'Pacientes', 'Buscar laudos e exames', 'Meu perfil']],
+    ['recepcionista', ['Agenda geral', 'Pacientes', 'Novo paciente', 'Meu perfil']],
     ['paciente', ['Início', 'Meus agendamentos', 'Meus exames', 'Meus dados']]
   ] as const)('o perfil %s vê o próprio menu', async (role, esperado) => {
     await entrar(role, 'Conta de teste');
@@ -89,14 +89,14 @@ describe('SidebarComponent', () => {
   it('troca o menu, o nome e o papel quando a sessão troca, sem recarregar', async () => {
     await entrar('medico', 'Dra. Helena Martins');
 
-    expect(textos('.sidebar__nav .sidebar__label')).toEqual(['Agenda', 'Pacientes', 'Buscar laudos e exames']);
+    expect(textos('.sidebar__nav .sidebar__label')).toEqual(['Agenda', 'Pacientes', 'Buscar laudos e exames', 'Meu perfil']);
     expect(texto('.sidebar__user-name')).toBe('Dra. Helena Martins');
     expect(texto('.sidebar__user-role')).toBe('Médico(a)');
 
     auth.limparSessao();
     await entrar('recepcionista', 'Carla Souza');
 
-    expect(textos('.sidebar__nav .sidebar__label')).toEqual(['Agenda geral', 'Pacientes', 'Novo paciente']);
+    expect(textos('.sidebar__nav .sidebar__label')).toEqual(['Agenda geral', 'Pacientes', 'Novo paciente', 'Meu perfil']);
     expect(texto('.sidebar__user-name')).toBe('Carla Souza');
     expect(texto('.sidebar__user-role')).toBe('Recepcionista');
   });
@@ -117,6 +117,20 @@ describe('SidebarComponent', () => {
 
     expect(textos('.sidebar__nav .sidebar__label')).not.toContain('Buscar laudos e exames');
     expect(elementos('.sidebar__nav a[href="/buscar-laudos"]')).toEqual([]);
+  });
+
+  it.each(['medico', 'recepcionista'] as const)('%s chega ao Meu perfil pelo último item do menu', async (papel) => {
+    await entrar(papel, 'Conta de teste');
+    const itens = elementos('.sidebar__nav .sidebar__item');
+
+    expect(itens[itens.length - 1].getAttribute('href')).toBe('/perfil');
+  });
+
+  it.each(['paciente', 'administrador'] as const)('%s não tem o item Meu perfil', async (papel) => {
+    await entrar(papel, 'Conta de teste');
+
+    expect(textos('.sidebar__nav .sidebar__label')).not.toContain('Meu perfil');
+    expect(elementos('.sidebar__nav a[href="/perfil"]')).toEqual([]);
   });
 
   it('o logo leva à tela inicial do perfil', async () => {
@@ -159,6 +173,8 @@ describe('SidebarComponent', () => {
     ['medico', '/sem-acesso', []],
     ['medico', '/agenda', ['Agenda']],
     ['medico', '/buscar-laudos', ['Buscar laudos e exames']],
+    ['medico', '/perfil', ['Meu perfil']],
+    ['recepcionista', '/perfil', ['Meu perfil']],
     ['paciente', '/agenda', ['Meus agendamentos']],
     ['paciente', '/portal', ['Início']],
     ['paciente', '/portal/meus-dados', ['Meus dados']],
