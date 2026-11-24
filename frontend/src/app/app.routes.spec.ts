@@ -19,6 +19,7 @@ const PERMITIDAS_AO_ADMINISTRADOR = new Set([
   '/admin/usuarios',
   '/admin/usuarios/novo',
   '/admin/usuarios/5/editar',
+  '/admin/especialidades',
   '/patients',
   '/patients/new',
   '/patients/edit/5',
@@ -197,6 +198,17 @@ describe('rotas por papel', () => {
 
     it.each(['medico', 'recepcionista', 'paciente'] as const)('/admin/usuarios como %s chega em /sem-acesso', async role => {
       expect((await navegar('/admin/usuarios', role)).url).toBe('/sem-acesso');
+    });
+
+    it('/admin/especialidades como administrador abre a gestão de especialidades, carregada sob demanda', async () => {
+      const chegada = await navegar('/admin/especialidades', 'administrador');
+
+      expect(chegada.url).toBe('/admin/especialidades');
+      expect(chegada.harness.routeNativeElement?.tagName.toLowerCase()).toBe('app-admin-especialidades');
+    });
+
+    it.each(['medico', 'recepcionista', 'paciente'] as const)('/admin/especialidades como %s chega em /sem-acesso', async role => {
+      expect((await navegar('/admin/especialidades', role)).url).toBe('/sem-acesso');
     });
 
     it.each(['/admin/usuarios/novo', '/admin/usuarios/5/editar'])('%s como administrador abre o formulário da conta, carregado sob demanda', async url => {

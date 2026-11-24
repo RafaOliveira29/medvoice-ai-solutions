@@ -52,7 +52,7 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 
 ### A gestão de contas e o painel (`/admin`)
 
-> Só o administrador passa; qualquer outro perfil recebe **403**. O guard está no próprio router (`require_admin`), então uma rota nova ali já nasce só para ele. As telas do administrador ainda não existem no frontend: hoje as rotas se usam pelo Swagger.
+> Só o administrador passa; qualquer outro perfil recebe **403**. O guard está no próprio router (`require_admin`), então uma rota nova ali já nasce só para ele. As telas estão mais abaixo, em **O painel do administrador**, **A gestão de usuários**, **Criar e editar conta** e **As especialidades** (frontend).
 
 | Rota | Entrada | Resposta |
 |------|---------|----------|
@@ -254,6 +254,7 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 | Painel do administrador (`/admin`) | sem acesso | sem acesso | sem acesso | ✅ |
 | Usuários (`/admin/usuarios`) | sem acesso | sem acesso | sem acesso | ✅ |
 | Nova conta e edição de conta (`/admin/usuarios/novo`, `/admin/usuarios/:id/editar`) | sem acesso | sem acesso | sem acesso | ✅ |
+| Especialidades (`/admin/especialidades`) | sem acesso | sem acesso | sem acesso | ✅ |
 | Agenda (`/agenda`) — a mesma tela, três leituras | ✅ a própria | ✅ de todos os médicos | ✅ a própria | sem acesso |
 | Agendar (`/agendar`) | sem acesso | ✅ para um paciente | ✅ para si | sem acesso |
 | Reagendar (`/agenda/:id/reagendar`) | sem acesso | ✅ | sem acesso | sem acesso |
@@ -272,7 +273,7 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 - **A recepcionista** clica num paciente da lista e cai direto no formulário de cadastro: ela edita os dados do paciente, mas não vê laudos nem receitas.
 - **O administrador** também cai no formulário de cadastro ao abrir um paciente. Na lista, o subtítulo fala só do cadastro e as colunas **Consultas** e **Última Consulta** somem. No formulário, a situação do acesso ao portal aparece em texto (**Acesso ativo** ou **Sem acesso ao portal**), sem o "Gerar acesso" — o link do paciente continua com a recepção e o médico —, e **Excluir ficha** pede confirmação e chama `DELETE /patients/{id}`: **204** volta para a lista; **409** (ficha com histórico) mostra o motivo no próprio modal e tira o botão de excluir. A recepção continua sem excluir ficha.
 - **Endereço que não existe** cai na página 404, com "Voltar ao início".
-- **O administrador** entra no **Painel** (`/admin`), gerencia as contas em **Usuários** (`/admin/usuarios`) e, em qualquer tela clínica (agenda, agendar, busca, perfil, consulta, laudo, receita, pedido e portal), cai em "sem acesso"; "Voltar ao início" o leva de volta ao painel. A API recusa o mesmo com 403, como rede de segurança. A sessão dele sobrevive ao recarregar a página, como a dos outros perfis.
+- **O administrador** entra no **Painel** (`/admin`), gerencia as contas em **Usuários** (`/admin/usuarios`), mantém a lista de **Especialidades** (`/admin/especialidades`) e, em qualquer tela clínica (agenda, agendar, busca, perfil, consulta, laudo, receita, pedido e portal), cai em "sem acesso"; "Voltar ao início" o leva de volta ao painel. A API recusa o mesmo com 403, como rede de segurança. A sessão dele sobrevive ao recarregar a página, como a dos outros perfis.
 - **Falha fechada:** toda rota de tela lista os perfis que entram, um a um (`papelGuard`); a agenda também (médico, recepção e paciente), então um perfil novo começa sem acesso a ela. Um teste percorre a tabela de rotas inteira como administrador e exige que ele só fique nas telas permitidas a ele: uma rota nova sem a lista de perfis derruba o teste.
 - ¹ O Início do portal mostra os laudos liberados; Meus exames, os pedidos de exame e o envio do PDF do resultado; e Meus dados, o cadastro do paciente (ver "As telas do portal", acima). Os agendamentos dele ficam na agenda (`/agenda`, "Meus agendamentos" no menu).
 
@@ -280,7 +281,7 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 
 | Médico | Recepcionista | Paciente | Administrador |
 |--------|---------------|----------|---------------|
-| **Agenda** · **Pacientes** · **Buscar laudos e exames** | **Agenda geral** · **Pacientes** · **Novo paciente** | **Início** · **Meus agendamentos** · **Meus exames** · **Meus dados** | **Painel** · **Usuários** · **Pacientes** (só o cadastro; nenhuma entrada clínica) |
+| **Agenda** · **Pacientes** · **Buscar laudos e exames** | **Agenda geral** · **Pacientes** · **Novo paciente** | **Início** · **Meus agendamentos** · **Meus exames** · **Meus dados** | **Painel** · **Usuários** · **Especialidades** · **Pacientes** (só o cadastro; nenhuma entrada clínica) |
 
 - Fica aceso o item da tela aberta; dentro do perfil e das consultas de um paciente, "Pacientes" continua aceso.
 - O rodapé mostra o nome e o perfil de quem entrou e o botão **Sair**, que chama o `POST /auth/logout` e, mesmo se ele falhar (sessão já vencida ou servidor fora do ar) ou não responder em 5 segundos, limpa a sessão da aba e vai para `/login` — o botão nunca fica preso em "saindo".
@@ -344,6 +345,16 @@ A tela `pages/admin-conta` serve aos dois endereços, só do administrador:
 - **Criar** (`POST /admin/users`): a conta nasce **sem senha**, e a tela abre a edição dela com o aviso "Conta criada sem senha" e o **Gerar link de senha** (o mesmo modal da lista).
 - **Editar** (`GET` e `PUT /admin/users/{id}`): manda nome e e-mail e, para o médico, especialidade, CRM e duração; o papel nunca vai no corpo. Salvo, mostra "Alterações salvas." na própria tela. O quadro **Acesso** mostra a situação (Ativo ou Inativo, Senha criada ou Sem senha) e oferece o link só para a conta ativa e sem senha; a inativa pede para ser ativada antes. Conta de paciente ou de administrador não abre formulário: a do paciente se edita pela ficha, e a de administrador não é alterada por aqui.
 - **Erros:** o **400** e o **409** mostram o texto do servidor (e-mail ou CRM de outra conta, médico sem CRM); o **422** diz qual campo o servidor recusou (o nome, o e-mail, o CRM ou a duração), sem repetir o valor.
+
+### As especialidades (`/admin/especialidades`, frontend)
+
+A tela `pages/admin-especialidades` (só do administrador, item **Especialidades** do menu, entre Usuários e Pacientes) usa as rotas `/admin/especialidades` pelo `admin.service.ts`:
+
+- **Lista**, na ordem do nome: a especialidade, a situação em texto e ícone (**Ativa** ou **Inativa**) e os médicos — "2 ativos de 3", ou "Nenhum médico". No rodapé, "8 especialidades · 6 ativas". No computador é uma tabela; abaixo de 760 px de área (container query: celular, 768 px com o menu aberto) cada especialidade vira um cartão.
+- **Nova especialidade:** o campo acima da lista com **Adicionar**. O nome vai sem os espaços das pontas e é conferido antes de enviar, como no servidor: de 2 a 60 caracteres, com ao menos uma letra ou um número. **201** põe a especialidade na lista, em ordem, e limpa o campo; o **409** ("Já existe uma especialidade com esse nome.") e o **422** aparecem no próprio campo.
+- **Renomear** troca o nome por um campo na própria linha, com **Salvar** e **Cancelar** (o Esc também cancela); enquanto ele está aberto, as ações das outras linhas ficam travadas. O mesmo nome fecha o campo sem chamar o servidor. O `PUT` vai pelo código, que não muda; o 409 e o 404 ficam no campo da linha.
+- **Inativar** e **Ativar** trocam a linha pela resposta do servidor. Com médico ativo, o servidor recusa e o alerta acima da lista mostra o texto dele: "Há N médico(s) ativo(s) com esta especialidade. Troque a especialidade deles ou inative as contas antes."
+- **Excluir**, em dois passos, só aparece na especialidade sem nenhum médico, nem inativo (a mesma regra do servidor): o primeiro clique troca as ações da linha por "Excluir …? Não dá para desfazer.", com **Confirmar exclusão** e **Cancelar** (o foco vai para o Cancelar). **204** tira a linha e leva o foco ao aviso; o **409** de especialidade em uso aparece no alerta e a linha fica; o **404** tira a linha ("Esta especialidade já tinha sido excluída.").
 
 ### Redefinir a senha (`/redefinir-senha/:token`, frontend)
 
