@@ -24,8 +24,8 @@ def test_paciente_recebe_so_id_nome_e_especialidade(medicos: dict[str, int], cli
 
     assert resposta.status_code == 200
     assert resposta.json() == [
-        {"id": medicos["outro_medico"], "name": "Dra. Ana", "specialty": "cardiologia"},
-        {"id": medicos["medico"], "name": "Dra. Bruna", "specialty": "clinica_geral"},
+        {"id": medicos["outro_medico"], "name": "Dra. Ana", "specialty": "cardiologia", "specialty_nome": "Cardiologia"},
+        {"id": medicos["medico"], "name": "Dra. Bruna", "specialty": "clinica_geral", "specialty_nome": "Clínica geral"},
     ]
     assert "@teste.com" not in resposta.text
     assert "-SP" not in resposta.text
@@ -36,7 +36,7 @@ def test_os_tres_papeis_recebem_a_mesma_lista_fechada(
 ) -> None:
     corpo = request.getfixturevalue(cliente).get("/doctors").json()
 
-    assert {frozenset(medico) for medico in corpo} == {frozenset({"id", "name", "specialty"})}
+    assert {frozenset(medico) for medico in corpo} == {frozenset({"id", "name", "specialty", "specialty_nome"})}
 
 def test_medico_inativo_fica_de_fora(medicos: dict[str, int], cliente_paciente: TestClient) -> None:
     executar("UPDATE users SET is_active = false WHERE id = :id", id=medicos["outro_medico"])
@@ -58,5 +58,17 @@ def test_especialidade_sem_medico_devolve_lista_vazia(medicos: dict[str, int], c
 
     assert (resposta.status_code, resposta.json()) == (200, [])
 
-def test_especialidade_fora_do_cardapio_responde_422(medicos: dict[str, int], cliente_paciente: TestClient) -> None:
-    assert cliente_paciente.get("/doctors", params={"specialty": "astrologia"}).status_code == 422
+def test_especialidade_nao_cadastrada_devolve_lista_vazia(medicos: dict[str, int], cliente_paciente: TestClient) -> None:
+    resposta = cliente_paciente.get("/doctors", params={"specialty": "astrologia"})
+
+    assert (resposta.status_code, resposta.json()) == (200, [])
+
+def test_codigo_de_especialidade_fora_do_formato_responde_422(medicos: dict[str, int], cliente_paciente: TestClient) -> None:
+    assert cliente_paciente.get("/doctors", params={"specialty": "Astro-logia"}).status_code == 422
+
+def test_o_nome_renomeado_chega_a_lista(medicos: dict[str, int], cliente_paciente: TestClient) -> None:
+    executar("UPDATE specialties SET name = 'Cardiologia clínica' WHERE code = 'cardiologia'")
+
+    corpo = cliente_paciente.get("/doctors", params={"specialty": "cardiologia"}).json()
+
+    assert [(medico["specialty"], medico["specialty_nome"]) for medico in corpo] == [("cardiologia", "Cardiologia clínica")]

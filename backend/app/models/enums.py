@@ -6,16 +6,6 @@ class Papel(str, Enum):
     PACIENTE = "paciente"
     ADMINISTRADOR = "administrador"
 
-class Especialidade(str, Enum):
-    CLINICA_GERAL = "clinica_geral"
-    CARDIOLOGIA = "cardiologia"
-    DERMATOLOGIA = "dermatologia"
-    GINECOLOGIA = "ginecologia"
-    NEUROLOGIA = "neurologia"
-    ORTOPEDIA = "ortopedia"
-    PEDIATRIA = "pediatria"
-    PSIQUIATRIA = "psiquiatria"
-
 class TipoToken(str, Enum):
     PRIMEIRO_ACESSO = "primeiro_acesso"
     RESET_SENHA = "reset_senha"

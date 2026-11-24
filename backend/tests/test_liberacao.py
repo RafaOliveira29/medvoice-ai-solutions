@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from app.database import SessionLocal, engine
-from app.models.enums import Especialidade, Papel, StatusConsulta
+from app.models.enums import Papel, StatusConsulta
 from app.models.user import User
 from app.repositories.user import UserRepository
 from app.schemas.auth import CurrentUser
@@ -20,7 +20,7 @@ def criar_medico() -> CurrentUser:
                 email=f"{secrets.token_hex(6)}@teste.com",
                 role=Papel.MEDICO,
                 crm=f"{secrets.randbelow(10**6):06d}-SP",
-                specialty=Especialidade.CLINICA_GERAL,
+                specialty="clinica_geral",
             )
         )
         return CurrentUser.model_validate(medico)

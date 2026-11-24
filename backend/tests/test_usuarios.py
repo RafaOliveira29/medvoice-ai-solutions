@@ -4,7 +4,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.database import SessionLocal, engine
-from app.models.enums import Especialidade, Papel
+from app.models.enums import Papel
 from app.models.patient import Patient
 from app.models.user import User
 from app.repositories.user import UserRepository
@@ -51,7 +51,7 @@ def test_medico_sem_crm_ou_sem_especialidade_e_recusado(colunas: dict[str, str])
     ("colunas", "restricao"),
     [
         ({"role": "admin"}, "ck_users_role"),
-        ({"role": "medico", "crm": "123456-SP", "specialty": "astrologia"}, "ck_users_specialty"),
+        ({"role": "medico", "crm": "123456-SP", "specialty": "astrologia"}, "fk_users_specialty"),
     ],
     ids=["papel", "especialidade"],
 )
@@ -130,13 +130,13 @@ def test_current_user_do_medico_traz_a_especialidade_e_nenhum_prontuario() -> No
                 email="dra@x.com",
                 role=Papel.MEDICO,
                 crm="654321-SP",
-                specialty=Especialidade.CARDIOLOGIA,
+                specialty="cardiologia",
             )
         )
 
         sessao = CurrentUser.model_validate(medica)
 
-        assert sessao.specialty is Especialidade.CARDIOLOGIA
+        assert sessao.specialty == "cardiologia"
         assert sessao.patient_id is None
 
 def test_script_cria_as_medicas_e_a_recepcionista_e_rodado_de_novo_nao_duplica(

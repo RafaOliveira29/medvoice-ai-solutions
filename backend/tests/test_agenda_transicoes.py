@@ -3,7 +3,7 @@ from itertools import product
 from typing import Optional
 import pytest
 from app.exceptions import BusinessRuleError, ForbiddenError, InvalidDataError
-from app.models.enums import Especialidade, Papel, StatusAgendamento
+from app.models.enums import Papel, StatusAgendamento
 from app.schemas.auth import CurrentUser
 from app.services.appointment import validar_transicao
 from app.services.policies import MENSAGEM_AGENDA_DE_OUTRO_MEDICO, medico_da_agenda
@@ -72,7 +72,7 @@ def test_recepcao_cancela_mesmo_depois_do_inicio() -> None:
     )
 
 def usuario(papel: Papel, user_id: int = 1) -> CurrentUser:
-    medico = {"specialty": Especialidade.CLINICA_GERAL} if papel is Papel.MEDICO else {}
+    medico = {"specialty": "clinica_geral"} if papel is Papel.MEDICO else {}
     return CurrentUser(id=user_id, name="Conta", email="conta@teste.com", role=papel, **medico)
 
 @pytest.mark.parametrize("medico_id", [None, 7])

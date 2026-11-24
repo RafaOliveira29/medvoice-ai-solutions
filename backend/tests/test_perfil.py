@@ -6,7 +6,7 @@ from sqlalchemy import text
 from app.database import SessionLocal, engine
 from app.exceptions import ForbiddenError
 from app.main import app
-from app.models.enums import Especialidade, Papel
+from app.models.enums import Papel
 from app.models.user import User
 from app.repositories.user import UserRepository
 from app.services.admin import MENSAGEM_EMAIL_EM_USO
@@ -14,7 +14,7 @@ from app.services.auth import MENSAGEM_SENHA_ATUAL_INVALIDA
 from app.services.perfil import MENSAGEM_SENHA_PARA_TROCAR_EMAIL
 from app.utils.security import hash_senha
 
-CHAVES_DO_PERFIL = {"id", "name", "email", "phone", "role", "specialty", "crm"}
+CHAVES_DO_PERFIL = {"id", "name", "email", "phone", "role", "specialty", "specialty_nome", "crm"}
 CORPO_403 = {"detail": str(ForbiddenError())}
 EMAIL_DO_MEDICO = "medica.do.perfil@teste.com"
 EMAIL_NOVO = "medica.nova@teste.com"
@@ -29,7 +29,7 @@ def medico_com_senha(client: TestClient) -> tuple[TestClient, str]:
                 email=EMAIL_DO_MEDICO,
                 role=Papel.MEDICO,
                 password_hash=hash_senha(senha),
-                specialty=Especialidade.CARDIOLOGIA,
+                specialty="cardiologia",
                 crm="123456-SP",
             )
         )

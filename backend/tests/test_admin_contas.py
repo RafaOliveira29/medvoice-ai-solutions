@@ -8,7 +8,7 @@ from sqlalchemy import text
 from app.config import settings
 from app.database import SessionLocal, engine
 from app.exceptions import ForbiddenError
-from app.models.enums import Especialidade, Papel, TipoToken
+from app.models.enums import Papel, TipoToken
 from app.models.user import User
 from app.repositories.user import UserRepository
 from app.services import admin as admin_service
@@ -33,7 +33,7 @@ from tests.test_politicas import usuario
 
 ENDERECO_DO_FRONT = "http://front.teste:4200"
 CAMPOS_DA_RESPOSTA = {
-    "id", "name", "email", "role", "specialty", "crm", "duracao_consulta_min", "is_active", "tem_senha", "created_at",
+    "id", "name", "email", "role", "specialty", "specialty_nome", "crm", "duracao_consulta_min", "is_active", "tem_senha", "created_at",
 }
 NOVO_MEDICO = {
     "name": "Dr. Paulo Lima", "email": "Paulo.Lima@Clinica.com ", "role": "medico",
@@ -63,7 +63,7 @@ def email_falso(monkeypatch: pytest.MonkeyPatch) -> EmailFalso:
 def criar_conta(
     email: str, papel: Papel, senha: Optional[str] = None, ativa: bool = True, crm: str = "000500-SP"
 ) -> int:
-    dados_de_medico = {"crm": crm, "specialty": Especialidade.CLINICA_GERAL} if papel is Papel.MEDICO else {}
+    dados_de_medico = {"crm": crm, "specialty": "clinica_geral"} if papel is Papel.MEDICO else {}
     with SessionLocal() as db:
         return UserRepository(db).create(
             User(

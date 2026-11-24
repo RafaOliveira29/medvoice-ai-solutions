@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from app.database import SessionLocal, engine
 from app.exceptions import AuthenticationError
-from app.models.enums import Especialidade, Papel
+from app.models.enums import Papel
 from app.models.user import User
 from app.repositories.user import UserRepository
 from app.services import auth as auth_service
@@ -23,7 +23,7 @@ def nova_senha() -> str:
 def criar_conta(
     email: str, senha: Optional[str], papel: Papel = Papel.MEDICO, ativa: bool = True
 ) -> User:
-    dados_de_medico = {"crm": f"{secrets.randbelow(10**6):06d}-SP", "specialty": Especialidade.CLINICA_GERAL}
+    dados_de_medico = {"crm": f"{secrets.randbelow(10**6):06d}-SP", "specialty": "clinica_geral"}
     with SessionLocal() as db:
         return UserRepository(db).create(
             User(

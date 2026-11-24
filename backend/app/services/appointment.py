@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.exceptions import BusinessRuleError, ForbiddenError, InvalidDataError, NotFoundError
 from app.models.appointment import Appointment
-from app.models.enums import QUEM_PODE, TRANSICOES_VALIDAS, Especialidade, OrigemAgendamento, Papel, StatusAgendamento
+from app.models.enums import QUEM_PODE, TRANSICOES_VALIDAS, OrigemAgendamento, Papel, StatusAgendamento
 from app.models.user import User
 from app.repositories.appointment import AppointmentRepository
 from app.repositories.doctor_schedule import DoctorScheduleRepository
@@ -83,9 +83,11 @@ class AppointmentService:
         self.patients = PatientRepository(db)
         self.schedules = DoctorScheduleRepository(db)
 
-    def medicos_ativos(self, specialty: Optional[Especialidade]) -> list[DoctorPublicResponse]:
+    def medicos_ativos(self, specialty: Optional[str]) -> list[DoctorPublicResponse]:
         return [
-            DoctorPublicResponse(id=medico.id, name=medico.name, specialty=medico.specialty)
+            DoctorPublicResponse(
+                id=medico.id, name=medico.name, specialty=medico.specialty, specialty_nome=medico.specialty_nome
+            )
             for medico in self.users.listar_medicos_ativos(specialty)
         ]
 
@@ -318,6 +320,7 @@ class AppointmentService:
             medico_id=agendamento.medico_id,
             medico_nome=agendamento.medico.name,
             medico_especialidade=agendamento.medico.specialty,
+            medico_especialidade_nome=agendamento.medico.specialty_nome,
             paciente_id=agendamento.paciente_id,
             paciente_nome=agendamento.paciente.name,
             consultation_id=agendamento.consultation_id,

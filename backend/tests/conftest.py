@@ -48,7 +48,7 @@ from fastapi.testclient import TestClient
 from app.config import settings
 from app.database import SessionLocal, engine
 from app.main import app
-from app.models.enums import Especialidade, Papel
+from app.models.enums import Papel
 from app.models.user import User
 from app.repositories.user import UserRepository
 from app.utils.security import hash_senha
@@ -87,15 +87,25 @@ def test_database() -> Iterator[None]:
     yield
     engine.dispose()
 
+# as especialidades nascem na migração: cada teste recomeça com as mesmas, sem uma segunda cópia da lista aqui
+@pytest.fixture(scope="session")
+def especialidades_da_migracao(test_database: None) -> list[dict[str, object]]:
+    with engine.connect() as connection:
+        return [dict(linha._mapping) for linha in connection.execute(text("SELECT * FROM specialties"))]
+
 @pytest.fixture(autouse=True)
-def clean_tables(test_database: None) -> None:
+def clean_tables(especialidades_da_migracao: list[dict[str, object]]) -> None:
     with engine.begin() as connection:
         connection.execute(
             text(
                 "TRUNCATE appointments, doctor_schedules, auth_tokens, consultation_prescriptions, consultations, "
-                "prescriptions, patients, users "
+                "prescriptions, patients, users, specialties "
                 "RESTART IDENTITY CASCADE"
             )
+        )
+        connection.execute(
+            text("INSERT INTO specialties (code, name, is_active, created_at) VALUES (:code, :name, :is_active, :created_at)"),
+            especialidades_da_migracao,
         )
 
 @pytest.fixture
@@ -159,7 +169,7 @@ def banco_de_migracao(monkeypatch: pytest.MonkeyPatch) -> Iterator[BancoDeMigrac
 # token de um login de verdade, sem dependency_overrides: sobrescrever get_current_user esconderia a regressão
 def cliente_logado(client: TestClient, papel: Papel, conta: str = "da.suite", crm: str = "000001-SP") -> TestClient:
     email, senha = f"{papel.value}.{conta}@teste.com", secrets.token_urlsafe(16)
-    dados_de_medico = {"specialty": Especialidade.CLINICA_GERAL, "crm": crm} if papel is Papel.MEDICO else {}
+    dados_de_medico = {"specialty": "clinica_geral", "crm": crm} if papel is Papel.MEDICO else {}
     with SessionLocal() as db:
         UserRepository(db).create(
             User(

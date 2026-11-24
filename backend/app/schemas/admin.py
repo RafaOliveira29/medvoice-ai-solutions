@@ -1,7 +1,8 @@
 from datetime import datetime
 from typing import Annotated, Optional
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
-from app.models.enums import Especialidade, Papel, StatusAgendamento, StatusConsulta
+from app.schemas.specialty import CodigoEspecialidade
+from app.models.enums import Papel, StatusAgendamento, StatusConsulta
 
 Nome = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=100)]
 Email = Annotated[str, StringConstraints(strip_whitespace=True, to_lower=True, max_length=100, pattern=r"^\S+@\S+\.\S+$")]
@@ -12,7 +13,7 @@ class AdminUserCreate(BaseModel):
     name: Nome
     email: Email
     role: Papel
-    specialty: Optional[Especialidade] = None
+    specialty: Optional[CodigoEspecialidade] = None
     crm: Optional[Crm] = None
     duracao_consulta_min: DuracaoDaConsulta = 30
 
@@ -20,7 +21,7 @@ class AdminUserCreate(BaseModel):
 class AdminUserUpdate(BaseModel):
     name: Optional[Nome] = None
     email: Optional[Email] = None
-    specialty: Optional[Especialidade] = None
+    specialty: Optional[CodigoEspecialidade] = None
     crm: Optional[Crm] = None
     duracao_consulta_min: Optional[DuracaoDaConsulta] = None
 
@@ -32,7 +33,8 @@ class AdminUserResponse(BaseModel):
     name: str
     email: str
     role: Papel
-    specialty: Optional[Especialidade]
+    specialty: Optional[str]
+    specialty_nome: Optional[str]
     crm: Optional[str]
     duracao_consulta_min: int
     is_active: bool

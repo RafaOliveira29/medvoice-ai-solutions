@@ -6,7 +6,7 @@ from typing import Optional, Union
 import pytest
 from app.exceptions import ForbiddenError, NotFoundError
 from app.models.consultation import Consultation
-from app.models.enums import Especialidade, Papel
+from app.models.enums import Papel
 from app.models.exam_request import ExamRequest
 from app.models.exam_result import ExamResult
 from app.models.prescription import Prescription
@@ -41,7 +41,7 @@ def usuario(papel: Papel, patient_id: Optional[int] = None, user_id: int = MEDIC
         name=f"Conta {papel.value}",
         email=f"{papel.value}@teste.com",
         role=papel,
-        specialty=Especialidade.CLINICA_GERAL if papel is Papel.MEDICO else None,
+        specialty="clinica_geral" if papel is Papel.MEDICO else None,
         patient_id=patient_id,
     )
 

@@ -5,10 +5,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.config import settings
 from app.exceptions import BusinessRuleError, InvalidDataError, NotFoundError
-from app.models.enums import Especialidade, Papel, StatusAgendamento, StatusConsulta, TipoToken
+from app.models.enums import Papel, StatusAgendamento, StatusConsulta, TipoToken
 from app.models.user import User
 from app.repositories.auth_token import AuthTokenRepository
 from app.repositories.painel import PainelRepository
+from app.repositories.specialty import SpecialtyRepository
 from app.repositories.user import UserRepository
 from app.schemas.access import AccessLinkResponse
 from app.schemas.admin import AdminUserCreate, AdminUserUpdate, ContasDoPapel, FichasDePaciente, PainelResponse
@@ -24,12 +25,14 @@ from app.utils.mascara import mascarar_email
 PAPEIS_DA_EQUIPE = (Papel.MEDICO, Papel.RECEPCIONISTA)
 INDICE_DO_EMAIL = "uq_users_email_lower"
 INDICE_DO_CRM = "uq_users_crm"
+FK_DA_ESPECIALIDADE = "fk_users_specialty"
 CAMPOS_QUE_ACEITAM_NULO = frozenset({"specialty", "crm"})
 
 MENSAGEM_SO_EQUIPE = "O administrador cria, edita e exclui só contas de médico e de recepção."
 MENSAGEM_CONTA_DE_ADMINISTRADOR = "Contas de administrador, inclusive a sua, não são alteradas por aqui."
 MENSAGEM_MEDICO_SEM_CRM = "A conta de médico precisa de CRM e especialidade."
 MENSAGEM_CRM_FORA_DO_MEDICO = "Só a conta de médico tem CRM e especialidade."
+MENSAGEM_ESPECIALIDADE_NAO_CADASTRADA = "Especialidade não cadastrada."
 MENSAGEM_EMAIL_EM_USO = "Este e-mail já pertence a outra conta."
 MENSAGEM_CRM_EM_USO = "Este CRM já pertence a outra conta."
 MENSAGEM_CONFIRMACAO = "Para excluir, confirme digitando o e-mail da conta."
@@ -38,6 +41,9 @@ MENSAGEM_JA_TEM_SENHA = "Esta conta já criou a senha. Se ela foi esquecida, use
 MENSAGEM_CONTA_INATIVA = "A conta está inativa. Ative a conta antes de enviar o link."
 MENSAGEM_LIMITE_DE_LINKS = "Muitos links enviados para esta conta na última hora. Tente mais tarde."
 ASSUNTO_DA_CONTA_NOVA = "MedVoice: crie a sua senha"
+
+def mensagem_especialidade_inativa(nome: str) -> str:
+    return f"A especialidade {nome} está inativa. Ative a especialidade {nome} antes."
 
 def corpo_da_conta_nova(nome: str, link: str, expira_em: datetime) -> str:
     validade = expira_em.astimezone(fuso_local())
@@ -55,6 +61,7 @@ class AdminService:
         self.users = UserRepository(db)
         self.tokens = AuthTokenService(db)
         self.links = AuthTokenRepository(db)
+        self.especialidades = SpecialtyRepository(db)
 
     def listar(self, usuario: CurrentUser, role: Optional[Papel], ativo: Optional[bool]) -> list[User]:
         assert_pode_gerenciar_contas(usuario)
@@ -69,6 +76,8 @@ class AdminService:
         if dados.role not in PAPEIS_DA_EQUIPE:
             raise InvalidDataError(MENSAGEM_SO_EQUIPE)
         _exigir_campos_do_papel(dados.role, dados.specialty, dados.crm)
+        if dados.specialty is not None:
+            self._exigir_especialidade_ativa(dados.specialty)
         self._exigir_email_e_crm_livres(dados.email, dados.crm, conta_id=None)
         conta = User(
             name=dados.name,
@@ -93,6 +102,8 @@ class AdminService:
         specialty = campos.get("specialty", conta.specialty)
         crm = campos.get("crm", conta.crm)
         _exigir_campos_do_papel(conta.role, specialty, crm)
+        if specialty is not None and specialty != conta.specialty:
+            self._exigir_especialidade_ativa(specialty)
         self._exigir_email_e_crm_livres(campos.get("email", conta.email), crm, conta_id=conta.id)
         self._gravar(lambda: self.users.alterar(conta, campos))
         return conta
@@ -166,6 +177,9 @@ class AdminService:
     def _definir_ativo(self, user_id: int, usuario: CurrentUser, ativo: bool) -> User:
         assert_pode_gerenciar_contas(usuario)
         conta = self._conta_gerenciavel(user_id)
+        # todo médico ativo tem especialidade ativa: é o que deixa o agendamento mostrar só especialidades em uso
+        if ativo and conta.specialty is not None:
+            self._exigir_especialidade_ativa(conta.specialty)
         self._gravar(lambda: self._aplicar_ativo(conta.id, ativo))
         return self._existente(self.users.get_by_id(user_id))
 
@@ -210,13 +224,20 @@ class AdminService:
             # a conferência acima não segura dois pedidos simultâneos: o índice único decide, com a mesma resposta
             raise BusinessRuleError(_mensagem_do_indice(erro)) from None
 
+    def _exigir_especialidade_ativa(self, code: str) -> None:
+        especialidade = self.especialidades.travar_para_uso(code)
+        if especialidade is None:
+            raise InvalidDataError(MENSAGEM_ESPECIALIDADE_NAO_CADASTRADA)
+        if not especialidade.is_active:
+            raise BusinessRuleError(mensagem_especialidade_inativa(especialidade.name))
+
     @staticmethod
     def _existente(conta: Optional[User]) -> User:
         if conta is None:
             raise NotFoundError(MENSAGEM_USUARIO_NAO_ENCONTRADO)
         return conta
 
-def _exigir_campos_do_papel(role: Papel, specialty: Optional[Especialidade], crm: Optional[str]) -> None:
+def _exigir_campos_do_papel(role: Papel, specialty: Optional[str], crm: Optional[str]) -> None:
     if role is Papel.MEDICO and (specialty is None or crm is None):
         raise InvalidDataError(MENSAGEM_MEDICO_SEM_CRM)
     if role is not Papel.MEDICO and (specialty is not None or crm is not None):
@@ -227,4 +248,6 @@ def _contas_do_papel(role: Papel, ativas: int, inativas: int, sem_senha: int) ->
 
 def _mensagem_do_indice(erro: IntegrityError) -> str:
     restricao = getattr(getattr(erro.orig, "diag", None), "constraint_name", None)
+    if restricao == FK_DA_ESPECIALIDADE:
+        return MENSAGEM_ESPECIALIDADE_NAO_CADASTRADA
     return MENSAGEM_CRM_EM_USO if restricao == INDICE_DO_CRM else MENSAGEM_EMAIL_EM_USO

@@ -103,10 +103,11 @@ def test_recepcao_agenda_com_o_fim_pela_duracao_do_medico(
     assert datetime.fromisoformat(corpo["inicio"]) == local(10, 0)
     assert datetime.fromisoformat(corpo["fim"]) == local(10, 30)
     assert (corpo["status"], corpo["origem"], corpo["consultation_id"]) == ("agendado", "recepcao", None)
-    assert (corpo["medico_id"], corpo["medico_nome"], corpo["medico_especialidade"]) == (
+    assert (corpo["medico_id"], corpo["medico_nome"], corpo["medico_especialidade"], corpo["medico_especialidade_nome"]) == (
         agenda["medico"],
         "Conta medico da suíte",
         "clinica_geral",
+        "Clínica geral",
     )
     assert (corpo["paciente_id"], corpo["paciente_nome"]) == (agenda["paciente"], "Paciente da Agenda")
     assert consultar("SELECT criado_por_user_id FROM appointments WHERE id = :id", id=corpo["id"]) == agenda["recepcao"]
