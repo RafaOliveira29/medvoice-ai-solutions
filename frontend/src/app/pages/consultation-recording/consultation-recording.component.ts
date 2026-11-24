@@ -154,11 +154,11 @@ export class ConsultationRecordingComponent implements OnInit, OnDestroy {
       )
       .subscribe({
         next: (updatedConsultation) => {
-          const processamento = ['/patients', this.patientId, 'consultations', updatedConsultation.id, 'process'];
+          const laudo = ['/patients', this.patientId, 'consultations', updatedConsultation.id, 'report'];
           if (this.atendeAgendamento()) {
-            this.router.navigate(processamento, { queryParams: ORIGEM_AGENDA });
+            this.router.navigate(laudo, { queryParams: ORIGEM_AGENDA });
           } else {
-            this.router.navigate(processamento);
+            this.router.navigate(laudo);
           }
         },
         error: (err: unknown) => {

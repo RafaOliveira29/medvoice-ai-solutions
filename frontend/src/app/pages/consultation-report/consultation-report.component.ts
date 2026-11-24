@@ -12,13 +12,14 @@ import { Prescription } from '../../models/prescription.model';
 import { UsuarioSessao } from '../../models/auth.model';
 import { SessionExpiredComponent } from '../../components/session-expired/session-expired.component';
 import { LaudoExternoComponent } from '../../components/laudo-externo/laudo-externo.component';
+import { AndamentoDoLaudoComponent } from '../../components/andamento-do-laudo/andamento-do-laudo.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { veioDaAgenda, veioDaBusca } from '../../utils/atendimento';
 
 @Component({
   selector: 'app-consultation-report',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule, SessionExpiredComponent, LaudoExternoComponent],
+  imports: [CommonModule, RouterModule, FormsModule, SessionExpiredComponent, LaudoExternoComponent, AndamentoDoLaudoComponent],
   templateUrl: './consultation-report.component.html',
   styleUrls: ['./consultation-report.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -47,6 +48,8 @@ export class ConsultationReportComponent implements OnInit {
   carregando = signal<boolean>(true);
   laudoImportado = signal<Consultation | null>(null);
   verificacao = signal<VerificacaoLaudo | null>(null);
+  emAndamento = signal<Consultation | null>(null);
+  anuncioDoLaudo = signal<string>('');
 
   readonly avisoVerificacao = computed(() => {
     const verificacao = this.verificacao();
@@ -54,7 +57,7 @@ export class ConsultationReportComponent implements OnInit {
     return { detalhe: detalheDaVerificacao(verificacao) };
   });
 
-  readonly podeEditar = computed(() => !this.carregando() && this.laudoImportado() === null);
+  readonly podeEditar = computed(() => !this.carregando() && this.laudoImportado() === null && this.emAndamento() === null);
   readonly marca = computed(() => {
     const importado = this.laudoImportado();
     if (importado) return `Laudo Externo — ${importado.clinica_origem}`;
@@ -100,6 +103,9 @@ export class ConsultationReportComponent implements OnInit {
           if (ehImportado(consultation)) {
             this.laudoImportado.set(consultation);
             this.hasLaudo.set(!!consultation.laudo);
+          } else if (emProcessamento(consultation)) {
+            this.emAndamento.set(consultation);
+            this.hasLaudo.set(false);
           } else if (consultation.laudo) {
             this.parseReportString(consultation.laudo);
             this.verificacao.set(consultation.verificacao_laudo ?? null);
@@ -116,6 +122,18 @@ export class ConsultationReportComponent implements OnInit {
       });
 
       this.loadPrescriptions();
+    }
+  }
+
+  aoFicarPronto(consultation: Consultation): void {
+    this.emAndamento.set(null);
+    if (consultation.laudo) {
+      this.parseReportString(consultation.laudo);
+      this.verificacao.set(consultation.verificacao_laudo ?? null);
+      this.hasLaudo.set(true);
+      this.anuncioDoLaudo.set('Laudo pronto.');
+    } else {
+      this.hasLaudo.set(false);
     }
   }
 
@@ -255,4 +273,8 @@ export class ConsultationReportComponent implements OnInit {
   printReport() {
     window.print();
   }
+}
+
+function emProcessamento(consultation: Consultation): boolean {
+  return consultation.status === 'pendente' || consultation.status === 'processando' || consultation.status === 'erro_processamento';
 }
