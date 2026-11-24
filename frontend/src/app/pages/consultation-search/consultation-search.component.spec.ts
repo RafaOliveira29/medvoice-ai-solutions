@@ -310,7 +310,7 @@ describe('ConsultationSearchComponent', () => {
 
   describe('o texto da tela', () => {
     it('diz que a busca é só nos laudos do próprio médico', () => {
-      expect(tela().querySelector('.busca__topo')?.textContent).toContain('Só aparecem laudos registrados por você.');
+      expect(tela().querySelector('.busca__nota')?.textContent).toContain('Só aparecem laudos registrados por você.');
     });
 
     it('não sugere que varre a clínica inteira', () => {
@@ -390,6 +390,17 @@ describe('ConsultationSearchComponent', () => {
       );
     });
 
+    it('o cabeçalho é o padrão, sem ação, e a nota da aba fica abaixo das abas, antes do campo', () => {
+      const cabecalho = tela().querySelector('.mv-cabecalho-pagina');
+      const nota = tela().querySelector('.busca__nota');
+
+      expect(cabecalho?.querySelector('h1')?.textContent?.trim()).toBe('Buscar em laudos e exames');
+      expect(cabecalho?.querySelector('a, button, .busca__nota')).toBeNull();
+      expect(nota?.closest('[role="tabpanel"]')).not.toBeNull();
+      expect(seguido(tela().querySelector('[role="tablist"]'), nota)).toBe(true);
+      expect(seguido(nota, tela().querySelector('.busca__campo'))).toBe(true);
+    });
+
     it('apagar o termo faz a volta começar vazia', () => {
       buscarComResultado([DE_IA]);
       digitarEEsperar('');
@@ -464,7 +475,7 @@ describe('ConsultationSearchComponent', () => {
     it('o texto do topo diz o escopo de cada busca', () => {
       trocarPara(1);
 
-      const topo = tela().querySelector('.busca__topo')?.textContent ?? '';
+      const topo = tela().querySelector('.busca__nota')?.textContent ?? '';
       expect(topo).toContain('PDFs de resultado de exame');
       expect(topo).toContain('consulta ou pedido de exame seu');
       expect(topo).toContain('PDF sem texto');
@@ -560,3 +571,7 @@ describe('ConsultationSearchComponent', () => {
     });
   });
 });
+
+function seguido(antes: Element | null, depois: Element | null): boolean {
+  return !!antes && !!depois && (antes.compareDocumentPosition(depois) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+}

@@ -341,6 +341,20 @@ describe('PatientListComponent', () => {
     expect(window.location.href).not.toContain('helena');
   });
 
+  it('segue a ordem título, Novo Paciente e busca, com o cabeçalho só com o título', () => {
+    responder(pagina(3));
+
+    const cabecalho = tela().querySelector('.mv-cabecalho-pagina');
+    const novo = tela().querySelector('.mv-acao-pagina a[href="/patients/new"]');
+    const busca = tela().querySelector('.search-box');
+
+    expect(cabecalho?.querySelector('a, input')).toBeNull();
+    expect(novo?.textContent?.trim()).toBe('Novo Paciente');
+    expect(seguido(cabecalho, novo)).toBe(true);
+    expect(seguido(novo, busca)).toBe(true);
+    expect(busca?.closest('.mv-acao-pagina, .mv-cabecalho-pagina')).toBeNull();
+  });
+
   it('o campo não aceita termo maior que o do servidor', () => {
     responder(pagina(3));
 
@@ -410,3 +424,7 @@ describe('PatientListComponent como administrador', () => {
     expect(tela().querySelectorAll('.clickable-row').length).toBe(2);
   });
 });
+
+function seguido(antes: Element | null, depois: Element | null): boolean {
+  return !!antes && !!depois && (antes.compareDocumentPosition(depois) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+}

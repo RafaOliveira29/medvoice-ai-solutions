@@ -227,6 +227,16 @@ describe('AdminUsuariosComponent', () => {
       expect(linha('Maria Souza').querySelector('.usuarios__editar')).toBeNull();
     });
 
+    it('Nova conta fica na linha de ação, entre o título e os filtros', () => {
+      const cabecalho = tela().querySelector('.mv-cabecalho-pagina');
+      const nova = tela().querySelector('.usuarios__nova');
+
+      expect(cabecalho?.querySelector('a')).toBeNull();
+      expect(nova?.closest('.mv-acao-pagina')).not.toBeNull();
+      expect(seguido(cabecalho, nova)).toBe(true);
+      expect(seguido(nova, tela().querySelector('.usuarios__filtros'))).toBe(true);
+    });
+
     it('a conta de administrador diz que não é alterada por aqui', () => {
       expect(linha('Ana Gestora').querySelector('.usuarios__acoes')?.textContent?.trim()).toBe('Conta de administrador');
     });
@@ -400,3 +410,7 @@ describe('AdminUsuariosComponent', () => {
     });
   });
 });
+
+function seguido(antes: Element | null, depois: Element | null): boolean {
+  return !!antes && !!depois && (antes.compareDocumentPosition(depois) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+}

@@ -283,6 +283,13 @@ button {
   gap: var(--mv-esp-2);
 }
 
+.mv-acao-pagina {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mv-esp-2);
+  margin-bottom: var(--mv-esp-4);
+}
+
 .mv-cartao {
   background: var(--mv-cor-superficie);
   border: 1px solid var(--mv-cor-borda);

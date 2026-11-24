@@ -5,6 +5,10 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ---
 
+## 2026-11-24
+
+- 🧱 **Pacientes, Usuários e Busca na organização padrão, e a ficha do paciente sob demanda.** As três telas seguem a ordem da agenda: título, ação principal e filtros. Em **Pacientes**, o cabeçalho fica só com o título; **Novo Paciente** vai para a linha de ação abaixo dele e o campo de busca, mais largo, para a linha seguinte. Em **Usuários**, **Nova conta** sai do cabeçalho para a linha de ação, acima dos filtros. A **Busca** passa a usar o cabeçalho padrão, sem ação, e a nota de cada aba desce para logo abaixo das abas, junto do campo. A linha de ação é a classe global `.mv-acao-pagina`. A ficha do paciente (`patient-form`) passa a carregar sob demanda: o inicial do build caiu de 543,33 kB para 516,57 kB. Telas no [04-fluxo-ponta-a-ponta.md](04-fluxo-ponta-a-ponta.md); medida no [06-stack-tecnologica.md](06-stack-tecnologica.md). 3 testes novos.
+
 ## 2026-11-12
 
 - 🔍 **Busca: diz que procura em laudos e exames e esquece o termo ao sair.** O título vira **Buscar em laudos e exames**, com a frase do alcance, e o item do menu do médico, **Buscar laudos e exames**. O termo continua só na memória da aba, mas agora sobrevive apenas a abrir um resultado e voltar; sair por outro caminho, como o menu, começa a próxima busca do zero (`BuscaLaudoService.esquecer()`). O laudo aberto pela busca leva `?origem=busca`, e o voltar dele vira **Voltar à Busca**.
