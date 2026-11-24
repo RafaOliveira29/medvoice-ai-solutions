@@ -28,10 +28,23 @@
       @if (ehRecepcao()) {
         <section class="mv-cartao passo">
           <h2>Paciente</h2>
-          <select class="passo__select" aria-label="Paciente" (change)="aoEscolherPaciente($event)">
-            <option value="" [selected]="pacienteId() === null">Escolha o paciente</option>
-            <option *ngFor="let paciente of pacientes()" [value]="paciente.id" [selected]="paciente.id === pacienteId()">{{ paciente.name }}</option>
-          </select>
+          @if (paciente(); as escolhido) {
+            <div class="passo__selo">
+              <span class="passo__nome">{{ escolhido.nome }}</span>
+              <button
+                #limparPacienteBotao
+                type="button"
+                class="passo__limpar"
+                [attr.aria-label]="'Trocar o paciente: ' + escolhido.nome"
+                (click)="limparPaciente()">
+                <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                </svg>
+              </button>
+            </div>
+          } @else {
+            <app-busca-de-paciente class="passo__busca" (escolher)="escolherPaciente($event)"></app-busca-de-paciente>
+          }
         </section>
       }
 
@@ -109,9 +122,9 @@
           <section class="mv-cartao passo passo--resumo">
             <h2>Confirmar</h2>
             <p>
-              {{ rotuloDoDia(dia() ?? hoje) }} às {{ horario | date:'HH:mm' }} com {{ medico.name }}@if (paciente(); as paciente) { para {{ paciente.name }}}.
+              {{ rotuloDoDia(dia() ?? hoje) }} às {{ horario | date:'HH:mm' }} com {{ medico.name }}@if (paciente(); as paciente) { para {{ paciente.nome }}}.
             </p>
-            @if (ehRecepcao() && pacienteId() === null) {
+            @if (ehRecepcao() && paciente() === null) {
               <p class="passo__pendente">Escolha o paciente para confirmar.</p>
             }
             <button type="button" class="mv-botao mv-botao--primario" [disabled]="!podeConfirmar()" (click)="pedirConfirmacao($event)">Confirmar agendamento</button>

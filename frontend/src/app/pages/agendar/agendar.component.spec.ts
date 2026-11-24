@@ -10,7 +10,6 @@ import { Appointment } from '../../models/appointment.model';
 import { UsuarioSessao } from '../../models/auth.model';
 import { HorarioLivre, Medico } from '../../models/doctor.model';
 import { Papel } from '../../models/enums';
-import { Patient } from '../../models/patient.model';
 import { ESTADO_DO_AGENDAR } from '../../utils/volta-da-agenda';
 import { environment } from '../../../environments/environment';
 
@@ -23,10 +22,9 @@ const MEDICOS: Medico[] = [
   { id: 5, name: 'Dra. Rita Alves', specialty: 'clinica_geral' }
 ];
 
-const PACIENTES: Patient[] = [
+const ENCONTRADOS = [
   { id: 9, name: 'Ana Souza' },
-  { id: 11, name: 'Beatriz Lima' },
-  { id: 10, name: 'Álvaro Reis' }
+  { id: 12, name: 'Ana Beatriz Lima' }
 ];
 
 function horario(dia: number, hora: number, minuto: number): HorarioLivre {
@@ -62,7 +60,7 @@ describe('AgendarComponent', () => {
   let tela: HTMLElement;
 
   async function abrir(role: Papel, patientId: number | null = 9, estado: unknown = null): Promise<void> {
-    vi.useFakeTimers({ now: AGORA, toFake: ['Date'] });
+    vi.useFakeTimers({ now: AGORA, toFake: ['Date', 'setInterval', 'clearInterval'] });
     sessionStorage.setItem('medvoice-sessao', JSON.stringify({ access_token: crypto.randomUUID(), usuario: usuario(role, patientId) }));
     TestBed.configureTestingModule({
       imports: [AgendarComponent],
@@ -106,7 +104,6 @@ describe('AgendarComponent', () => {
   async function carregarComo(role: 'paciente' | 'recepcionista', estado: unknown = null): Promise<void> {
     await abrir(role, 9, estado);
     controle.expectOne(`${API}/doctors`).flush(MEDICOS);
-    if (role === 'recepcionista') controle.expectOne(`${API}/patients`).flush(PACIENTES);
     await fixture.whenStable();
   }
 
@@ -142,7 +139,7 @@ describe('AgendarComponent', () => {
 
     expect(tela.querySelector('h1')?.textContent).toBe('Agendar minha consulta');
     expect(textos('.chip')).toEqual(['Cardiologia', 'Clínica geral']);
-    expect(tela.querySelector('.passo__select')).toBeNull();
+    expect(tela.querySelector('app-busca-de-paciente, .passo__selo')).toBeNull();
     expect(tela.querySelector('.medico')).toBeNull();
   });
 
@@ -273,20 +270,41 @@ describe('AgendarComponent', () => {
     expect(textos('.horarios__chip')).toEqual(['09:00', '09:30']);
   });
 
-  it('a recepcionista escolhe o paciente e agenda pelo /appointments com o id dele', async () => {
+  function campoDaBusca(): HTMLInputElement {
+    return tela.querySelector<HTMLInputElement>('app-busca-de-paciente input')!;
+  }
+
+  async function buscarEEscolher(termo: string): Promise<void> {
+    campoDaBusca().focus();
+    campoDaBusca().value = termo;
+    campoDaBusca().dispatchEvent(new Event('input'));
+    vi.advanceTimersByTime(300);
+    const busca = controle.expectOne(req => req.url === `${API}/patients/busca`);
+    expect([busca.request.params.get('termo'), busca.request.params.get('limit')]).toEqual([termo, '8']);
+    busca.flush({ total: ENCONTRADOS.length, resultados: ENCONTRADOS });
+    await fixture.whenStable();
+    campoDaBusca().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    campoDaBusca().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await fixture.whenStable();
+  }
+
+  it('a recepcionista busca o paciente pelo nome, sem carregar a lista, e agenda pelo /appointments com o id dele', async () => {
     await carregarComo('recepcionista');
+    controle.expectNone(`${API}/patients`);
 
     expect(tela.querySelector('h1')?.textContent).toBe('Agendar consulta');
-    const seletor = tela.querySelector<HTMLSelectElement>('.passo__select')!;
-    expect(Array.from(seletor.options).map(opcao => opcao.textContent?.trim())).toEqual(['Escolha o paciente', 'Álvaro Reis', 'Ana Souza', 'Beatriz Lima']);
+    expect(tela.querySelector('app-busca-de-paciente label')?.textContent).toBe('Paciente');
 
     await ateOHorario();
     expect(tela.querySelector('.passo__pendente')?.textContent).toBe('Escolha o paciente para confirmar.');
     expect(botoes('.passo--resumo .mv-botao--primario')[0].disabled).toBe(true);
 
-    seletor.value = '9';
-    seletor.dispatchEvent(new Event('change'));
-    await fixture.whenStable();
+    await buscarEEscolher('Ana');
+    expect(tela.querySelector('app-busca-de-paciente')).toBeNull();
+    expect(tela.querySelector('.passo__nome')?.textContent).toBe('Ana Souza');
+    expect(document.activeElement).toBe(tela.querySelector('.passo__limpar'));
+    expect(tela.querySelector('.passo__limpar')?.getAttribute('aria-label')).toBe('Trocar o paciente: Ana Souza');
+    expect(tela.querySelector('.passo__pendente')).toBeNull();
     expect(tela.querySelector('.passo--resumo p')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('sex, 06/11 às 14:30 com Dra. Helena Martins para Ana Souza.');
 
     const navegacao = navegar();
@@ -299,6 +317,20 @@ describe('AgendarComponent', () => {
     await fixture.whenStable();
 
     expect(navegacao).toHaveBeenCalledWith(['/agenda'], expect.objectContaining({ queryParams: { dia: '2026-11-06' } }));
+  });
+
+  it('trocar o paciente volta à busca, com o foco nela, e o Confirmar volta a pedir o paciente', async () => {
+    await carregarComo('recepcionista');
+    await ateOHorario();
+    await buscarEEscolher('Ana');
+
+    await clicar(tela.querySelector<HTMLButtonElement>('.passo__limpar')!);
+
+    expect(tela.querySelector('.passo__selo')).toBeNull();
+    expect(document.activeElement).toBe(campoDaBusca());
+    expect(tela.querySelector('.passo__pendente')?.textContent).toBe('Escolha o paciente para confirmar.');
+    expect(botoes('.passo--resumo .mv-botao--primario')[0].disabled).toBe(true);
+    expect(tela.querySelector('.passo--resumo p')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('sex, 06/11 às 14:30 com Dra. Helena Martins.');
   });
 
   it('trocar a especialidade desfaz o médico, o dia e o horário escolhidos', async () => {
