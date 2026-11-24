@@ -280,6 +280,10 @@ class ConsultationService:
             transcriber = get_transcription_service()
             texto_transcrito = transcriber.transcribe(str(caminho_do_audio(consultation.audio_path)))
 
+            # gravada antes do Gemini: a tela do laudo só mostra a etapa "Gerando o laudo" quando a transcrição já existe
+            etapa = CausaErroProcessamento.BANCO
+            self.atualizar_processamento(consultation_id, ConsultationInternalUpdate(transcricao=texto_transcrito))
+
             etapa = CausaErroProcessamento.LAUDO
             from app.services.report import get_report_service
 
