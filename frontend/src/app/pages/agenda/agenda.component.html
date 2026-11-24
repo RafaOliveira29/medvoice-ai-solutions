@@ -171,6 +171,7 @@
             [agendamentos]="agendamentos()"
             [hoje]="hoje()"
             [selecionado]="diaSelecionado()"
+            [pessoa]="pessoaDaSemana()"
             (escolher)="mostrarDia($event)"></app-agenda-semana>
         } @else {
           <app-agenda-mes

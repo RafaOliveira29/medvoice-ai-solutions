@@ -100,8 +100,8 @@
     }
   }
 
-  &.is-cancelado .semana__paciente,
-  &.is-faltou .semana__paciente {
+  &.is-cancelado .semana__pessoa,
+  &.is-faltou .semana__pessoa {
     color: var(--mv-cor-texto-suave);
   }
 }
@@ -111,7 +111,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.semana__paciente {
+.semana__pessoa {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -165,7 +165,7 @@
     padding: var(--mv-esp-1);
   }
 
-  .semana__paciente {
+  .semana__pessoa {
     flex-basis: 100%;
     order: 3;
   }

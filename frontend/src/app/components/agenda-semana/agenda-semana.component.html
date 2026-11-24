@@ -4,7 +4,7 @@
       class="semana__dia"
       [class.is-hoje]="coluna.dia === hoje()"
       [class.is-selecionado]="coluna.dia === selecionado()"
-      [class.is-vazio]="coluna.agendamentos.length === 0">
+      [class.is-vazio]="coluna.itens.length === 0">
       <button
         type="button"
         class="semana__abrir"
@@ -15,12 +15,13 @@
         <span class="semana__titulo">{{ coluna.titulo }}</span>
         <span class="semana__quantidade">{{ coluna.quantidade }}</span>
       </button>
-      @if (coluna.agendamentos.length > 0) {
+      @if (coluna.itens.length > 0) {
         <ul class="semana__itens">
-          @for (agendamento of coluna.agendamentos; track agendamento.id) {
+          @for (item of coluna.itens; track item.agendamento.id) {
+            @let agendamento = item.agendamento;
             <li class="semana__item" [class]="'is-' + agendamento.status">
               <span class="semana__hora">{{ agendamento.inicio | date:'HH:mm' }}</span>
-              <span class="semana__paciente" [attr.title]="agendamento.paciente_nome">{{ agendamento.paciente_nome ?? '—' }}</span>
+              <span class="semana__pessoa" [attr.title]="item.pessoa">{{ item.pessoa }}</span>
               <span class="semana__status">
                 <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" [attr.d]="iconeStatus[agendamento.status]"></path>

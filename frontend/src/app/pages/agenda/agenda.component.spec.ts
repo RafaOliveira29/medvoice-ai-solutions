@@ -396,6 +396,11 @@ describe('AgendaComponent', () => {
     await responder(pedidoDaSemana(`${API}/appointments`), SEMANA);
 
     expect(tela.querySelectorAll('.semana__dia')).toHaveLength(7);
+    expect(Array.from(tela.querySelectorAll('.semana__dia')[4].querySelectorAll('.semana__pessoa')).map(item => item.textContent?.trim())).toEqual([
+      'Paciente 1',
+      'Paciente 2',
+      'Paciente 3'
+    ]);
     const quarta = Array.from(tela.querySelectorAll<HTMLButtonElement>('.semana__abrir'))[2];
     await clicar(quarta);
     controle.expectNone(req => req.url === `${API}/appointments`);
@@ -473,13 +478,52 @@ describe('AgendaComponent', () => {
     expect(pedidoDaSemana(`${API}/appointments`).request.params.get('medico_id')).toBe('3');
   });
 
-  it('o paciente não tem o seletor de visão e ignora ?visao=semana', async () => {
-    await abrirNaRota('paciente', '/agenda?visao=semana');
-    await responder(pedidoDaSemana(`${API}/me/appointments`), SEMANA);
+  it('o paciente abre na Dia, troca para a Semana sem novo pedido ao /me e vê com quem é cada consulta', async () => {
+    await abrirNaRota('paciente', '/agenda');
+    const pedido = pedidoDaSemana(`${API}/me/appointments`);
+    expect([pedido.request.params.get('data_inicio'), pedido.request.params.get('data_fim')]).toEqual(['2026-11-02', '2026-11-08']);
+    await responder(pedido, [...SEMANA, agendamento(5, 6, 11, 0, { medico_nome: 'Dr. Paulo Lima', paciente_nome: null })]);
 
-    expect(tela.querySelector('.agenda__visoes')).toBeNull();
+    expect(visoes().map(item => [item.textContent, item.getAttribute('aria-pressed')])).toEqual([
+      ['Dia', 'true'],
+      ['Semana', 'false'],
+      ['Mês', 'false']
+    ]);
     expect(tela.querySelector('app-faixa-de-dias')).toBeTruthy();
-    expect(tela.querySelector('.agenda__dia')?.textContent).toBe('sex, 06/11');
+
+    await clicar(visoes()[1]);
+
+    const sexta = tela.querySelectorAll<HTMLElement>('app-agenda-semana .semana__dia')[4];
+    expect(Array.from(sexta.querySelectorAll('.semana__pessoa')).map(item => item.textContent?.trim())).toEqual([
+      'Dra. Helena Martins',
+      'Dr. Paulo Lima',
+      'Dra. Helena Martins',
+      'Dra. Helena Martins'
+    ]);
+    expect(tela.querySelector('.agenda__dia')?.textContent).toBe('02/11 a 08/11');
+    expect(urlAtual()).toBe('/agenda?visao=semana');
+    expect(tela.querySelector('app-busca-de-paciente, .agenda__medico')).toBeNull();
+  });
+
+  it.each([
+    ['/agenda?visao=mes&dia=2026-02-10&status=cancelado', ['2026-02-01', '2026-02-28'], 'fevereiro de 2026', ['2026-03-01', '2026-03-31']],
+    ['/agenda?visao=mes&dia=2026-12-15&status=cancelado', ['2026-12-01', '2026-12-31'], 'dezembro de 2026', ['2027-01-01', '2027-01-31']]
+  ])('o paciente no Mês (%s) pede ao /me só do dia 1 ao último, com a situação, e a seta anda um mês', async (url, mes, rotulo, seguinte) => {
+    await abrirNaRota('paciente', url);
+    const pedido = pedidoDaSemana(`${API}/me/appointments`);
+
+    expect(periodoPedido(pedido)).toEqual(mes);
+    expect(pedido.request.params.getAll('status')).toEqual(['cancelado']);
+    expect(pedido.request.params.has('medico_id') || pedido.request.params.has('paciente_id')).toBe(false);
+    await responder(pedido, []);
+    expect(tela.querySelector('app-agenda-mes')).toBeTruthy();
+    expect(tela.querySelector('.agenda__dia')?.textContent).toBe(rotulo);
+
+    await clicar(tela.querySelector<HTMLButtonElement>('[aria-label="Próximo mês"]')!);
+    const proximo = pedidoDaSemana(`${API}/me/appointments`);
+
+    expect(periodoPedido(proximo)).toEqual(seguinte);
+    await responder(proximo, []);
   });
 
   function periodoPedido(pedido: TestRequest): [string | null, string | null] {
@@ -605,13 +649,22 @@ describe('AgendaComponent', () => {
     expect(tela.querySelector('.agenda__titulo-do-dia')?.textContent).toBe('Agendamentos de qua, 11/11');
   });
 
-  it('o paciente leva só o dia para a URL, sem visão', async () => {
+  it('o paciente leva o dia e a visão para a URL e para o Agendar, e tocar num dia do Mês mantém o Mês', async () => {
     await abrirNaRota('paciente', '/agenda');
     await responder(pedidoDaSemana(`${API}/me/appointments`), SEMANA);
 
-    await clicar(Array.from(tela.querySelectorAll<HTMLButtonElement>('.faixa__dia'))[2]);
+    await clicar(visoes()[2]);
+    const doMes = pedidoDaSemana(`${API}/me/appointments`);
+    expect(periodoPedido(doMes)).toEqual(['2026-11-01', '2026-11-30']);
+    await responder(doMes, SEMANA);
+    expect(urlAtual()).toBe('/agenda?visao=mes');
 
-    expect(urlAtual()).toBe('/agenda?dia=2026-11-04');
+    await clicar(tela.querySelectorAll<HTMLButtonElement>('.mes__dia')[3]);
+
+    expect(TestBed.inject(Router).parseUrl(urlAtual()).queryParams).toEqual({ dia: '2026-11-04', visao: 'mes' });
+    expect(visoes()[2].getAttribute('aria-pressed')).toBe('true');
+    expect(tela.querySelector('.agenda__titulo-do-dia')?.textContent).toBe('Agendamentos de qua, 04/11');
+    expect(agenda.estadoParaAgendar()[ESTADO_DO_AGENDAR].voltarPara).toBe('/agenda?dia=2026-11-04&visao=mes');
   });
 
   it.each([
