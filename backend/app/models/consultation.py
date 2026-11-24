@@ -1,3 +1,4 @@
+from typing import Optional
 from sqlalchemy import CheckConstraint, Column, Computed, Date, Integer, String, DateTime, Enum, ForeignKey, Index, Text, func
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import deferred, relationship
@@ -7,6 +8,9 @@ from app.models.prescription import consultation_prescriptions
 from app.utils.datetime import agora
 
 LAUDO_MAXIMO = 100_000
+TITULO_PADRAO_DO_LAUDO = "Laudo Médico Gerado por IA"
+TITULO_MINIMO = 2
+TITULO_MAXIMO = 120
 CONFIGURACAO_DA_BUSCA = "'public.medvoice_pt'::regconfig"
 
 # os cabeçalhos dos laudos da IA saem: estão em todos, e buscar "conduta" devolveria tudo
@@ -18,6 +22,17 @@ EXPRESSAO_DA_BUSCA = (
     f"setweight(to_tsvector({CONFIGURACAO_DA_BUSCA}, {LAUDO_INDEXADO}), 'B') || "
     f"setweight(to_tsvector({CONFIGURACAO_DA_BUSCA}, coalesce(clinica_origem, '')), 'C')"
 )
+
+# o padrão não é gravado: no índice, as palavras dele estariam em todo laudo da IA e empatariam o ranking da busca
+def titulo_do_laudo(titulo: Optional[str], origem: OrigemConsulta) -> Optional[str]:
+    if titulo is None and origem is OrigemConsulta.IA_LOCAL:
+        return TITULO_PADRAO_DO_LAUDO
+    return titulo
+
+def titulo_a_gravar(titulo: str, origem: OrigemConsulta) -> Optional[str]:
+    if titulo == TITULO_PADRAO_DO_LAUDO and origem is OrigemConsulta.IA_LOCAL:
+        return None
+    return titulo
 
 class Consultation(Base):
     __tablename__ = "consultations"
@@ -67,7 +82,7 @@ class Consultation(Base):
         default=OrigemConsulta.IA_LOCAL,
         server_default=OrigemConsulta.IA_LOCAL.value,
     )
-    titulo = Column(String(120), nullable=True)
+    titulo = Column(String(TITULO_MAXIMO), nullable=True)
     clinica_origem = Column(String(120), nullable=True)
     medico_externo = Column(String(120), nullable=True)
     data_documento = Column(Date, nullable=True)

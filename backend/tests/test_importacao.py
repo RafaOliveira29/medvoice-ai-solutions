@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from app.config import settings
 from app.database import SessionLocal
-from app.models.consultation import LAUDO_MAXIMO, Consultation
+from app.models.consultation import LAUDO_MAXIMO, TITULO_PADRAO_DO_LAUDO, Consultation
 from app.models.enums import OrigemConsulta, StatusConsulta
 from app.repositories.consultation import ConsultationRepository
 from app.schemas.me import MeConsultationResponse
@@ -351,7 +351,7 @@ def test_importado_nao_vai_ao_portal_do_paciente(
     assert resposta.json() == []
 
 def test_o_dto_do_portal_nao_tem_nenhum_campo_do_importado() -> None:
-    assert not (CAMPOS_DO_IMPORTADO | {"tem_arquivo"}) & set(MeConsultationResponse.model_fields)
+    assert not (CAMPOS_DO_IMPORTADO - {"titulo"} | {"tem_arquivo"}) & set(MeConsultationResponse.model_fields)
 
 def test_outro_medico_le_o_laudo_importado_porque_o_prontuario_e_da_clinica(
     cliente_medico: TestClient, cliente_outro_medico: TestClient, importar: Any
@@ -370,7 +370,8 @@ def test_as_rotas_de_consulta_devolvem_os_campos_novos(cliente_medico: TestClien
 
     assert gravada["origem"] == "ia_local"
     assert gravada["tem_arquivo"] is False
-    assert all(gravada[campo] is None for campo in CAMPOS_DO_IMPORTADO - {"origem"})
+    assert all(gravada[campo] is None for campo in CAMPOS_DO_IMPORTADO - {"origem", "titulo"})
+    assert gravada["titulo"] == TITULO_PADRAO_DO_LAUDO
     por_id = cliente_medico.get(f"/consultations/{importado['id']}").json()
     assert (por_id["clinica_origem"], por_id["tem_arquivo"]) == ("Clínica Externa", True)
     lista = cliente_medico.get("/consultations/").json()

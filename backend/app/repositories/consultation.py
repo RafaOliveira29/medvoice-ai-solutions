@@ -51,6 +51,7 @@ class ConsultationRepository:
                     Patient.name.label("paciente_nome"),
                     Consultation.data,
                     Consultation.origem,
+                    Consultation.titulo,
                     Consultation.clinica_origem,
                     func.ts_headline(CONFIGURACAO, trecho, consulta, OPCOES_DO_TRECHO).label("trecho"),
                 )

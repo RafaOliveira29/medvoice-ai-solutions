@@ -7,7 +7,7 @@ from app.services.policies import MENSAGEM_SEM_PRONTUARIO
 from tests.conftest import vincular_conta_do_paciente
 
 TRANSCRICAO_DA_SALA = "conversa literal da sala de consulta"
-CHAVES_DA_CONSULTA = {"id", "data", "liberado_em", "laudo", "medico_nome"}
+CHAVES_DA_CONSULTA = {"id", "data", "liberado_em", "titulo", "laudo", "medico_nome"}
 CHAVES_DO_PEDIDO = {"id", "medico_nome", "medico_crm", "data", "indicacao_clinica", "exames"}
 CORPO_SEM_PRONTUARIO = {"detail": MENSAGEM_SEM_PRONTUARIO}
 
@@ -46,8 +46,8 @@ def test_o_paciente_ve_so_as_proprias_consultas_liberadas_e_sem_transcricao(
     assert resposta.status_code == 200
     [consulta] = resposta.json()
     assert set(consulta) == CHAVES_DA_CONSULTA
-    assert (consulta["id"], consulta["laudo"], consulta["medico_nome"]) == (
-        liberada, "Laudo revisado pelo médico", "Conta medico da suíte"
+    assert (consulta["id"], consulta["titulo"], consulta["laudo"], consulta["medico_nome"]) == (
+        liberada, "Laudo Médico Gerado por IA", "Laudo revisado pelo médico", "Conta medico da suíte"
     )
     assert TRANSCRICAO_DA_SALA not in resposta.text
 

@@ -1,5 +1,6 @@
 from sqlalchemy.orm import Session
 from app.exceptions import ForbiddenError
+from app.models.consultation import titulo_do_laudo
 from app.models.patient import Patient
 from app.repositories.consultation import ConsultationRepository
 from app.repositories.exam_request import ExamRequestRepository
@@ -28,6 +29,7 @@ class MeService:
                 id=consulta.id,
                 data=consulta.data,
                 liberado_em=consulta.liberado_em,
+                titulo=titulo_do_laudo(consulta.titulo, consulta.origem),
                 laudo=consulta.laudo,
                 medico_nome=consulta.medico.name,
             )

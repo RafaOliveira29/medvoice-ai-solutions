@@ -70,6 +70,7 @@ def test_gravar_sem_agendamento_continua_como_antes(
     assert set(resposta.json()) == CHAVES_DA_RESPOSTA
     assert resposta.json()["medico_id"] == agenda["medico"]
     assert resposta.json()["status"] == "pendente"
+    assert resposta.json()["titulo"] == "Laudo Médico Gerado por IA"
     assert situacao_do_agendamento(agendado) == ("agendado", None)
 
 def test_gravar_do_agendamento_vincula_e_marca_realizado_sem_campo_novo_na_resposta(
@@ -82,6 +83,7 @@ def test_gravar_do_agendamento_vincula_e_marca_realizado_sem_campo_novo_na_respo
     assert set(resposta.json()) == CHAVES_DA_RESPOSTA
     assert situacao_do_agendamento(agendado) == ("realizado", resposta.json()["id"])
     assert (lido["status"], lido["consultation_id"]) == ("realizado", resposta.json()["id"])
+    assert resposta.json()["titulo"] == "Laudo Médico Gerado por IA"
 
 def test_o_agendamento_confirmado_tambem_vira_realizado(
     agenda: dict[str, int], agendado: int, cliente_medico: TestClient, cliente_recepcionista: TestClient
