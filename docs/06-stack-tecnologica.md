@@ -1,6 +1,6 @@
 # 06 — Stack Tecnológica
 
-**Última atualização:** 2026-11-12
+**Última atualização:** 2026-11-24
 
 ---
 
@@ -129,6 +129,7 @@ Rodam no Node, com o jsdom fazendo o papel do navegador: de dentro de `frontend/
 - Comunicação **Frontend ↔ Backend** via **HTTP/REST** (JSON + upload multipart).
 - URL base da API: no desenvolvimento (`ng serve`, `ng test`), `frontend/src/environments/environment.ts` (`apiUrl: http://localhost:8000`); no build de produção, ver abaixo.
 - **Build de produção (`npm run build`):** a configuration `production` do `angular.json` troca o `environment.ts` pelo `environment.prod.ts` (`fileReplacements`, com `production: true`) e define o endereço da API em tempo de build: o `environment.prod.ts` lê a constante `MEDVOICE_API_URL`, que a opção `define` do `angular.json` preenche com `'http://localhost:8000'` por padrão. Para gerar o build apontando para outro servidor, sem editar nenhum arquivo: `npx ng build --define "MEDVOICE_API_URL='https://api.exemplo'"` — o valor da linha de comando substitui o padrão, e o bundle sai com `{production: true, apiUrl: "https://api.exemplo"}` (conferido num build de teste).
+- **Telas sob demanda:** toda rota que não abre no primeiro acesso usa `loadComponent`, e o bundle inicial leva só o que o login e a navegação precisam. A ficha do paciente (`patient-form`, nas rotas `patients/new` e `patients/edit/:id`) passou a sob demanda em 2026-11-24: o inicial do `npm run build` ("Initial total") caiu de **543,33 kB** (139,46 kB transferidos) para **516,57 kB** (134,43 kB), e a ficha virou um pedaço próprio de 27,66 kB. O aviso do orçamento de 500 kB do `angular.json` continua, agora 16,57 kB acima.
 - **O endereço também é uma regra de segurança:** o interceptor só põe o `Authorization: Bearer` nas chamadas cujo endereço começa pelo `apiUrl` do build. Trocar o endereço no build troca, junto, o único servidor que recebe o token — nenhuma outra origem o recebe.
 - **CORS restrito:** o backend só atende chamadas de navegador vindas das origens em `CORS_ORIGINS` (localmente, `http://localhost:4200`), com métodos (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`) e cabeçalhos (`Authorization`, `Content-Type`) em lista explícita e sem credenciais de cookie (`allow_credentials` desligado). Uma origem fora da lista recebe `400 Disallowed CORS origin` no preflight. Dos cabeçalhos da resposta, o navegador só entrega ao JavaScript de outra origem os da lista segura do CORS e os expostos explicitamente: o backend expõe **apenas o `Retry-After`** (`expose_headers`), para a tela de login ler quanto falta para a conta bloqueada liberar (429).
 - Os áudios gravados **não** são servidos como arquivos estáticos: cada um sai só pela rota `GET /consultations/{id}/audio`, com sessão e regra de prontuário, e sem cache.

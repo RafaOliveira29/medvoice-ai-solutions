@@ -6,6 +6,9 @@ import { Consultation } from '../models/consultation.model';
 import { Observable } from 'rxjs';
 
 export const LIMITE_DA_LISTA = 20;
+
+// A API aceita de 1 a 100 por página.
+export const OPCOES_POR_PAGINA: readonly number[] = [10, 20, 50, 100];
 export const TERMO_MAXIMO_DA_LISTA = 100;
 
 @Injectable({

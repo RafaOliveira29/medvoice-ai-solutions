@@ -40,6 +40,10 @@ export class BuscaLaudoService extends BaseService {
     this.lembrada = { usuarioId, ...busca };
   }
 
+  esquecer(): void {
+    this.lembrada = null;
+  }
+
   lembrado(usuarioId: number): BuscaLembrada {
     if (this.lembrada?.usuarioId !== usuarioId) return NADA_LEMBRADO;
     return { termo: this.lembrada.termo, alvo: this.lembrada.alvo };

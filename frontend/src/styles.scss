@@ -283,6 +283,13 @@ button {
   gap: var(--mv-esp-2);
 }
 
+.mv-acao-pagina {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mv-esp-2);
+  margin-bottom: var(--mv-esp-4);
+}
+
 .mv-cartao {
   background: var(--mv-cor-superficie);
   border: 1px solid var(--mv-cor-borda);
@@ -633,6 +640,25 @@ button {
   margin: 0;
   color: var(--mv-cor-texto-suave);
   font-size: var(--mv-texto-sm);
+}
+
+.mv-paginacao__por-pagina {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mv-esp-2);
+  color: var(--mv-cor-texto-suave);
+  font-size: var(--mv-texto-sm);
+
+  select {
+    min-height: 2.75rem;
+    padding: 0 var(--mv-esp-3);
+    border: 1px solid var(--mv-cor-borda-campo);
+    border-radius: var(--mv-raio-md);
+    background: var(--mv-cor-superficie);
+    color: var(--mv-cor-texto);
+    font: inherit;
+    font-size: var(--mv-texto-md);
+  }
 }
 
 .mv-paginacao__botoes {

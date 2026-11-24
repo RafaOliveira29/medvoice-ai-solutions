@@ -4,13 +4,10 @@
   padding: 2.5rem var(--mv-esp-6);
 }
 
-.lista-acoes {
-  flex: 0 1 auto;
-  align-items: center;
-}
-
 .search-box {
   position: relative;
+  max-width: 40rem;
+  margin-bottom: var(--mv-esp-4);
 
   .icon {
     position: absolute;
@@ -23,7 +20,7 @@
   }
 
   input {
-    width: 300px;
+    width: 100%;
     min-height: 2.75rem;
     padding: var(--mv-esp-2) var(--mv-esp-4) var(--mv-esp-2) 2.5rem;
     border: 1px solid var(--mv-cor-borda-campo);
@@ -270,16 +267,5 @@
 @media (max-width: 768px) {
   .patient-dashboard {
     padding: var(--mv-esp-5) var(--mv-esp-4);
-  }
-
-  .lista-acoes {
-    flex: 1 1 100%;
-    flex-direction: column;
-    align-items: stretch;
-
-    .search-box,
-    input {
-      width: 100%;
-    }
   }
 }
