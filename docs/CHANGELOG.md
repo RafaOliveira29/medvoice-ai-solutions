@@ -5,6 +5,10 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ---
 
+## 2026-11-24
+
+- 👤 **Meu perfil (tela) para o médico e a recepção.** Página nova `pages/meu-perfil` (`/perfil`, só médico e recepção) e item **Meu perfil** no fim do menu dos dois: nome, e-mail e telefone da própria conta, já preenchidos. O campo **Senha atual** só aparece quando o e-mail digitado é outro (sem diferenciar maiúsculas) e só então vai no corpo. Erros junto do campo (senha errada e 400 na Senha atual; e-mail de outra conta no E-mail), 422, 429 e falta de conexão num aviso geral; **Salvando...** sem segundo envio; depois de salvar, aviso e releitura da sessão (o nome novo no menu). O médico vê CRM e especialidade só leitura. O aviso de conta travada do login foi para `utils/bloqueio.ts`, usado pelas duas telas.
+
 ## 2026-11-12
 
 - 👤 **Meu perfil da equipe na API e telefone da conta.** `GET /perfil` e `PUT /perfil` deixam o médico e a recepção lerem e alterarem a própria conta, sem id na URL: nome, e-mail e telefone. CRM, especialidade e papel continuam com o administrador (no corpo, **422**). Trocar o e-mail pede a senha atual no mesmo pedido (sem ela, **400**; errada, **409**, contando no bloqueio do login), não derruba a sessão e vale para o próximo login; e-mail de outra conta → **409**. Paciente e administrador recebem **403**. Revisão `0018_telefone_usuario`: `users.phone` aditiva e nula, com a descida recusada enquanto houver telefone. Testes de acesso, de cada regra e da migração, e prova por mutação. Contrato no [04-fluxo-ponta-a-ponta.md](04-fluxo-ponta-a-ponta.md); banco no [08-modelo-fisico-bd.md](08-modelo-fisico-bd.md); pendências no [07-pontos-de-atencao.md](07-pontos-de-atencao.md).

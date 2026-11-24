@@ -1,6 +1,6 @@
 # 04 — Fluxo Ponta a Ponta
 
-**Última atualização:** 2026-11-12
+**Última atualização:** 2026-11-24
 
 Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada etapa.
 
@@ -217,6 +217,7 @@ O médico e a recepção leem e alteram os dados da **própria conta**, sem id n
 - **Trocar o e-mail pede a senha atual** no mesmo `PUT`, só quando o e-mail muda (o mesmo e-mail em outra caixa não é troca). O e-mail é o login e o destino do link de redefinição: com uma sessão roubada, trocá-lo entregaria a conta. Sem a senha → **400** "Para trocar o e-mail, informe a senha atual."; senha errada → **409** "A senha atual não confere.", a mesma conferência da troca de senha, que conta no bloqueio do login, e nada é gravado. A senha é conferida **antes** do e-mail em uso, para a sessão não descobrir quais e-mails têm conta; e-mail de outra conta (sem diferenciar maiúsculas) → **409** "Este e-mail já pertence a outra conta.".
 - **Trocar o e-mail não derruba a sessão:** o token identifica a conta pelo id, e o próximo login já é pelo e-mail novo. O nome novo aparece no `GET /auth/me` seguinte.
 - **A troca de senha continua pela rota existente** (`POST /auth/senha`, no Passo 0).
+- **Na tela** (`pages/meu-perfil`, item **Meu perfil** no fim do menu do médico e da recepção): o formulário já abre preenchido. O campo **Senha atual** só aparece quando o e-mail digitado é outro (espaços e maiúsculas não contam), e só então `senha_atual` vai no corpo; voltar ao e-mail atual esconde o campo e apaga o que foi digitado. Os erros ficam junto do campo: a senha errada e o **400** no campo Senha atual, o e-mail de outra conta no campo E-mail; o **422**, o **429** (conta travada, com o tempo de espera) e a falta de conexão num aviso geral. O botão fica em **Salvando...** enquanto o pedido não volta, sem segundo envio. Depois de salvar, o aviso "Seus dados foram atualizados." e uma releitura de `/auth/me`, que põe o nome novo no menu. O médico vê CRM e especialidade só leitura, com a nota de que são alterados pelo administrador; a recepção não vê esses campos.
 
 ### Quais telas cada perfil abre (frontend)
 
@@ -231,6 +232,7 @@ As telas seguem a mesma regra da API, com um guard em cada rota (`app.routes.ts`
 | Agenda (`/agenda`) — a mesma tela, três leituras | ✅ a própria | ✅ de todos os médicos | ✅ a própria | sem acesso |
 | Agendar (`/agendar`) | sem acesso | ✅ para um paciente | ✅ para si | sem acesso |
 | Buscar laudos (`/buscar-laudos`) | ✅ os próprios | sem acesso | sem acesso | sem acesso |
+| Meu perfil (`/perfil`) | ✅ a própria conta | ✅ a própria conta | sem acesso (tem Meus dados) | sem acesso |
 | Lista, cadastro e edição de paciente (`/patients`, `/patients/new`, `/patients/edit/:id`) | ✅ | ✅ | sem acesso | ✅ só o cadastro (sem colunas de consultas, sem "Gerar acesso", com **Excluir ficha**) |
 | Perfil do paciente (`/patients/:id`, com histórico clínico, receituário e exames) | ✅ | vai para a **edição do cadastro** (`/patients/edit/:id`) | sem acesso | vai para a **edição do cadastro** (`/patients/edit/:id`) |
 | Consulta (iniciar, gravar, processar, importar laudo, laudo) e receita | ✅ | sem acesso | sem acesso | sem acesso |
