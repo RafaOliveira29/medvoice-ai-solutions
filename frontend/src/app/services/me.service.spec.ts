@@ -78,7 +78,7 @@ describe('MeService com o interceptor de sessão', () => {
 
   it('lista as consultas liberadas em /me/consultations', () => {
     const consultas: MinhaConsulta[] = [
-      { id: 9, data: '2026-10-15T13:00:00Z', liberado_em: '2026-10-15T14:00:00Z', laudo: '### Conduta\nRepouso', medico_nome: 'Dra. Helena Martins' }
+      { id: 9, data: '2026-10-15T13:00:00Z', titulo: 'Laudo Médico Gerado por IA', liberado_em: '2026-10-15T14:00:00Z', laudo: '### Conduta\nRepouso', medico_nome: 'Dra. Helena Martins' }
     ];
     let recebido: MinhaConsulta[] | undefined;
 

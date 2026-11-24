@@ -41,6 +41,8 @@ export interface NovoLaudoImportado {
   arquivo: File;
 }
 
+export const TITULO_NEUTRO = 'Laudo Médico';
+
 export function ehImportado(consulta: Pick<Consultation, 'origem'>): boolean {
   return consulta.origem === 'importado';
 }

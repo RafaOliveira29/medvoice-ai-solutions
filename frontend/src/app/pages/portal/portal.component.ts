@@ -5,6 +5,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService } from '../../services/auth.service';
 import { MENSAGEM_SEM_PRONTUARIO, MeService, semProntuario } from '../../services/me.service';
 import { MinhaConsulta } from '../../models/me.model';
+import { TITULO_NEUTRO } from '../../models/consultation.model';
 import { AppointmentService } from '../../services/appointment.service';
 import { Appointment, ICONE_STATUS_AGENDAMENTO, ROTULO_STATUS_AGENDAMENTO } from '../../models/appointment.model';
 import { StatusAgendamento } from '../../models/enums';
@@ -41,6 +42,7 @@ export class PortalComponent implements OnInit {
   readonly mensagemSemProntuario = MENSAGEM_SEM_PRONTUARIO;
   readonly rotuloStatus = ROTULO_STATUS_AGENDAMENTO;
   readonly iconeStatus = ICONE_STATUS_AGENDAMENTO;
+  readonly tituloNeutro = TITULO_NEUTRO;
 
   estado = signal<Estado>('carregando');
   consultas = signal<ConsultaDoPortal[]>([]);

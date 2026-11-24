@@ -172,6 +172,14 @@
   font-size: 0.8125rem;
 }
 
+.resultado__titulo {
+  margin-bottom: 0.375rem;
+  color: var(--mv-cor-texto);
+  font-weight: var(--mv-peso-forte);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
 .resultado__trecho {
   color: var(--mv-cor-texto-suave);
   font-size: 0.95rem;

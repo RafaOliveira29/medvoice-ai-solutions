@@ -79,6 +79,7 @@
         }
         @for (consulta of consultas(); track consulta.id) {
           <article class="consulta">
+            <h3 class="consulta-titulo">{{ consulta.titulo ?? tituloNeutro }}</h3>
             <header class="consulta-cabecalho">
               <strong>{{ consulta.data ? (consulta.data | date: 'dd/MM/yyyy') : 'Consulta' }}</strong>
               <span>{{ consulta.medico_nome }}</span>
@@ -86,7 +87,7 @@
             @for (secao of consulta.secoes; track $index) {
               <div class="consulta-secao">
                 @if (secao.titulo) {
-                  <h3>{{ secao.titulo }}</h3>
+                  <h4>{{ secao.titulo }}</h4>
                 }
                 <p>{{ secao.texto }}</p>
               </div>

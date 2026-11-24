@@ -9,7 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from app.config import settings
 from app.exceptions import BusinessRuleError, FalhaNaIA, NotFoundError, PayloadTooLargeError
-from app.models.consultation import LAUDO_MAXIMO, Consultation
+from app.models.consultation import LAUDO_MAXIMO, Consultation, titulo_a_gravar
 from app.models.enums import CausaErroProcessamento, OrigemConsulta, StatusAgendamento, StatusConsulta
 from app.repositories.appointment import AppointmentRepository
 from app.repositories.consultation import ConsultationRepository
@@ -172,6 +172,10 @@ class ConsultationService:
     ) -> Consultation:
         db_consultation = self.get_consultation_to_edit(consultation_id, usuario)
         update_data = consultation_update.model_dump(exclude_unset=True)
+        if update_data.get("titulo", "") is None:
+            del update_data["titulo"]
+        elif "titulo" in update_data:
+            update_data["titulo"] = titulo_a_gravar(update_data["titulo"], db_consultation.origem)
         # a chave basta: até um laudo nulo adulteraria o documento, e o CHECK do banco o transformaria em 500
         if db_consultation.origem is OrigemConsulta.IMPORTADO and "laudo" in update_data:
             raise BusinessRuleError(MENSAGEM_LAUDO_IMPORTADO_SOMENTE_LEITURA)

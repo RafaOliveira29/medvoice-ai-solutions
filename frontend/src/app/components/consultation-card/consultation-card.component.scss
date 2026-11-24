@@ -133,6 +133,14 @@
   overflow-wrap: anywhere;
 }
 
+.titulo-do-laudo {
+  margin-bottom: var(--mv-esp-2);
+  color: var(--mv-cor-texto);
+  font-weight: var(--mv-peso-forte);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
 .titulo-externo,
 .summary {
   color: var(--mv-cor-texto-suave);

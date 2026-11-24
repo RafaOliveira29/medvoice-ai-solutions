@@ -23,6 +23,7 @@ class MeConsultationResponse(BaseModel):
     id: int
     data: Optional[datetime]
     liberado_em: datetime
+    titulo: Optional[str]
     laudo: Optional[str]
     medico_nome: str
 
