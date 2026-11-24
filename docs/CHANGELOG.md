@@ -7,6 +7,7 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ## 2026-11-24
 
+- 🔑 **Trocar senha pela tela, no Meu perfil.** Segundo cartão na página `/perfil` (médico e recepção), com Senha atual, Nova senha (8 caracteres a 72 bytes) e Confirmar nova senha, pela rota existente `POST /auth/senha`: `AuthService.trocarSenha` guarda o token novo como a sessão desta aba, e as outras sessões da conta caem. Senha atual errada (409) junto do campo; 422, 429 e falta de conexão num aviso no cartão; **Trocando...** sem segundo envio; sucesso limpa os campos. Antes, a equipe só trocava a senha pelo link do administrador.
 - 👤 **Meu perfil (tela) para o médico e a recepção.** Página nova `pages/meu-perfil` (`/perfil`, só médico e recepção) e item **Meu perfil** no fim do menu dos dois: nome, e-mail e telefone da própria conta, já preenchidos. O campo **Senha atual** só aparece quando o e-mail digitado é outro (sem diferenciar maiúsculas) e só então vai no corpo. Erros junto do campo (senha errada e 400 na Senha atual; e-mail de outra conta no E-mail), 422, 429 e falta de conexão num aviso geral; **Salvando...** sem segundo envio; depois de salvar, aviso e releitura da sessão (o nome novo no menu). O médico vê CRM e especialidade só leitura. O aviso de conta travada do login foi para `utils/bloqueio.ts`, usado pelas duas telas.
 
 ## 2026-11-12

@@ -10,7 +10,7 @@ import { ROTULO_ESPECIALIDADE } from '../../models/doctor.model';
 import { camposRecusados } from '../../utils/erro-422';
 import { detalheDoErro } from '../../utils/arquivo-pdf';
 import { mensagemDeBloqueio } from '../../utils/bloqueio';
-import { LIMITE_DE_BYTES_DA_SENHA, TAMANHO_MINIMO_DA_SENHA, cabeNoLimiteDeBytes } from '../../utils/senha';
+import { LIMITE_DE_BYTES_DA_SENHA, TAMANHO_MINIMO_DA_SENHA, cabeNoLimiteDeBytes, senhasIguais } from '../../utils/senha';
 
 type Estado = 'carregando' | 'pronto' | 'erro';
 
@@ -23,7 +23,8 @@ const ROTULO_DO_CAMPO: Record<string, string> = {
   name: 'o nome',
   email: 'o e-mail',
   phone: 'o telefone',
-  senha_atual: 'a senha atual'
+  senha_atual: 'a senha atual',
+  nova_senha: 'a nova senha'
 };
 
 function nomeValido(control: AbstractControl<string>): ValidationErrors | null {
@@ -66,12 +67,23 @@ export class MeuPerfilComponent implements OnInit {
   erroSenhaAtual = signal<string>('');
   private senhaExigida = signal<boolean>(false);
 
+  trocandoSenha = signal<boolean>(false);
+  senhaTrocada = signal<boolean>(false);
+  erroDaTroca = signal<string>('');
+  erroDaSenhaAtualNaTroca = signal<string>('');
+
   form = this.fb.nonNullable.group({
     name: ['', [Validators.required, nomeValido]],
     email: ['', [Validators.required, Validators.maxLength(100), emailValido]],
     phone: ['', Validators.maxLength(20)],
     senha_atual: ['', [Validators.required, Validators.minLength(TAMANHO_MINIMO_DA_SENHA), cabeNoLimiteDeBytes]]
   });
+
+  senhaForm = this.fb.nonNullable.group({
+    atual: ['', [Validators.required, Validators.minLength(TAMANHO_MINIMO_DA_SENHA), cabeNoLimiteDeBytes]],
+    senha: ['', [Validators.required, Validators.minLength(TAMANHO_MINIMO_DA_SENHA), cabeNoLimiteDeBytes]],
+    confirmacao: ['', Validators.required]
+  }, { validators: senhasIguais });
 
   private readonly emailDigitado = toSignal(this.form.controls.email.valueChanges, { initialValue: '' });
   readonly emailMudou = computed(() => {
@@ -152,6 +164,46 @@ export class MeuPerfilComponent implements OnInit {
       });
   }
 
+  confirmacaoDiferente(): boolean {
+    const confirmacao = this.senhaForm.controls.confirmacao;
+    return this.senhaForm.hasError('senhasDiferentes') && (confirmacao.dirty || confirmacao.touched);
+  }
+
+  aoEditarSenhaAtualDaTroca(): void {
+    this.erroDaSenhaAtualNaTroca.set('');
+  }
+
+  trocarSenha(): void {
+    if (this.trocandoSenha()) return;
+    if (this.senhaForm.invalid) {
+      this.senhaForm.markAllAsTouched();
+      return;
+    }
+
+    const { atual, senha } = this.senhaForm.getRawValue();
+    this.trocandoSenha.set(true);
+    this.senhaTrocada.set(false);
+    this.erroDaTroca.set('');
+    this.erroDaSenhaAtualNaTroca.set('');
+    this.auth.trocarSenha(atual, senha)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.trocandoSenha.set(false);
+          this.senhaForm.reset();
+          this.senhaTrocada.set(true);
+        },
+        error: (err: unknown) => {
+          this.trocandoSenha.set(false);
+          if (err instanceof HttpErrorResponse && err.status === 409) {
+            this.erroDaSenhaAtualNaTroca.set(detalheDoErro(err) ?? MENSAGEM_SENHA_NAO_CONFERE);
+            return;
+          }
+          this.erroDaTroca.set(mensagemDeErro(err, 'Não foi possível trocar a senha agora. Tente novamente.'));
+        }
+      });
+  }
+
   private preencher(perfil: Perfil): void {
     this.perfil.set(perfil);
     this.form.reset({ name: perfil.name, email: perfil.email, phone: perfil.phone ?? '', senha_atual: '' });
@@ -175,11 +227,11 @@ export class MeuPerfilComponent implements OnInit {
         return;
       }
     }
-    this.erro.set(mensagemDeErro(err));
+    this.erro.set(mensagemDeErro(err, 'Não foi possível salvar agora. Tente novamente.'));
   }
 }
 
-function mensagemDeErro(err: unknown): string {
+function mensagemDeErro(err: unknown, generica: string): string {
   if (err instanceof HttpErrorResponse) {
     if (err.status === 0) return 'Não foi possível conectar ao servidor. Verifique a conexão e tente novamente.';
     if (err.status === 429) return mensagemDeBloqueio(err.headers.get('Retry-After'));
@@ -188,5 +240,5 @@ function mensagemDeErro(err: unknown): string {
       return campos.length > 0 ? `O servidor não aceitou ${campos.join(', ')}. Confira e tente de novo.` : 'Algum dado não foi aceito pelo servidor. Confira os campos e tente de novo.';
     }
   }
-  return 'Não foi possível salvar agora. Tente novamente.';
+  return generica;
 }

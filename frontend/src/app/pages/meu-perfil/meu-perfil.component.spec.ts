@@ -364,4 +364,146 @@ describe('MeuPerfilComponent', () => {
       expect(botaoSalvar().disabled).toBe(false);
     });
   });
+
+  describe('trocar senha', () => {
+    function botaoTrocar(): HTMLButtonElement {
+      return tela().querySelector<HTMLButtonElement>('.perfil__cartao--senha button[type="submit"]')!;
+    }
+
+    async function trocar(): Promise<void> {
+      botaoTrocar().click();
+      await harness.fixture.whenStable();
+    }
+
+    async function preencherTroca(atual: string, nova: string, confirmacao = nova): Promise<void> {
+      await preencher('troca-atual', atual);
+      await preencher('troca-nova', nova);
+      await preencher('troca-confirmacao', confirmacao);
+    }
+
+    function pedidoDeTroca(): TestRequest {
+      return controle.expectOne(req => req.method === 'POST' && req.url === `${API}/auth/senha`);
+    }
+
+    function avisoDaTroca(seletor: string): string {
+      return tela().querySelector(`.perfil__cartao--senha ${seletor}`)?.textContent?.trim() ?? '';
+    }
+
+    it('os campos de senha nova pedem ao navegador uma senha nova, não a salva', async () => {
+      await abrir(RECEPCAO);
+
+      expect(campo('troca-atual')!.getAttribute('autocomplete')).toBe('current-password');
+      expect(campo('troca-nova')!.getAttribute('autocomplete')).toBe('new-password');
+      expect(campo('troca-confirmacao')!.getAttribute('autocomplete')).toBe('new-password');
+    });
+
+    it('manda a senha atual e a nova, guarda o token novo, limpa os campos e avisa', async () => {
+      await abrir(MEDICO);
+      const auth = TestBed.inject(AuthService);
+      const atual = crypto.randomUUID();
+      const nova = crypto.randomUUID();
+      const tokenNovo = crypto.randomUUID();
+      await preencherTroca(atual, nova);
+      await trocar();
+
+      const pedido = pedidoDeTroca();
+      const corpo = pedido.request.body as Record<string, unknown>;
+      const corpoCerto = corpo['senha_atual'] === atual && corpo['nova_senha'] === nova;
+      expect(corpoCerto).toBe(true);
+      pedido.flush({ access_token: tokenNovo, token_type: 'bearer', usuario: sessaoDe(MEDICO) });
+      await harness.fixture.whenStable();
+
+      const sessaoNova = auth.token() === tokenNovo;
+      expect(sessaoNova).toBe(true);
+      expect(avisoDaTroca('.mv-aviso--sucesso')).toBe('Senha alterada. As outras sessões desta conta foram encerradas.');
+      expect([campo('troca-atual')!.value, campo('troca-nova')!.value, campo('troca-confirmacao')!.value]).toEqual(['', '', '']);
+      expect(tela().querySelector('.perfil__cartao--senha .perfil__erro-campo')).toBeNull();
+    });
+
+    it.each([
+      ['nova curta', 'curta12', 'curta12'],
+      ['nova acima de 72 bytes', 'é'.repeat(37), 'é'.repeat(37)],
+      ['confirmação diferente', 'nova-senha-1', 'nova-senha-2']
+    ])('%s não envia', async (_caso, nova, confirmacao) => {
+      await abrir(RECEPCAO);
+      await preencherTroca(crypto.randomUUID(), nova, confirmacao);
+      await trocar();
+
+      controle.expectNone(req => req.url === `${API}/auth/senha`);
+      expect(tela().querySelector('.perfil__cartao--senha .perfil__erro-campo')).not.toBeNull();
+    });
+
+    it('a confirmação diferente aparece junto do campo', async () => {
+      await abrir(RECEPCAO);
+      await preencherTroca(crypto.randomUUID(), 'nova-senha-1', 'nova-senha-2');
+
+      expect(textoDoErro('troca-confirmacao-erro')).toBe('As senhas não conferem.');
+    });
+
+    it('409 aparece no campo Senha atual e a sessão não muda', async () => {
+      await abrir(MEDICO);
+      const auth = TestBed.inject(AuthService);
+      const tokenAntes = auth.token();
+      await preencherTroca(crypto.randomUUID(), crypto.randomUUID());
+      await trocar();
+      await responder(pedidoDeTroca(), { detail: 'A senha atual não confere.' }, 409);
+
+      const sessaoMantida = auth.token() === tokenAntes;
+      expect(sessaoMantida).toBe(true);
+      expect(textoDoErro('troca-atual-erro')).toBe('A senha atual não confere.');
+      expect(campo('troca-atual')!.classList).toContain('is-invalid');
+      expect(avisoDaTroca('.mv-aviso--perigo')).toBe('');
+    });
+
+    it.each([
+      [422, { detail: [{ loc: ['body', 'nova_senha'], msg: 'x', type: 'x' }] }, {}, 'O servidor não aceitou a nova senha. Confira e tente de novo.'],
+      [429, { detail: 'bloqueada' }, { 'Retry-After': '120' }, 'Conta temporariamente bloqueada. Tente novamente em 2 min.'],
+      [0, {}, {}, 'Não foi possível conectar ao servidor. Verifique a conexão e tente novamente.'],
+      [500, { detail: 'erro' }, {}, 'Não foi possível trocar a senha agora. Tente novamente.']
+    ])('%s mostra a mensagem no cartão da senha', async (status, corpo, headers, esperado) => {
+      await abrir(RECEPCAO);
+      await preencherTroca(crypto.randomUUID(), crypto.randomUUID());
+      await trocar();
+      await responder(pedidoDeTroca(), corpo, status, headers);
+
+      expect(avisoDaTroca('.mv-aviso--perigo')).toBe(esperado);
+      expect(botaoTrocar().disabled).toBe(false);
+    });
+
+    it('trava o botão em "Trocando..." e não envia duas vezes', async () => {
+      await abrir(RECEPCAO);
+      await preencherTroca(crypto.randomUUID(), crypto.randomUUID());
+      await trocar();
+
+      expect(botaoTrocar().disabled).toBe(true);
+      expect(botaoTrocar().textContent).toContain('Trocando...');
+      tela().querySelector('.perfil__cartao--senha form')!.dispatchEvent(new Event('submit'));
+      await harness.fixture.whenStable();
+
+      pedidoDeTroca().flush({ access_token: crypto.randomUUID(), token_type: 'bearer', usuario: sessaoDe(RECEPCAO) });
+    });
+
+    it('os cartões são independentes: salvar os dados não valida a senha, e trocar a senha não mexe nos dados', async () => {
+      await abrir(RECEPCAO);
+      await preencher('perfil-nome', 'Carla Souza Lima');
+      await preencher('troca-atual', 'x');
+      await enviar();
+
+      const gravacao = pedidoDeGravacao();
+      expect(gravacao.request.body.name).toBe('Carla Souza Lima');
+      gravacao.flush({ ...RECEPCAO, name: 'Carla Souza Lima' });
+      controle.expectOne(`${API}/auth/me`).flush(sessaoDe(RECEPCAO));
+      await harness.fixture.whenStable();
+      expect(campo('troca-atual')!.value).toBe('x');
+
+      await preencher('perfil-nome', 'A');
+      await preencherTroca(crypto.randomUUID(), crypto.randomUUID());
+      await trocar();
+      pedidoDeTroca().flush({ access_token: crypto.randomUUID(), token_type: 'bearer', usuario: sessaoDe(RECEPCAO) });
+      await harness.fixture.whenStable();
+
+      expect(campo('perfil-nome')!.value).toBe('A');
+      controle.expectNone(req => req.method === 'PUT');
+    });
+  });
 });

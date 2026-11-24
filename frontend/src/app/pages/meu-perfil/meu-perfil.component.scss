@@ -20,6 +20,14 @@ h2 {
   font-weight: var(--mv-peso-forte);
 }
 
+.perfil__cartao--senha {
+  margin-top: var(--mv-esp-6);
+}
+
+.perfil__intro {
+  margin: calc(-1 * var(--mv-esp-3)) 0 var(--mv-esp-5);
+}
+
 .perfil__grade {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -70,11 +78,6 @@ h2 {
   background: var(--mv-cor-primaria-suave);
 }
 
-.perfil__obrigatorio,
-.perfil__erro-campo {
-  color: var(--mv-cor-perigo);
-}
-
 .perfil__erro-campo,
 .perfil__dica-campo {
   font-size: var(--mv-texto-xs);
@@ -82,6 +85,11 @@ h2 {
 
 .perfil__dica-campo {
   color: var(--mv-cor-texto-suave);
+}
+
+.perfil__obrigatorio,
+.perfil__erro-campo {
+  color: var(--mv-cor-perigo);
 }
 
 .perfil__registro {
