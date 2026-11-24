@@ -221,8 +221,11 @@ class AdminService:
             alteracao()
             self.users.confirmar()
         except IntegrityError as erro:
-            # a conferência acima não segura dois pedidos simultâneos: o índice único decide, com a mesma resposta
-            raise BusinessRuleError(_mensagem_do_indice(erro)) from None
+            # a conferência acima não segura dois pedidos simultâneos: o índice único e a FK decidem, com a mesma resposta
+            restricao = getattr(getattr(erro.orig, "diag", None), "constraint_name", None)
+            if restricao == FK_DA_ESPECIALIDADE:
+                raise InvalidDataError(MENSAGEM_ESPECIALIDADE_NAO_CADASTRADA) from None
+            raise BusinessRuleError(MENSAGEM_CRM_EM_USO if restricao == INDICE_DO_CRM else MENSAGEM_EMAIL_EM_USO) from None
 
     def _exigir_especialidade_ativa(self, code: str) -> None:
         especialidade = self.especialidades.travar_para_uso(code)
@@ -245,9 +248,3 @@ def _exigir_campos_do_papel(role: Papel, specialty: Optional[str], crm: Optional
 
 def _contas_do_papel(role: Papel, ativas: int, inativas: int, sem_senha: int) -> ContasDoPapel:
     return ContasDoPapel(role=role, ativas=ativas, inativas=inativas, sem_senha=sem_senha)
-
-def _mensagem_do_indice(erro: IntegrityError) -> str:
-    restricao = getattr(getattr(erro.orig, "diag", None), "constraint_name", None)
-    if restricao == FK_DA_ESPECIALIDADE:
-        return MENSAGEM_ESPECIALIDADE_NAO_CADASTRADA
-    return MENSAGEM_CRM_EM_USO if restricao == INDICE_DO_CRM else MENSAGEM_EMAIL_EM_USO

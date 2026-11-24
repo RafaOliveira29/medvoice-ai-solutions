@@ -72,6 +72,18 @@ Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada
 - **Excluir só o que não deixou rastro:** a conta de médico ou de recepção com **qualquer** registro — consulta, receita, pedido, resultado de exame enviado, horário de agenda, agendamento como médico ou agendamento criado ou cancelado por ela — recebe **409**, e a saída é inativar. A conferência vem antes do `DELETE`, e as chaves estrangeiras com `RESTRICT` seguram o registro criado no mesmo instante, com a mesma resposta.
 - **Conta de administrador fica de fora:** editar, inativar, ativar, excluir ou gerar link para uma conta de administrador — inclusive a própria — devolve **409** "Contas de administrador, inclusive a sua, não são alteradas por aqui.". Administrador só nasce pelo script `scripts/criar_admin.py`.
 - **O painel não mostra ninguém:** `{"contas": [{"role", "ativas", "inativas", "sem_senha"}] (os quatro papéis), "fichas_de_paciente": {"total", "com_acesso_ativo"}, "consultas_por_status": {pendente, processando, finalizada, erro_processamento}, "agendamentos_de_hoje_por_status": {agendado, confirmado, realizado, cancelado, faltou}, "resultados_de_exame"}` — todo papel e todo status aparecem, com zero quando não há nenhum. Nenhum nome, e-mail ou texto clínico sai dali.
+- **Especialidades (`/admin/especialidades`):** a lista que o médico escolhe é mantida aqui, pelo `SpecialtyService` (`services/specialty.py`, política `assert_pode_gerenciar_especialidades`, commit único).
+
+| Rota | Entrada | Resposta |
+|------|---------|----------|
+| `GET /admin/especialidades` | — | **200** `[{"code", "name", "is_active", "medicos_ativos", "medicos"}]`, por nome (sem diferenciar acento e maiúsculas) |
+| `POST /admin/especialidades` | `{"name"}` (2 a 60 caracteres) | **201** a especialidade, ativa, com o `code` gerado pelo nome (sem acento, minúsculas, `_` no lugar de espaço e símbolo, até 30) · **409** "Já existe uma especialidade com esse nome." (o mesmo nome sem diferenciar maiúsculas, ou o mesmo código: "Clinica geral" esbarra em "Clínica geral") · **422** fora do tamanho, nome que sem acento e sem símbolos fica vazio (`!!!`), ou `code` no corpo |
+| `PUT /admin/especialidades/{code}` | `{"name"}` | **200** com o nome novo e o **mesmo** código (as contas não mudam) · **404** · **409** nome de outra |
+| `POST /admin/especialidades/{code}/inativar` | — | **200** · **409** "Há N médico(s) ativo(s) com esta especialidade. Troque a especialidade deles ou inative as contas antes." |
+| `POST /admin/especialidades/{code}/ativar` | — | **200** · **404** |
+| `DELETE /admin/especialidades/{code}` | — | **204** · **409** "A especialidade está em uso por alguma conta e não pode ser excluída. Inative a especialidade." (qualquer conta, ativa ou inativa) · **404** |
+
+- **Todo médico ativo tem especialidade ativa:** a inativação trava a linha da especialidade (`FOR UPDATE`) e conta os médicos ativos; criar médico, trocar a especialidade e ativar a conta travam a mesma linha (`FOR SHARE`). Quem chega depois espera e enxerga o que o outro gravou: a especialidade inativada no meio não recebe médico, e o médico criado no meio impede a inativação. A exclusão é decidida pela FK das contas, com `RESTRICT`.
 - **Médico novo sem agenda:** nenhuma rota cria o horário de atendimento (`doctor_schedules`); o médico criado pelo administrador não tem horário livre até a agenda ser configurada ([07](07-pontos-de-atencao.md)).
 
 ### O portal do paciente (`/me`)
