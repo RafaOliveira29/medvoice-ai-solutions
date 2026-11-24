@@ -260,6 +260,14 @@ describe('ReagendarComponent', () => {
       expect(anterior.disabled).toBe(true);
     });
 
+    it('na semana de hoje, os dias que já passaram ficam desabilitados', async () => {
+      await prontoComHorarios();
+      await clicar(tela.querySelector<HTMLButtonElement>('[aria-label="Semana anterior"]')!);
+
+      expect(botoes('.faixa__dia').map(dia => dia.disabled)).toEqual([true, true, true, true, false, false, false]);
+      expect(botoes('.faixa__dia')[3].getAttribute('aria-label')).toContain('já passou');
+    });
+
     it('o agendamento que começou ontem e termina hoje abre em hoje', async () => {
       await abrir();
       await carregado(agendamento({ inicio: instante(5, 23, 30), fim: instante(6, 8, 30) }));

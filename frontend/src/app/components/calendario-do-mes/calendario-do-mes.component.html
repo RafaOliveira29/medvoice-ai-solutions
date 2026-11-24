@@ -1,0 +1,25 @@
+<div class="calendario">
+  <div class="calendario__semana" aria-hidden="true">
+    @for (nome of semana; track nome) {
+      <span>{{ nome }}</span>
+    }
+  </div>
+  <div class="calendario__grade" role="group" [attr.aria-label]="titulo()">
+    @for (casa of casas(); track casa.dia) {
+      @if (casa.doMes) {
+        <button
+          type="button"
+          class="calendario__dia"
+          [class.is-selecionado]="casa.dia === selecionado()"
+          [class.is-hoje]="casa.dia === hoje()"
+          [attr.aria-pressed]="casa.dia === selecionado()"
+          [attr.aria-current]="casa.dia === hoje() ? 'date' : null"
+          [attr.aria-label]="casa.rotulo"
+          [disabled]="casa.passado"
+          (click)="escolher.emit(casa.dia)">{{ casa.numero }}</button>
+      } @else {
+        <span class="calendario__vazio"></span>
+      }
+    }
+  </div>
+</div>

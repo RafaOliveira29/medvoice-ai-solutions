@@ -20,10 +20,6 @@ export class PatientService extends BaseService {
     super(http);
   }
 
-  getPatients(): Observable<Patient[]> {
-    return this.http.get<Patient[]>(`${this.apiUrl}/patients`);
-  }
-
   buscarPacientes(termo: string, offset: number, limite: number = LIMITE_DA_LISTA): Observable<PaginaDePacientes> {
     let params = new HttpParams().set('limit', limite).set('offset', offset);
     if (termo) {
