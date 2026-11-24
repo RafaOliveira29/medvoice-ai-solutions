@@ -6,7 +6,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { forkJoin, catchError, of } from 'rxjs';
 import { ConsultationService } from '../../services/consultation.service';
 import { PrescriptionService } from '../../services/prescription.service';
-import { Consultation, VerificacaoLaudo, detalheDaVerificacao, ehImportado } from '../../models/consultation.model';
+import { Consultation, TITULO_NEUTRO, VerificacaoLaudo, detalheDaVerificacao, ehImportado } from '../../models/consultation.model';
 import { AuthService } from '../../services/auth.service';
 import { Prescription } from '../../models/prescription.model';
 import { UsuarioSessao } from '../../models/auth.model';
@@ -17,7 +17,6 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { veioDaAgenda, veioDaBusca } from '../../utils/atendimento';
 import { camposRecusados } from '../../utils/erro-422';
 
-export const TITULO_NEUTRO = 'Laudo Médico';
 export const TITULO_MINIMO = 2;
 export const TITULO_MAXIMO = 120;
 export const MENSAGEM_DO_TITULO = `O título precisa ter de ${TITULO_MINIMO} a ${TITULO_MAXIMO} caracteres.`;

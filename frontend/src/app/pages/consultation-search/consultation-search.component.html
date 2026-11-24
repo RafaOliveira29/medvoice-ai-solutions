@@ -100,6 +100,9 @@
                         <span class="mv-selo mv-selo--primario selo--ia">IA</span>
                       }
                     </div>
+                    @if (resultado.titulo) {
+                      <p class="resultado__titulo">{{ resultado.titulo }}</p>
+                    }
                     <p class="resultado__trecho">@for (parte of resultado.partes; track $index) {@if (parte.destaque) {<mark>{{ parte.texto }}</mark>} @else {<span>{{ parte.texto }}</span>}}</p>
                   </a>
                 </li>

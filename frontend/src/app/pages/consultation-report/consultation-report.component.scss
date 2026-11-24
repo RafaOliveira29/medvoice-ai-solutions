@@ -96,8 +96,8 @@
   align-items: flex-end;
   gap: var(--mv-esp-1);
   color: var(--mv-cor-texto-suave);
-  font-family: monospace;
   font-size: var(--mv-texto-sm);
+  font-variant-numeric: tabular-nums;
 }
 
 .aviso-verificacao {
