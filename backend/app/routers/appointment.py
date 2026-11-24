@@ -13,6 +13,7 @@ from app.schemas.appointment import (
     AppointmentResponse,
     AppointmentStatusUpdate,
     FiltroDaAgenda,
+    ResumoDaAgendaResponse,
 )
 from app.schemas.auth import CurrentUser
 from app.services.appointment import AppointmentService
@@ -41,6 +42,15 @@ def read_appointments(
         offset=offset,
     )
     return AppointmentService(db).listar_agenda(usuario, filtro)
+
+# antes de qualquer rota com /{appointment_id}: declarada depois, "resumo" seria lido como id e daria 422
+@router.get("/resumo", response_model=ResumoDaAgendaResponse)
+def read_resumo_do_paciente(
+    paciente_id: int,
+    usuario: CurrentUser = Depends(require_staff),
+    db: Session = Depends(get_db),
+) -> ResumoDaAgendaResponse:
+    return AppointmentService(db).resumo_do_paciente(usuario, paciente_id)
 
 @router.post("", response_model=AppointmentResponse, status_code=status.HTTP_201_CREATED)
 def create_appointment(

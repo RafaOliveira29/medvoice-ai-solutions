@@ -30,6 +30,13 @@ class MeAppointmentCreate(BaseModel):
 class AppointmentStatusUpdate(BaseModel):
     status: StatusAgendamento
 
+class ResumoDaAgendaResponse(BaseModel):
+    agendado: int
+    confirmado: int
+    realizado: int
+    faltou: int
+    cancelado: int
+
 # trocar o médico ou o paciente é cancelar e agendar de novo: o campo a mais é recusado, não ignorado em silêncio
 class AppointmentReschedule(BaseModel):
     model_config = ConfigDict(extra="forbid")
