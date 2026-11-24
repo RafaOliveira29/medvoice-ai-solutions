@@ -15,6 +15,12 @@ import { LaudoExternoComponent } from '../../components/laudo-externo/laudo-exte
 import { AndamentoDoLaudoComponent } from '../../components/andamento-do-laudo/andamento-do-laudo.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { veioDaAgenda, veioDaBusca } from '../../utils/atendimento';
+import { camposRecusados } from '../../utils/erro-422';
+
+export const TITULO_NEUTRO = 'Laudo Médico';
+export const TITULO_MINIMO = 2;
+export const TITULO_MAXIMO = 120;
+export const MENSAGEM_DO_TITULO = `O título precisa ter de ${TITULO_MINIMO} a ${TITULO_MAXIMO} caracteres.`;
 
 @Component({
   selector: 'app-consultation-report',
@@ -50,6 +56,10 @@ export class ConsultationReportComponent implements OnInit {
   verificacao = signal<VerificacaoLaudo | null>(null);
   emAndamento = signal<Consultation | null>(null);
   anuncioDoLaudo = signal<string>('');
+  titulo = signal<string | null>(null);
+  tituloEmEdicao = signal<string>('');
+  erroDoTitulo = signal<string | null>(null);
+  readonly tituloMaximo = TITULO_MAXIMO;
 
   readonly avisoVerificacao = computed(() => {
     const verificacao = this.verificacao();
@@ -61,7 +71,7 @@ export class ConsultationReportComponent implements OnInit {
   readonly marca = computed(() => {
     const importado = this.laudoImportado();
     if (importado) return `Laudo Externo — ${importado.clinica_origem}`;
-    return this.carregando() ? 'Laudo Médico' : 'Laudo Médico Gerado por IA';
+    return this.carregando() ? TITULO_NEUTRO : this.titulo() ?? TITULO_NEUTRO;
   });
 
   patientPrescriptions = signal<Prescription[]>([]);
@@ -100,6 +110,7 @@ export class ConsultationReportComponent implements OnInit {
         .subscribe({
           next: (consultation) => {
           this.carregando.set(false);
+          this.titulo.set(consultation.titulo ?? null);
           if (ehImportado(consultation)) {
             this.laudoImportado.set(consultation);
             this.hasLaudo.set(!!consultation.laudo);
@@ -127,6 +138,7 @@ export class ConsultationReportComponent implements OnInit {
 
   aoFicarPronto(consultation: Consultation): void {
     this.emAndamento.set(null);
+    this.titulo.set(consultation.titulo ?? null);
     if (consultation.laudo) {
       this.parseReportString(consultation.laudo);
       this.verificacao.set(consultation.verificacao_laudo ?? null);
@@ -209,6 +221,8 @@ export class ConsultationReportComponent implements OnInit {
     if (!this.isEditing()) {
       this.editBuffer = { ...this.report() };
       this.editSelectedPrescriptionIds.set(new Set(this.linkedPrescriptionIds()));
+      this.tituloEmEdicao.set(this.titulo() ?? '');
+      this.erroDoTitulo.set(null);
       this.isEditing.set(true);
     } else {
       this.isEditing.set(false);
@@ -217,9 +231,22 @@ export class ConsultationReportComponent implements OnInit {
     }
   }
 
+  aoMudarOTitulo(valor: string): void {
+    this.tituloEmEdicao.set(valor);
+    this.erroDoTitulo.set(null);
+  }
+
   saveReport() {
     // O texto é remontado a partir das 4 seções: num documento de outra clínica, isso apagaria o original.
     if (!this.podeEditar()) return;
+    // Só vai no PUT o título que mudou: uma consulta antiga sem título não pode travar o salvar do laudo.
+    const titulo = this.tituloEmEdicao().trim();
+    const mudouOTitulo = titulo !== (this.titulo() ?? '');
+    if (mudouOTitulo && (titulo.length < TITULO_MINIMO || titulo.length > TITULO_MAXIMO)) {
+      this.erroDoTitulo.set(MENSAGEM_DO_TITULO);
+      return;
+    }
+    this.erroDoTitulo.set(null);
     this.isSaving.set(true);
     this.sessionExpired.set(false);
     this.saveNotice.set(null);
@@ -228,11 +255,14 @@ export class ConsultationReportComponent implements OnInit {
     const reportStr = `### Identificação\n${this.editBuffer.identificacao}\n\n### Queixa principal\n${this.editBuffer.queixa_principal}\n\n### História\n${this.editBuffer.historia}\n\n### Conduta\n${this.editBuffer.conduta}\n`;
     const prescription_ids = Array.from(this.editSelectedPrescriptionIds());
 
-    this.consultationService.updateConsultation(this.consultationId, { laudo: reportStr, prescription_ids })
+    const corpo = mudouOTitulo ? { titulo, laudo: reportStr, prescription_ids } : { laudo: reportStr, prescription_ids };
+
+    this.consultationService.updateConsultation(this.consultationId, corpo)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (salva) => {
         this.report.set({ ...this.editBuffer });
+        this.titulo.set(salva?.titulo ?? this.titulo());
         this.verificacao.set(salva?.verificacao_laudo ?? null);
         this.linkedPrescriptionIds.set(new Set(this.editSelectedPrescriptionIds()));
         this.hasLaudo.set(true);
@@ -247,6 +277,10 @@ export class ConsultationReportComponent implements OnInit {
         this.isSaving.set(false);
         if (err instanceof HttpErrorResponse && err.status === 401) {
           this.sessionExpired.set(true);
+          return;
+        }
+        if (err instanceof HttpErrorResponse && err.status === 422 && camposRecusados(err).includes('titulo')) {
+          this.erroDoTitulo.set(MENSAGEM_DO_TITULO);
           return;
         }
         this.saveNotice.set('Não foi possível salvar o laudo. Tente novamente.');
