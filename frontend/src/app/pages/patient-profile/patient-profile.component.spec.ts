@@ -6,6 +6,7 @@ import { PatientProfileComponent } from './patient-profile.component';
 import { environment } from '../../../environments/environment';
 
 const API = environment.apiUrl;
+const RESUMO = { agendado: 2, confirmado: 1, realizado: 6, faltou: 3, cancelado: 4 };
 
 function rotaFalsa(query: Record<string, string>): Partial<ActivatedRoute> {
   return { snapshot: { paramMap: convertToParamMap({ id: '5' }), queryParamMap: convertToParamMap(query) } as ActivatedRoute['snapshot'] };
@@ -35,6 +36,8 @@ describe('PatientProfileComponent — excluir', () => {
     controle.expectOne(`${API}/patients/5/consultations`).flush([]);
     controle.expectOne(`${API}/patients/5/prescriptions`).flush([]);
     fixture.detectChanges();
+    controle.expectOne(req => req.url === `${API}/appointments/resumo`).flush(RESUMO);
+    fixture.detectChanges();
   });
 
   afterEach(() => controle.verify());
@@ -59,6 +62,21 @@ describe('PatientProfileComponent — excluir', () => {
     expect(pedido.request.method).toBe('DELETE');
     return pedido;
   }
+
+  it('mostra os contadores da agenda do paciente logo abaixo do cabeçalho, antes da grade', () => {
+    const resumo = elemento('app-resumo-da-agenda');
+    const links = Array.from(resumo?.querySelectorAll<HTMLAnchorElement>('a.resumo__contador') ?? []);
+
+    expect(resumo?.previousElementSibling?.classList.contains('perfil-cabecalho')).toBe(true);
+    expect(resumo?.nextElementSibling?.classList.contains('profile-area')).toBe(true);
+    expect(links.map(link => [link.querySelector('.resumo__numero')?.textContent?.trim(), link.getAttribute('href')])).toEqual([
+      ['6', '/agenda?paciente=5&status=realizado'],
+      ['3', '/agenda?paciente=5&status=faltou'],
+      ['2', '/agenda?paciente=5&status=agendado'],
+      ['1', '/agenda?paciente=5&status=confirmado'],
+      ['4', '/agenda?paciente=5&status=cancelado']
+    ]);
+  });
 
   it('o cabeçalho de ações tem a entrada da importação de laudo', () => {
     const navegar = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
@@ -141,6 +159,8 @@ describe('PatientProfileComponent — abas', () => {
     controle.expectOne(`${API}/patients/5`).flush({ id: 5, name: 'Maria Conceição' });
     controle.expectOne(`${API}/patients/5/consultations`).flush([]);
     controle.expectOne(`${API}/patients/5/prescriptions`).flush([]);
+    fixture.detectChanges();
+    controle.expectOne(req => req.url === `${API}/appointments/resumo`).flush(RESUMO);
     fixture.detectChanges();
   }
 
