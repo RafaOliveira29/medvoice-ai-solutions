@@ -17,7 +17,7 @@ import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription, interval } from 'rxjs';
 import { AgendaMesComponent } from '../../components/agenda-mes/agenda-mes.component';
-import { AgendaSemanaComponent } from '../../components/agenda-semana/agenda-semana.component';
+import { AgendaSemanaComponent, PessoaDaSemana } from '../../components/agenda-semana/agenda-semana.component';
 import { AppointmentCardComponent } from '../../components/appointment-card/appointment-card.component';
 import { BuscaDePacienteComponent, PacienteEscolhido } from '../../components/busca-de-paciente/busca-de-paciente.component';
 import { FaixaDeDiasComponent } from '../../components/faixa-de-dias/faixa-de-dias.component';
@@ -126,8 +126,9 @@ export class AgendaComponent implements OnInit {
   readonly mensagemSemProntuario = MENSAGEM_SEM_PRONTUARIO;
   readonly rotuloEspecialidade = ROTULO_ESPECIALIDADE;
   readonly visoes = VISOES;
-  readonly temVisoes = computed(() => this.papel() === 'medico' || this.papel() === 'recepcionista');
-  readonly temFiltroDePaciente = this.temVisoes;
+  readonly temVisoes = computed(() => temVisoes(this.papel()));
+  readonly temFiltroDePaciente = computed(() => this.papel() === 'medico' || this.papel() === 'recepcionista');
+  readonly pessoaDaSemana = computed<PessoaDaSemana>(() => (this.papel() === 'paciente' ? 'medico' : 'paciente'));
   readonly situacoes = STATUS_AGENDAMENTO.map(valor => ({ valor, rotulo: ROTULO_STATUS_AGENDAMENTO[valor] }));
 
   agora = signal<Date>(new Date());
@@ -490,8 +491,7 @@ export class AgendaComponent implements OnInit {
   }
 
   private visaoPedida(parametros: ParamMap): Visao {
-    const papel = this.auth.papel();
-    if (papel !== 'medico' && papel !== 'recepcionista') return 'dia';
+    if (!temVisoes(this.auth.papel())) return 'dia';
     const visao = parametros.get('visao');
     return VISOES.find(opcao => opcao.valor === visao)?.valor ?? 'dia';
   }
@@ -513,6 +513,10 @@ export class AgendaComponent implements OnInit {
       return proximo;
     });
   }
+}
+
+function temVisoes(papel: Papel | null): boolean {
+  return papel === 'medico' || papel === 'recepcionista' || papel === 'paciente';
 }
 
 function ehSituacao(valor: string | null): valor is StatusAgendamento {
