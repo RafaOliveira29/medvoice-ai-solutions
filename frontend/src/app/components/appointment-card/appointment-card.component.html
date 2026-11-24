@@ -48,6 +48,9 @@
           [attr.title]="faltaLiberada() ? null : 'Disponível depois do fim do horário'"
           (click)="marcarFalta.emit()">Marcar falta</button>
       }
+      @if (podeReagendar()) {
+        <a class="mv-botao mv-botao--secundario" [routerLink]="['/agenda', agendamento().id, 'reagendar']">Reagendar</a>
+      }
       @if (podeCancelar()) {
         <button type="button" class="mv-botao mv-botao--perigo" [disabled]="ocupado()" (click)="perguntandoCancelamento.set(true)">Cancelar</button>
       }

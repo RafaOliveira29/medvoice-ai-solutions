@@ -43,3 +43,8 @@ export const ROTULO_ORIGEM_AGENDAMENTO: Record<OrigemAgendamento, string> = {
   paciente: 'Agendado pelo paciente',
   recepcao: 'Agendado pela recepção'
 };
+
+// Depois do fim o caso é falta e agendamento novo: o servidor recusa, então a tela nem oferece.
+export function podeReagendar(agendamento: Appointment, agora: Date): boolean {
+  return ['agendado', 'confirmado'].includes(agendamento.status) && agora.getTime() < new Date(agendamento.fim).getTime();
+}

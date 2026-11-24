@@ -68,6 +68,8 @@ MATRIZ = {
     ("GET", "/appointments/resumo"): STAFF,
     ("POST", "/appointments"): RECEPCAO,
     ("PATCH", "/appointments/{appointment_id}/status"): RECEPCAO,
+    ("GET", "/appointments/{appointment_id}"): RECEPCAO,
+    ("PATCH", "/appointments/{appointment_id}/horario"): RECEPCAO,
     ("PATCH", "/me/appointments/{appointment_id}/status"): PACIENTE,
     ("GET", "/doctors"): ATENDIMENTO,
     ("GET", "/doctors/{medico_id}/free-slots"): ATENDIMENTO,

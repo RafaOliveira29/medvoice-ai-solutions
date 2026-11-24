@@ -57,6 +57,15 @@ export class AppointmentService extends BaseService {
     return this.http.patch<Appointment>(`${this.base()}/${id}/status`, { status });
   }
 
+  // Reagendar é só da recepção: sempre a rota da equipe, e o corpo leva só o início, porque médico e paciente não mudam.
+  buscar(id: number): Observable<Appointment> {
+    return this.http.get<Appointment>(`${this.apiUrl}/appointments/${id}`);
+  }
+
+  reagendar(id: number, inicio: string): Observable<Appointment> {
+    return this.http.patch<Appointment>(`${this.apiUrl}/appointments/${id}/horario`, { inicio });
+  }
+
   // O paciente só lê e altera o que é dele pelo /me, sem id de paciente na URL.
   private base(): string {
     return this.auth.papel() === 'paciente' ? `${this.apiUrl}/me/appointments` : `${this.apiUrl}/appointments`;

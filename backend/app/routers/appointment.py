@@ -9,6 +9,7 @@ from app.models.enums import StatusAgendamento
 from app.routers.consultation import OFFSET_MAXIMO_DA_BUSCA
 from app.schemas.appointment import (
     AppointmentCreate,
+    AppointmentReschedule,
     AppointmentResponse,
     AppointmentStatusUpdate,
     FiltroDaAgenda,
@@ -68,3 +69,20 @@ def update_appointment_status(
     db: Session = Depends(get_db),
 ) -> AppointmentResponse:
     return AppointmentService(db).mudar_status(appointment_id, dados.status, usuario)
+
+@router.get("/{appointment_id}", response_model=AppointmentResponse)
+def read_appointment(
+    appointment_id: int,
+    usuario: CurrentUser = Depends(require_recepcionista),
+    db: Session = Depends(get_db),
+) -> AppointmentResponse:
+    return AppointmentService(db).buscar(appointment_id, usuario)
+
+@router.patch("/{appointment_id}/horario", response_model=AppointmentResponse)
+def reschedule_appointment(
+    appointment_id: int,
+    dados: AppointmentReschedule,
+    usuario: CurrentUser = Depends(require_recepcionista),
+    db: Session = Depends(get_db),
+) -> AppointmentResponse:
+    return AppointmentService(db).reagendar(appointment_id, dados, usuario)

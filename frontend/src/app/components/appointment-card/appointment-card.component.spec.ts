@@ -113,6 +113,11 @@ describe('AppointmentCardComponent', () => {
       expect(acao(cartao, 'Atender').getAttribute('href')).toBe('/patients/9/consultations/new?appointment_id=12');
     });
 
+    it.each(['agendado', 'confirmado'] as const)('não reagenda o %s, nem hoje nem em outro dia', status => {
+      expect(acoes(montar('medico', agendamento({ status })))).toEqual(['Atender']);
+      expect(acoes(montar('medico', agendamento({ status, inicio: emDias(1, 14, 30), fim: emDias(1, 15) })))).toEqual([]);
+    });
+
     it.each([
       ['amanhã', 1],
       ['ontem', -1]
@@ -138,10 +143,10 @@ describe('AppointmentCardComponent', () => {
   });
 
   describe('recepcionista', () => {
-    it('no agendado confirma, cancela e só marca falta depois do fim do horário', () => {
+    it('no agendado confirma, reagenda, cancela e só marca falta depois do fim do horário', () => {
       const cartao = montar('recepcionista');
 
-      expect(acoes(cartao)).toEqual(['Confirmar presença', 'Marcar falta', 'Cancelar']);
+      expect(acoes(cartao)).toEqual(['Confirmar presença', 'Marcar falta', 'Reagendar', 'Cancelar']);
       expect((acao(cartao, 'Marcar falta') as HTMLButtonElement).disabled).toBe(true);
       expect(acao(cartao, 'Marcar falta').getAttribute('title')).toBe('Disponível depois do fim do horário');
 
@@ -156,8 +161,34 @@ describe('AppointmentCardComponent', () => {
       expect((acao(noFim, 'Marcar falta') as HTMLButtonElement).disabled).toBe(true);
     });
 
-    it('no confirmado só cancela: quem fez check-in não falta', () => {
-      expect(acoes(montar('recepcionista', agendamento({ status: 'confirmado' })))).toEqual(['Cancelar']);
+    it('no confirmado reagenda e cancela: quem fez check-in não falta', () => {
+      expect(acoes(montar('recepcionista', agendamento({ status: 'confirmado' })))).toEqual(['Reagendar', 'Cancelar']);
+    });
+
+    it('Reagendar leva à página do reagendamento deste agendamento', () => {
+      const cartao = montar('recepcionista');
+
+      expect(acao(cartao, 'Reagendar').tagName).toBe('A');
+      expect(acao(cartao, 'Reagendar').getAttribute('href')).toBe('/agenda/12/reagendar');
+    });
+
+    it.each(['agendado', 'confirmado'] as const)('o %s some do Reagendar no fim do horário e depois dele', status => {
+      const quase = montar('recepcionista', agendamento({ status }), new Date(2026, 10, 6, 14, 59, 59));
+      expect(acoes(quase)).toContain('Reagendar');
+
+      for (const agora of [new Date(2026, 10, 6, 15, 0), new Date(2026, 10, 6, 15, 1)]) {
+        expect(acoes(montar('recepcionista', agendamento({ status }), agora))).not.toContain('Reagendar');
+      }
+    });
+
+    it('o agendamento em andamento ainda pode ser reagendado até o fim', () => {
+      expect(acoes(montar('recepcionista', agendamento(), new Date(2026, 10, 6, 14, 45)))).toContain('Reagendar');
+    });
+
+    it.each(['realizado', 'cancelado', 'faltou'] as StatusAgendamento[])('o %s não reagenda', status => {
+      expect(acoes(montar('recepcionista', agendamento({ status, consultation_id: status === 'realizado' ? 40 : null })))).not.toContain(
+        'Reagendar'
+      );
     });
 
     it('avisa o confirmar e o marcar falta', () => {
@@ -181,8 +212,9 @@ describe('AppointmentCardComponent', () => {
   });
 
   describe('paciente', () => {
-    it('cancela o próprio agendamento futuro', () => {
+    it('cancela o próprio agendamento futuro, sem reagendar', () => {
       expect(acoes(montar('paciente'))).toEqual(['Cancelar']);
+      expect(acoes(montar('paciente', agendamento({ status: 'confirmado' })))).not.toContain('Reagendar');
     });
 
     it.each([
@@ -210,6 +242,7 @@ describe('AppointmentCardComponent', () => {
     acao(cartao, 'Cancelar').click();
     fixture.detectChanges();
     expect(cartao.querySelector('.agendamento__pergunta span')?.textContent).toBe('Cancelar este agendamento?');
+    expect(acoes(cartao)).not.toContain('Reagendar');
 
     acao(cartao, 'Não').click();
     fixture.detectChanges();
