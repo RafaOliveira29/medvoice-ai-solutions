@@ -211,4 +211,17 @@ describe('BuscaDePacienteComponent', () => {
     expect(painelAberto()).toBe(false);
     expect(opcoes()).toHaveLength(0);
   });
+
+  it('o rótulo aparece por padrão e, com rotuloVisivel falso, fica só para o leitor de tela, ainda ligado ao campo', async () => {
+    const rotulo = tela.querySelector<HTMLLabelElement>('label')!;
+    expect(rotulo.classList).not.toContain('busca__rotulo--oculto');
+
+    fixture.componentRef.setInput('rotuloVisivel', false);
+    await fixture.whenStable();
+
+    expect(rotulo.classList).toContain('busca__rotulo--oculto');
+    expect(rotulo.textContent).toBe('Paciente');
+    expect(rotulo.htmlFor).toBe(campo().id);
+    expect(campo().labels?.[0]).toBe(rotulo);
+  });
 });

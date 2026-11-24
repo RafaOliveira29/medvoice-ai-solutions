@@ -43,7 +43,7 @@
               </button>
             </div>
           } @else {
-            <app-busca-de-paciente class="passo__busca" (escolher)="escolherPaciente($event)"></app-busca-de-paciente>
+            <app-busca-de-paciente class="passo__busca" [rotuloVisivel]="false" (escolher)="escolherPaciente($event)"></app-busca-de-paciente>
           }
         </section>
       }
@@ -85,17 +85,53 @@
 
       @if (medico(); as medico) {
         <section class="mv-cartao passo">
-          <h2>Dia</h2>
-          <div class="passo__semana">
-            <button type="button" class="seta" aria-label="Semana anterior" [disabled]="!podeVoltarSemana()" (click)="semanaAnterior()">‹</button>
-            <span>{{ rotuloDoDia(semana()[0]) }} a {{ rotuloDoDia(semana()[6]) }}</span>
-            <button type="button" class="seta" aria-label="Próxima semana" (click)="proximaSemana()">›</button>
+          <div class="passo__topo">
+            <h2>Dia</h2>
+            <div class="passo__visoes" role="group" aria-label="Visão dos dias">
+              @for (opcao of visoes; track opcao.valor) {
+                <button
+                  type="button"
+                  class="passo__visao"
+                  [attr.aria-pressed]="visao() === opcao.valor"
+                  (click)="escolherVisao(opcao.valor)">{{ opcao.rotulo }}</button>
+              }
+            </div>
           </div>
-          <app-faixa-de-dias
-            [dias]="semana()"
-            [selecionado]="dia() ?? ''"
-            [hoje]="hoje"
-            (escolher)="escolherDia($event)"></app-faixa-de-dias>
+          @switch (visao()) {
+            @case ('dia') {
+              <div class="passo__navegacao">
+                <button type="button" class="seta" aria-label="Dia anterior" [disabled]="!podeVoltarDia()" (click)="diaAnterior()">‹</button>
+                <span>{{ rotuloDoDia(dia() ?? hoje) }}</span>
+                <button type="button" class="seta" aria-label="Próximo dia" (click)="proximoDia()">›</button>
+              </div>
+            }
+            @case ('semana') {
+              <div class="passo__navegacao">
+                <button type="button" class="seta" aria-label="Semana anterior" [disabled]="!podeVoltarSemana()" (click)="semanaAnterior()">‹</button>
+                <span>{{ rotuloDoDia(semana()[0]) }} a {{ rotuloDoDia(semana()[6]) }}</span>
+                <button type="button" class="seta" aria-label="Próxima semana" (click)="proximaSemana()">›</button>
+              </div>
+              <app-faixa-de-dias
+                [dias]="semana()"
+                [selecionado]="dia() ?? ''"
+                [hoje]="hoje"
+                [minimo]="hoje"
+                (escolher)="escolherDia($event)"></app-faixa-de-dias>
+            }
+            @case ('mes') {
+              <div class="passo__navegacao">
+                <button type="button" class="seta" aria-label="Mês anterior" [disabled]="!podeVoltarMes()" (click)="mesAnterior()">‹</button>
+                <span>{{ mesEAno(referencia()) }}</span>
+                <button type="button" class="seta" aria-label="Próximo mês" (click)="proximoMes()">›</button>
+              </div>
+              <app-calendario-do-mes
+                [mes]="referencia()"
+                [selecionado]="dia() ?? ''"
+                [hoje]="hoje"
+                [minimo]="hoje"
+                (escolher)="escolherDia($event)"></app-calendario-do-mes>
+            }
+          }
         </section>
 
         @if (dia(); as dia) {

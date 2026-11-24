@@ -18,6 +18,7 @@ import { Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription } from 'rxjs';
 import { BuscaDePacienteComponent, PacienteEscolhido } from '../../components/busca-de-paciente/busca-de-paciente.component';
+import { CalendarioDoMesComponent } from '../../components/calendario-do-mes/calendario-do-mes.component';
 import { ConfirmacaoModalComponent, LinhaDoResumo } from '../../components/confirmacao-modal/confirmacao-modal.component';
 import { FaixaDeDiasComponent } from '../../components/faixa-de-dias/faixa-de-dias.component';
 import { SlotPickerComponent } from '../../components/slot-picker/slot-picker.component';
@@ -27,15 +28,22 @@ import { DoctorService } from '../../services/doctor.service';
 import { MENSAGEM_SEM_PRONTUARIO, semProntuario } from '../../services/me.service';
 import { HorarioLivre, Medico, ROTULO_ESPECIALIDADE } from '../../models/doctor.model';
 import { Especialidade } from '../../models/enums';
-import { dataLocal, diaDaSemanaCurto, diaEMes, diaLocalDe, diasDaSemana, somarDias } from '../../utils/data-local';
+import { dataLocal, diaDaSemanaCurto, diaEMes, diaLocalDe, diasDaSemana, mesEAno, somarDias, somarMeses } from '../../utils/data-local';
 import { ESTADO_DO_AGENDAR, EstadoDoAgendar, estadoDaChegada } from '../../utils/volta-da-agenda';
 
 type Estado = 'carregando' | 'pronto' | 'sem-prontuario' | 'erro';
+type VisaoDoDia = 'dia' | 'semana' | 'mes';
+
+const VISOES_DO_DIA: readonly { valor: VisaoDoDia; rotulo: string }[] = [
+  { valor: 'dia', rotulo: 'Dia' },
+  { valor: 'semana', rotulo: 'Semana' },
+  { valor: 'mes', rotulo: 'Mês' }
+];
 
 @Component({
   selector: 'app-agendar',
   standalone: true,
-  imports: [DatePipe, NgFor, RouterLink, BuscaDePacienteComponent, ConfirmacaoModalComponent, FaixaDeDiasComponent, SlotPickerComponent],
+  imports: [DatePipe, NgFor, RouterLink, BuscaDePacienteComponent, CalendarioDoMesComponent, ConfirmacaoModalComponent, FaixaDeDiasComponent, SlotPickerComponent],
   templateUrl: './agendar.component.html',
   styleUrls: ['./agendar.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -59,13 +67,16 @@ export class AgendarComponent implements OnInit {
   readonly mensagemSemProntuario = MENSAGEM_SEM_PRONTUARIO;
   readonly rotuloEspecialidade = ROTULO_ESPECIALIDADE;
   readonly hoje = dataLocal(new Date());
+  readonly visoes = VISOES_DO_DIA;
+  readonly mesEAno = mesEAno;
 
   estado = signal<Estado>('carregando');
   medicos = signal<Medico[]>([]);
   paciente = signal<PacienteEscolhido | null>(null);
   especialidade = signal<Especialidade | null>(null);
   medicoId = signal<number | null>(null);
-  inicioDaSemana = signal<string>(diasDaSemana(this.hoje)[0]);
+  visao = signal<VisaoDoDia>('semana');
+  referencia = signal<string>(this.hoje);
   dia = signal<string | null>(null);
   horarios = signal<HorarioLivre[]>([]);
   carregandoHorarios = signal<boolean>(false);
@@ -82,8 +93,10 @@ export class AgendarComponent implements OnInit {
   );
   readonly medicosDaEspecialidade = computed(() => this.medicos().filter(medico => medico.specialty === this.especialidade()));
   readonly medico = computed(() => this.medicos().find(medico => medico.id === this.medicoId()) ?? null);
-  readonly semana = computed(() => diasDaSemana(this.inicioDaSemana()));
-  readonly podeVoltarSemana = computed(() => this.inicioDaSemana() > diasDaSemana(this.hoje)[0]);
+  readonly semana = computed(() => diasDaSemana(this.referencia()));
+  readonly podeVoltarSemana = computed(() => this.semana()[0] > diasDaSemana(this.hoje)[0]);
+  readonly podeVoltarMes = computed(() => this.referencia().slice(0, 7) > this.hoje.slice(0, 7));
+  readonly podeVoltarDia = computed(() => (this.dia() ?? this.hoje) > this.hoje);
   readonly resumo = computed<LinhaDoResumo[]>(() => {
     const medico = this.medico();
     const dia = this.dia();
@@ -141,24 +154,45 @@ export class AgendarComponent implements OnInit {
 
   escolherMedico(id: number): void {
     this.medicoId.set(id);
-    this.inicioDaSemana.set(diasDaSemana(this.hoje)[0]);
     this.escolherDia(this.hoje);
   }
 
+  // Os botões de dia passado já vêm desabilitados; a defesa aqui cobre quem chamar por outro caminho.
   escolherDia(dia: string): void {
+    if (dia < this.hoje) return;
     this.dia.set(dia);
+    this.referencia.set(dia);
     this.horario.set(null);
     this.carregarHorarios();
   }
 
+  escolherVisao(visao: VisaoDoDia): void {
+    this.visao.set(visao);
+    this.referencia.set(this.dia() ?? this.hoje);
+  }
+
+  diaAnterior(): void {
+    this.escolherDia(somarDias(this.dia() ?? this.hoje, -1));
+  }
+
+  proximoDia(): void {
+    this.escolherDia(somarDias(this.dia() ?? this.hoje, 1));
+  }
+
   semanaAnterior(): void {
-    if (this.podeVoltarSemana()) {
-      this.inicioDaSemana.set(somarDias(this.inicioDaSemana(), -7));
-    }
+    if (this.podeVoltarSemana()) this.referencia.set(somarDias(this.referencia(), -7));
   }
 
   proximaSemana(): void {
-    this.inicioDaSemana.set(somarDias(this.inicioDaSemana(), 7));
+    this.referencia.set(somarDias(this.referencia(), 7));
+  }
+
+  mesAnterior(): void {
+    if (this.podeVoltarMes()) this.referencia.set(somarMeses(this.referencia(), -1));
+  }
+
+  proximoMes(): void {
+    this.referencia.set(somarMeses(this.referencia(), 1));
   }
 
   escolherHorario(inicio: string): void {

@@ -59,8 +59,8 @@ describe('AgendarComponent', () => {
   let controle: HttpTestingController;
   let tela: HTMLElement;
 
-  async function abrir(role: Papel, patientId: number | null = 9, estado: unknown = null): Promise<void> {
-    vi.useFakeTimers({ now: AGORA, toFake: ['Date', 'setInterval', 'clearInterval'] });
+  async function abrir(role: Papel, patientId: number | null = 9, estado: unknown = null, agora: Date = AGORA): Promise<void> {
+    vi.useFakeTimers({ now: agora, toFake: ['Date', 'setInterval', 'clearInterval'] });
     sessionStorage.setItem('medvoice-sessao', JSON.stringify({ access_token: crypto.randomUUID(), usuario: usuario(role, patientId) }));
     TestBed.configureTestingModule({
       imports: [AgendarComponent],
@@ -101,8 +101,8 @@ describe('AgendarComponent', () => {
     await clicar(tela.querySelector<HTMLButtonElement>('.passo--resumo .mv-botao--primario')!);
   }
 
-  async function carregarComo(role: 'paciente' | 'recepcionista', estado: unknown = null): Promise<void> {
-    await abrir(role, 9, estado);
+  async function carregarComo(role: 'paciente' | 'recepcionista', estado: unknown = null, agora: Date = AGORA): Promise<void> {
+    await abrir(role, 9, estado, agora);
     controle.expectOne(`${API}/doctors`).flush(MEDICOS);
     await fixture.whenStable();
   }
@@ -294,6 +294,7 @@ describe('AgendarComponent', () => {
 
     expect(tela.querySelector('h1')?.textContent).toBe('Agendar consulta');
     expect(tela.querySelector('app-busca-de-paciente label')?.textContent).toBe('Paciente');
+    expect(tela.querySelector('app-busca-de-paciente label')?.classList).toContain('busca__rotulo--oculto');
 
     await ateOHorario();
     expect(tela.querySelector('.passo__pendente')?.textContent).toBe('Escolha o paciente para confirmar.');
@@ -354,12 +355,143 @@ describe('AgendarComponent', () => {
 
     expect(tela.querySelector<HTMLButtonElement>('[aria-label="Semana anterior"]')!.disabled).toBe(true);
     await clicar(tela.querySelector<HTMLButtonElement>('[aria-label="Próxima semana"]')!);
-    expect(tela.querySelector('.passo__semana span')?.textContent).toBe('seg, 09/11 a dom, 15/11');
+    expect(tela.querySelector('.passo__navegacao span')?.textContent).toBe('seg, 09/11 a dom, 15/11');
 
     await clicar(botoes('.faixa__dia')[2]);
     pedidoDeHorarios('2026-11-11').flush([]);
     await fixture.whenStable();
     expect(textos('.passo h2')).toContain('Horário · qua, 11/11');
+  });
+
+  async function ateODia(): Promise<void> {
+    await clicar(botoes('.chip').find(chip => chip.textContent?.trim() === 'Clínica geral')!);
+    await clicar(botoes('.medico')[0]);
+    pedidoDeHorarios('2026-11-06').flush([]);
+    await fixture.whenStable();
+  }
+
+  function seta(rotulo: string): HTMLButtonElement {
+    return tela.querySelector<HTMLButtonElement>(`[aria-label="${rotulo}"]`)!;
+  }
+
+  async function visao(rotulo: 'Dia' | 'Semana' | 'Mês'): Promise<void> {
+    await clicar(botoes('.passo__visao').find(botao => botao.textContent?.trim() === rotulo)!);
+  }
+
+  function navegacao(): string {
+    return tela.querySelector('.passo__navegacao span')?.textContent ?? '';
+  }
+
+  function tituloDoHorario(): string | undefined {
+    return textos('.passo h2').find(titulo => titulo.startsWith('Horário'));
+  }
+
+  it('o passo do dia abre na Semana, com Dia e Mês ao lado, e os dias que já passaram desabilitados', async () => {
+    await carregarComo('paciente');
+    await ateODia();
+
+    expect(textos('.passo__visao')).toEqual(['Dia', 'Semana', 'Mês']);
+    expect(botoes('.passo__visao').map(botao => botao.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false']);
+    expect(botoes('.faixa__dia').map(dia => dia.disabled)).toEqual([true, true, true, true, false, false, false]);
+    expect(botoes('.faixa__dia')[3].getAttribute('aria-label')).toContain('já passou');
+    expect(botoes('.faixa__dia')[4].getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('no Dia, as setas andam um dia e não voltam antes de hoje', async () => {
+    await carregarComo('paciente');
+    await ateODia();
+    await visao('Dia');
+
+    expect(tela.querySelector('app-faixa-de-dias, app-calendario-do-mes')).toBeNull();
+    expect(navegacao()).toBe('sex, 06/11');
+    expect(seta('Dia anterior').disabled).toBe(true);
+
+    await clicar(seta('Próximo dia'));
+    pedidoDeHorarios('2026-11-07').flush([]);
+    await fixture.whenStable();
+    expect(navegacao()).toBe('sáb, 07/11');
+    expect(tituloDoHorario()).toBe('Horário · sáb, 07/11');
+    expect(seta('Dia anterior').disabled).toBe(false);
+
+    await clicar(seta('Dia anterior'));
+    pedidoDeHorarios('2026-11-06').flush([]);
+    await fixture.whenStable();
+    expect(navegacao()).toBe('sex, 06/11');
+    expect(seta('Dia anterior').disabled).toBe(true);
+  });
+
+  it('no Mês, o calendário desabilita os dias passados e as setas andam por mês, sem voltar antes do atual', async () => {
+    await carregarComo('paciente');
+    await ateODia();
+    await visao('Mês');
+
+    expect(navegacao()).toBe('novembro de 2026');
+    expect(botoes('.calendario__dia').filter(dia => dia.disabled).map(dia => dia.textContent?.trim())).toEqual(['1', '2', '3', '4', '5']);
+    expect(botoes('.calendario__dia')[5].getAttribute('aria-pressed')).toBe('true');
+    expect(botoes('.calendario__dia')[5].getAttribute('aria-current')).toBe('date');
+    expect(seta('Mês anterior').disabled).toBe(true);
+    fixture.componentInstance.mesAnterior();
+    await fixture.whenStable();
+    expect(navegacao()).toBe('novembro de 2026');
+
+    await clicar(seta('Próximo mês'));
+    expect(navegacao()).toBe('dezembro de 2026');
+    expect(botoes('.calendario__dia').some(dia => dia.disabled)).toBe(false);
+    expect(seta('Mês anterior').disabled).toBe(false);
+
+    await clicar(botoes('.calendario__dia')[8]);
+    pedidoDeHorarios('2026-12-09').flush([]);
+    await fixture.whenStable();
+    expect(tituloDoHorario()).toBe('Horário · qua, 09/12');
+
+    await clicar(seta('Mês anterior'));
+    expect(navegacao()).toBe('novembro de 2026');
+    expect(seta('Mês anterior').disabled).toBe(true);
+  });
+
+  it('trocar de visão mantém o dia escolhido e mostra o período dele', async () => {
+    await carregarComo('paciente');
+    await ateODia();
+    for (let vez = 0; vez < 5; vez++) await clicar(seta('Próxima semana'));
+    await clicar(botoes('.faixa__dia')[2]);
+    pedidoDeHorarios('2026-12-09').flush([]);
+    await fixture.whenStable();
+
+    await visao('Mês');
+    expect(navegacao()).toBe('dezembro de 2026');
+    expect(botoes('.calendario__dia')[8].getAttribute('aria-pressed')).toBe('true');
+
+    await clicar(seta('Próximo mês'));
+    expect(navegacao()).toBe('janeiro de 2027');
+
+    await visao('Semana');
+    expect(navegacao()).toBe('seg, 07/12 a dom, 13/12');
+    expect(botoes('.faixa__dia')[2].getAttribute('aria-pressed')).toBe('true');
+
+    await visao('Dia');
+    expect(navegacao()).toBe('qua, 09/12');
+    expect(tituloDoHorario()).toBe('Horário · qua, 09/12');
+  });
+
+  it('escolher um dia que já passou por outro caminho não muda o dia nem pede horários', async () => {
+    await carregarComo('paciente');
+    await ateODia();
+
+    fixture.componentInstance.escolherDia('2026-11-05');
+    await fixture.whenStable();
+
+    controle.expectNone(req => req.url === `${API}/doctors/3/free-slots`);
+    expect(tituloDoHorario()).toBe('Horário · sex, 06/11');
+  });
+
+  it('às 22 h, hoje é o dia do relógio local: continua escolhível, e ontem não', async () => {
+    await carregarComo('paciente', null, new Date(2026, 10, 6, 22, 0));
+    await ateODia();
+
+    const [, , , quinta, sexta] = botoes('.faixa__dia');
+    expect(sexta.disabled).toBe(false);
+    expect(sexta.getAttribute('aria-pressed')).toBe('true');
+    expect(quinta.disabled).toBe(true);
   });
 
   it('falha nos horários mostra Tentar novamente, que pede de novo', async () => {

@@ -144,7 +144,50 @@
   }
 }
 
-.passo__semana {
+.passo__topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mv-esp-2);
+}
+
+.passo__visoes {
+  display: inline-flex;
+  padding: var(--mv-esp-1);
+  border: 1px solid var(--mv-cor-borda);
+  border-radius: var(--mv-raio-md);
+  background: var(--mv-cor-superficie);
+}
+
+.passo__visao {
+  min-width: 4.5rem;
+  min-height: 2.75rem;
+  padding: 0 var(--mv-esp-3);
+  border: 0;
+  border-radius: var(--mv-raio-sm);
+  background: transparent;
+  color: var(--mv-cor-texto-suave);
+  font: inherit;
+  font-weight: var(--mv-peso-forte);
+  cursor: pointer;
+
+  &:hover {
+    color: var(--mv-cor-texto);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--mv-foco);
+  }
+
+  &[aria-pressed='true'] {
+    background: var(--mv-cor-primaria);
+    color: var(--mv-cor-superficie);
+  }
+}
+
+.passo__navegacao {
   display: flex;
   align-items: center;
   justify-content: space-between;

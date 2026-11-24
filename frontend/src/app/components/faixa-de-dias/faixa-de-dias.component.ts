@@ -7,6 +7,7 @@ interface DiaDaFaixa {
   semana: string;
   numero: string;
   quantidade: number;
+  passado: boolean;
   rotulo: string;
 }
 
@@ -23,20 +24,24 @@ export class FaixaDeDiasComponent {
   readonly selecionado = input.required<string>();
   readonly hoje = input.required<string>();
   readonly contagem = input<Readonly<Record<string, number>>>({});
+  readonly minimo = input<string | null>(null);
 
   readonly escolher = output<string>();
 
-  readonly itens = computed<DiaDaFaixa[]>(() =>
-    this.dias().map(dia => {
+  readonly itens = computed<DiaDaFaixa[]>(() => {
+    const minimo = this.minimo();
+    return this.dias().map(dia => {
       const quantidade = this.contagem()[dia] ?? 0;
       const semana = diaDaSemanaCurto(dia);
+      const passado = minimo !== null && dia < minimo;
       return {
         dia,
         semana,
         numero: dia.slice(8),
         quantidade,
-        rotulo: `${semana}, ${diaEMes(dia)}: ${quantidade === 1 ? '1 agendamento' : `${quantidade} agendamentos`}`
+        passado,
+        rotulo: `${semana}, ${diaEMes(dia)}: ${quantidade === 1 ? '1 agendamento' : `${quantidade} agendamentos`}${passado ? ': já passou' : ''}`
       };
-    })
-  );
+    });
+  });
 }

@@ -16,6 +16,15 @@
   font-weight: var(--mv-peso-medio);
 }
 
+.busca__rotulo--oculto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 .busca__campo {
   width: 100%;
   min-height: 2.75rem;
