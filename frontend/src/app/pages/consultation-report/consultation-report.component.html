@@ -41,6 +41,7 @@
   </app-session-expired>
 
   <p class="save-notice" role="status" *ngIf="saveNotice()">{{ saveNotice() }}</p>
+  <p class="anuncio-do-laudo" role="status">{{ anuncioDoLaudo() }}</p>
 
   <main class="document-container">
     <div class="document-paper">
@@ -69,7 +70,15 @@
       </div>
 
       <div class="doc-body" *ngIf="!isEditing()">
-        <div class="laudo-indisponivel" *ngIf="!hasLaudo() && !carregando() && !laudoImportado()">
+        <app-andamento-do-laudo
+          *ngIf="emAndamento() as consulta"
+          [consulta]="consulta"
+          [consultaId]="consultationId"
+          [patientId]="patientId"
+          [voltaParaAgenda]="voltaParaAgenda()"
+          (pronto)="aoFicarPronto($event)"></app-andamento-do-laudo>
+
+        <div class="laudo-indisponivel" *ngIf="!hasLaudo() && !carregando() && !laudoImportado() && !emAndamento()">
           <h3>Laudo não disponível</h3>
           <p>Esta consulta ainda não possui um laudo gerado. Ele aparecerá aqui após o processamento da IA — ou você pode preenchê-lo manualmente em "Editar Documento".</p>
         </div>

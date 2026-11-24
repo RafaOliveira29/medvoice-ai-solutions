@@ -1,6 +1,6 @@
 # 02 — Arquitetura
 
-**Última atualização:** 2026-11-12
+**Última atualização:** 2026-11-24
 
 ---
 
@@ -46,8 +46,8 @@ A IA pode demorar (transcrever áudio + gerar laudo leva de segundos a minutos).
 
 1. Ao receber o áudio, responde **imediatamente** com `status="processando"`.
 2. Faz o trabalho pesado em **segundo plano** (`BackgroundTask` do FastAPI).
-3. O frontend fica **"perguntando" periodicamente** se já terminou — isso se chama **polling** (a cada 2 segundos, em `consultation-processing`, por no máximo cerca de 3 minutos; depois disso a tela avisa que o laudo está demorando e oferece continuar aguardando).
-4. Quando o status vira `"finalizada"`, o frontend navega para a tela de laudo.
+3. O frontend fica **"perguntando" periodicamente** se já terminou — isso se chama **polling** (a cada 2 segundos, na própria tela do laudo, pelo `andamento-do-laudo`, por no máximo cerca de 3 minutos; depois disso a tela avisa que o laudo está demorando e oferece continuar aguardando).
+4. Quando o status vira `"finalizada"`, o laudo aparece ali mesmo, sem recarregar nem navegar.
 
 ## Camadas do Backend (visão arquitetural)
 
