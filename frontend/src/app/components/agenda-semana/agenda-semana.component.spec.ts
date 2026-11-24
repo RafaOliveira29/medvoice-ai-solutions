@@ -73,11 +73,32 @@ describe('AgendaSemanaComponent', () => {
     const quarta = dias()[2];
 
     expect(textos(quarta, '.semana__hora')).toEqual(['09:00', '11:00', '14:00']);
-    expect(textos(quarta, '.semana__paciente')).toEqual(['Paciente 2', 'Paciente 3', 'Paciente 1']);
+    expect(textos(quarta, '.semana__pessoa')).toEqual(['Paciente 2', 'Paciente 3', 'Paciente 1']);
     expect(textos(quarta, '.semana__status')).toEqual(['Confirmado', 'Cancelado', 'Agendado']);
     expect(quarta.querySelectorAll('.semana__status svg[aria-hidden="true"]')).toHaveLength(3);
     expect(textos(dias()[4], '.semana__status')).toEqual(['Faltou']);
     expect(dias()[1].querySelector('.semana__itens')).toBeNull();
+  });
+
+  it('para o paciente, cada item mostra com quem é a consulta, e o nome que vier vazio vira um traço', () => {
+    fixture.componentRef.setInput('pessoa', 'medico');
+    fixture.componentRef.setInput('agendamentos', [
+      { ...agendamento(1, 4, 14, 'agendado'), medico_nome: 'Dr. Paulo Lima' },
+      { ...agendamento(2, 4, 9, 'confirmado'), medico_nome: '' },
+      agendamento(3, 4, 11, 'cancelado')
+    ]);
+    fixture.detectChanges();
+    const quarta = dias()[2];
+
+    expect(textos(quarta, '.semana__pessoa')).toEqual(['—', 'Dra. Helena Martins', 'Dr. Paulo Lima']);
+    expect(quarta.querySelector('.semana__pessoa')?.getAttribute('title')).toBe('—');
+  });
+
+  it('para a equipe, o paciente sem nome também vira um traço', () => {
+    fixture.componentRef.setInput('agendamentos', [{ ...agendamento(1, 4, 14, 'agendado'), paciente_nome: null }]);
+    fixture.detectChanges();
+
+    expect(textos(dias()[2], '.semana__pessoa')).toEqual(['—']);
   });
 
   it('marca o dia de hoje e tocar num dia avisa qual foi', () => {
