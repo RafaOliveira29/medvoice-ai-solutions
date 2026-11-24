@@ -73,7 +73,7 @@ export class ConsultationProcessingComponent implements OnInit, OnDestroy {
       }
       this.attempts++;
 
-      this.consultationService.getConsultation(this.consultationId)
+      this.consultationService.acompanharProcessamento(this.consultationId)
         .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe({
           next: (consultation) => {

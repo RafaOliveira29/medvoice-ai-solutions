@@ -536,6 +536,7 @@ describe('ConsultationReportComponent — voltar', () => {
 
   it.each([
     [{ origem: 'agenda' }, 'Voltar à Agenda', ['/agenda']],
+    [{ origem: 'busca' }, 'Voltar à Busca', ['/buscar-laudos']],
     [{}, 'Voltar para Prontuário', ['/patients', 3]],
     [{ origem: 'https://exemplo.invalid' }, 'Voltar para Prontuário', ['/patients', 3]],
     [{ origem: '/login' }, 'Voltar para Prontuário', ['/patients', 3]]

@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { Router, RouterModule } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, Observable, Subject, catchError, debounceTime, filter, map, merge, startWith, switchMap, tap } from 'rxjs';
-import { LIMITE_DA_LISTA, PatientService, TERMO_MAXIMO_DA_LISTA } from '../../services/patient.service';
+import { LIMITE_DA_LISTA, OPCOES_POR_PAGINA, PatientService, TERMO_MAXIMO_DA_LISTA } from '../../services/patient.service';
 import { PaginaDePacientes } from '../../models/patient.model';
 import { AuthService } from '../../services/auth.service';
 
@@ -33,11 +33,12 @@ export class PatientListComponent implements OnInit {
 
   // o administrador vê só o cadastro: sem as colunas de consultas, que já são dado clínico
   readonly administrador = inject(AuthService).papel() === 'administrador';
-  readonly limite = LIMITE_DA_LISTA;
+  readonly opcoesPorPagina = OPCOES_POR_PAGINA;
   readonly termoMaximo = TERMO_MAXIMO_DA_LISTA;
   readonly termoDigitado = signal<string>('');
   readonly termoBuscado = signal<string>('');
   readonly offset = signal<number>(0);
+  readonly porPagina = signal<number>(LIMITE_DA_LISTA);
   readonly pagina = signal<PaginaDePacientes | null>(null);
   readonly isLoading = signal<boolean>(true);
   readonly hasError = signal<boolean>(false);
@@ -45,7 +46,8 @@ export class PatientListComponent implements OnInit {
   readonly patients = computed(() => this.pagina()?.resultados ?? []);
   readonly total = computed(() => this.pagina()?.total ?? 0);
   readonly temAnterior = computed(() => this.offset() > 0);
-  readonly temProxima = computed(() => this.offset() + LIMITE_DA_LISTA < this.total());
+  readonly temProxima = computed(() => this.offset() + this.porPagina() < this.total());
+  readonly mostraPorPagina = computed(() => this.total() > OPCOES_POR_PAGINA[0]);
   readonly resumo = computed(() => {
     const primeiro = this.offset() + 1;
     const ultimo = this.offset() + this.patients().length;
@@ -78,12 +80,20 @@ export class PatientListComponent implements OnInit {
 
   paginaAnterior(): void {
     if (!this.temAnterior()) return;
-    this.pedido$.next({ termo: this.termoBuscado(), offset: Math.max(0, this.offset() - LIMITE_DA_LISTA), rolarAoTopo: true });
+    this.pedido$.next({ termo: this.termoBuscado(), offset: Math.max(0, this.offset() - this.porPagina()), rolarAoTopo: true });
   }
 
   proximaPagina(): void {
     if (!this.temProxima()) return;
-    this.pedido$.next({ termo: this.termoBuscado(), offset: this.offset() + LIMITE_DA_LISTA, rolarAoTopo: true });
+    this.pedido$.next({ termo: this.termoBuscado(), offset: this.offset() + this.porPagina(), rolarAoTopo: true });
+  }
+
+  // Trocar o tamanho muda o que cada página contém: volta para a primeira, com o mesmo termo.
+  escolherPorPagina(valor: string): void {
+    const quantos = Number(valor);
+    if (!OPCOES_POR_PAGINA.includes(quantos) || quantos === this.porPagina()) return;
+    this.porPagina.set(quantos);
+    this.pedido$.next({ termo: this.termoBuscado(), offset: 0 });
   }
 
   abrir(id: number | undefined): void {
@@ -105,7 +115,7 @@ export class PatientListComponent implements OnInit {
     this.offset.set(pedido.offset);
     this.isLoading.set(true);
     this.hasError.set(false);
-    return this.patientService.buscarPacientes(pedido.termo, pedido.offset).pipe(
+    return this.patientService.buscarPacientes(pedido.termo, pedido.offset, this.porPagina()).pipe(
       tap(pagina => this.aoReceber(pedido, pagina)),
       catchError(() => {
         this.hasError.set(true);
@@ -118,7 +128,7 @@ export class PatientListComponent implements OnInit {
   private aoReceber(pedido: PedidoDaLista, pagina: PaginaDePacientes): void {
     // a lista encolheu entre uma página e outra (cadastro excluído): volta para a última página que ainda existe
     if (pagina.resultados.length === 0 && pedido.offset > 0 && pagina.total > 0) {
-      const ultimaPagina = Math.floor((pagina.total - 1) / LIMITE_DA_LISTA) * LIMITE_DA_LISTA;
+      const ultimaPagina = Math.floor((pagina.total - 1) / this.porPagina()) * this.porPagina();
       this.pedido$.next({ termo: pedido.termo, offset: ultimaPagina, rolarAoTopo: pedido.rolarAoTopo });
       return;
     }

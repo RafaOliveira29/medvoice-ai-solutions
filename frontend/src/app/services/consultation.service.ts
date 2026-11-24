@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { BaseService } from './base.service';
 import { Consultation, NovaConsulta, NovoLaudoImportado } from '../models/consultation.model';
-import { semRedirecionarEm401 } from '../interceptors/contexto-http';
+import { emSegundoPlano, semRedirecionarEm401 } from '../interceptors/contexto-http';
 import { formularioDoLaudoImportado } from '../utils/arquivo-pdf';
 import { Observable } from 'rxjs';
 
@@ -38,6 +38,10 @@ export class ConsultationService extends BaseService {
 
   getConsultation(id: number): Observable<Consultation> {
     return this.http.get<Consultation>(`${this.apiUrl}/consultations/${id}`);
+  }
+
+  acompanharProcessamento(id: number): Observable<Consultation> {
+    return this.http.get<Consultation>(`${this.apiUrl}/consultations/${id}`, { context: emSegundoPlano() });
   }
 
   updateConsultation(id: number, data: Partial<Consultation> & { prescription_ids?: number[] }): Observable<Consultation> {

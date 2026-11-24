@@ -7,6 +7,7 @@ import { AlvoDaBusca, RespostaDaBusca, RespostaDaBuscaDeExames, ResultadoDeExame
 import { AuthService } from '../../services/auth.service';
 import { BuscaLaudoService } from '../../services/busca-laudo.service';
 import { partesDoTrecho } from '../../utils/trecho';
+import { ORIGEM_BUSCA } from '../../utils/atendimento';
 import { indiceDestino } from '../../utils/abas';
 
 type EstadoDaBusca = 'inicial' | 'carregando' | 'erro' | 'vazio' | 'resultados';
@@ -35,6 +36,7 @@ export class ConsultationSearchComponent implements OnInit {
   private novaTentativa$ = new Subject<string>();
 
   readonly alvos = ALVOS;
+  readonly origemBusca = ORIGEM_BUSCA;
   readonly alvo = signal<AlvoDaBusca>('laudos');
   readonly termoDigitado = signal<string>('');
   readonly termoBuscado = signal<string>('');
@@ -51,6 +53,15 @@ export class ConsultationSearchComponent implements OnInit {
   readonly mostrados = computed(() => (this.alvo() === 'laudos' ? this.resultados().length : this.resultadosDeExames().length));
   readonly total = computed(() => (this.alvo() === 'laudos' ? this.resposta()?.total : this.respostaDeExames()?.total) ?? 0);
   readonly temMais = computed(() => this.total() > this.mostrados());
+
+  // Sair por qualquer caminho que não seja um resultado (o menu, por exemplo) começa a próxima busca do zero.
+  private abriuResultado = false;
+
+  constructor() {
+    this.destroyRef.onDestroy(() => {
+      if (!this.abriuResultado) this.buscaLaudo.esquecer();
+    });
+  }
 
   ngOnInit(): void {
     const lembrado = this.buscaLaudo.lembrado(this.auth.usuario()?.id ?? -1);
@@ -71,6 +82,10 @@ export class ConsultationSearchComponent implements OnInit {
         takeUntilDestroyed(this.destroyRef)
       )
       .subscribe();
+  }
+
+  aoAbrirResultado(): void {
+    this.abriuResultado = true;
   }
 
   aoDigitar(texto: string): void {

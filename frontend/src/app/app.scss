@@ -4,6 +4,51 @@
   min-height: 100vh;
 }
 
+// Só aparece se a requisição passar de 200 ms (atraso no CSS, sem timer): as rápidas não piscam a barra.
+.app-shell__carregando {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 2000;
+  height: 3px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--mv-cor-primaria) 18%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  animation: carregando-aparece 0s linear 200ms forwards;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 40%;
+    background: var(--mv-cor-primaria);
+    animation: carregando-corre 1.1s ease-in-out infinite;
+  }
+}
+
+@keyframes carregando-aparece {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes carregando-corre {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(250%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell__carregando::before {
+    width: 100%;
+    animation: none;
+  }
+}
+
 .app-shell__main {
   flex: 1;
   min-width: 0;
