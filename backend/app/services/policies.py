@@ -76,6 +76,11 @@ def assert_pode_gerenciar_contas(usuario: CurrentUser) -> None:
     if usuario.role is not Papel.ADMINISTRADOR:
         raise ForbiddenError()
 
+# o cadastro de especialidades é da administração da clínica, como as contas que dependem dele
+def assert_pode_gerenciar_especialidades(usuario: CurrentUser) -> None:
+    if usuario.role is not Papel.ADMINISTRADOR:
+        raise ForbiddenError()
+
 # o próprio perfil é da equipe: o paciente lê e altera os dados dele pelo /me, e o administrador não se altera por rota alguma
 def assert_pode_editar_o_proprio_perfil(usuario: CurrentUser) -> None:
     if usuario.role is not Papel.MEDICO and usuario.role is not Papel.RECEPCIONISTA:

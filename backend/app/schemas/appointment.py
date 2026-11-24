@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Optional
 from pydantic import AwareDatetime, BaseModel, ConfigDict
-from app.models.enums import Especialidade, OrigemAgendamento, StatusAgendamento
+from app.models.enums import OrigemAgendamento, StatusAgendamento
 
 class AppointmentResponse(BaseModel):
     id: int
@@ -12,7 +12,8 @@ class AppointmentResponse(BaseModel):
     origem: OrigemAgendamento
     medico_id: int
     medico_nome: str
-    medico_especialidade: Optional[Especialidade]
+    medico_especialidade: Optional[str]
+    medico_especialidade_nome: Optional[str]
     paciente_id: int
     paciente_nome: Optional[str]
     consultation_id: Optional[int]

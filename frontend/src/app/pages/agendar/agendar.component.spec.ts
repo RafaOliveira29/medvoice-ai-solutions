@@ -3,7 +3,7 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Location } from '@angular/common';
 import { Router, provideRouter } from '@angular/router';
-import { AgendarComponent } from './agendar.component';
+import { AgendarComponent, especialidadesDosMedicos } from './agendar.component';
 import { authInterceptor } from '../../interceptors/auth.interceptor';
 import { MENSAGEM_SEM_PRONTUARIO } from '../../services/me.service';
 import { Appointment } from '../../models/appointment.model';
@@ -17,9 +17,9 @@ const API = environment.apiUrl;
 const AGORA = new Date(2026, 10, 6, 8, 0);
 
 const MEDICOS: Medico[] = [
-  { id: 3, name: 'Dra. Helena Martins', specialty: 'clinica_geral' },
-  { id: 4, name: 'Dr. Paulo Lima', specialty: 'cardiologia' },
-  { id: 5, name: 'Dra. Rita Alves', specialty: 'clinica_geral' }
+  { id: 3, name: 'Dra. Helena Martins', specialty: 'clinica_geral', specialty_nome: 'Clínica Geral' },
+  { id: 4, name: 'Dr. Paulo Lima', specialty: 'cardiologia', specialty_nome: 'Cardiologia' },
+  { id: 5, name: 'Dra. Rita Alves', specialty: 'clinica_geral', specialty_nome: 'Clínica Geral' }
 ];
 
 const ENCONTRADOS = [
@@ -46,7 +46,7 @@ function agendado(inicio: string, mudancas: Partial<Appointment> = {}): Appointm
     origem: 'paciente',
     medico_id: 3,
     medico_nome: 'Dra. Helena Martins',
-    medico_especialidade: 'clinica_geral',
+    medico_especialidade: 'clinica_geral', medico_especialidade_nome: 'Clínica Geral',
     paciente_id: 9,
     paciente_nome: 'Ana Souza',
     consultation_id: null,
@@ -127,7 +127,7 @@ describe('AgendarComponent', () => {
   }
 
   async function ateOHorario(): Promise<void> {
-    await clicar(botoes('.chip').find(chip => chip.textContent?.trim() === 'Clínica geral')!);
+    await clicar(botoes('.chip').find(chip => chip.textContent?.trim() === 'Clínica Geral')!);
     await clicar(botoes('.medico')[0]);
     pedidoDeHorarios('2026-11-06').flush(HORARIOS);
     await fixture.whenStable();
@@ -138,7 +138,7 @@ describe('AgendarComponent', () => {
     await carregarComo('paciente');
 
     expect(tela.querySelector('h1')?.textContent).toBe('Agendar minha consulta');
-    expect(textos('.chip')).toEqual(['Cardiologia', 'Clínica geral']);
+    expect(textos('.chip')).toEqual(['Cardiologia', 'Clínica Geral']);
     expect(tela.querySelector('app-busca-de-paciente, .passo__selo')).toBeNull();
     expect(tela.querySelector('.medico')).toBeNull();
   });
@@ -148,7 +148,7 @@ describe('AgendarComponent', () => {
 
     await clicar(botoes('.chip')[1]);
     expect(textos('.medico strong')).toEqual(['Dra. Helena Martins', 'Dra. Rita Alves']);
-    expect(textos('.medico span')).toEqual(['Clínica geral', 'Clínica geral']);
+    expect(textos('.medico span')).toEqual(['Clínica Geral', 'Clínica Geral']);
 
     await clicar(botoes('.medico')[0]);
     pedidoDeHorarios('2026-11-06').flush(HORARIOS);
@@ -170,7 +170,7 @@ describe('AgendarComponent', () => {
     expect(modal()).toBeTruthy();
     expect(tela.querySelector('[role="dialog"] h3')?.textContent).toBe('Confirme o agendamento');
     expect(linhasDoModal()).toEqual([
-      ['Especialidade', 'Clínica geral'],
+      ['Especialidade', 'Clínica Geral'],
       ['Médico', 'Dra. Helena Martins'],
       ['Dia', 'sex, 06/11'],
       ['Horário', '14:30']
@@ -364,7 +364,7 @@ describe('AgendarComponent', () => {
   });
 
   async function ateODia(): Promise<void> {
-    await clicar(botoes('.chip').find(chip => chip.textContent?.trim() === 'Clínica geral')!);
+    await clicar(botoes('.chip').find(chip => chip.textContent?.trim() === 'Clínica Geral')!);
     await clicar(botoes('.medico')[0]);
     pedidoDeHorarios('2026-11-06').flush([]);
     await fixture.whenStable();
@@ -529,6 +529,42 @@ describe('AgendarComponent', () => {
     expect(tela.querySelector('.passo')).toBeNull();
   });
 
+  it('as especialidades vêm dos médicos ativos: uma por código, com o nome do servidor e na ordem do nome', () => {
+    expect(especialidadesDosMedicos([
+      { id: 1, name: 'Dr. Caio Prado', specialty: 'cardiologia', specialty_nome: 'Saúde do Coração' },
+      { id: 2, name: 'Dra. Helena Martins', specialty: 'clinica_geral', specialty_nome: 'Clínica Geral' },
+      { id: 3, name: 'Dra. Lia Rocha', specialty: 'cardiologia', specialty_nome: 'Saúde do Coração' }
+    ])).toEqual([
+      { codigo: 'clinica_geral', nome: 'Clínica Geral' },
+      { codigo: 'cardiologia', nome: 'Saúde do Coração' }
+    ]);
+    expect(especialidadesDosMedicos([])).toEqual([]);
+  });
+
+  it('a especialidade renomeada no servidor aparece pelo nome no chip, no médico e no modal, e filtra pelo código', async () => {
+    await abrir('paciente');
+    controle.expectOne(`${API}/doctors`).flush([
+      { id: 3, name: 'Dra. Helena Martins', specialty: 'clinica_geral', specialty_nome: 'Medicina de Família' },
+      { id: 4, name: 'Dr. Paulo Lima', specialty: 'cardiologia', specialty_nome: 'Cardiologia' }
+    ]);
+    await fixture.whenStable();
+
+    expect(textos('.chip')).toEqual(['Cardiologia', 'Medicina de Família']);
+    await clicar(botoes('.chip')[1]);
+    expect(botoes('.chip')[1].getAttribute('aria-pressed')).toBe('true');
+    expect(botoes('.chip')[0].getAttribute('aria-pressed')).toBe('false');
+    expect(textos('.medico strong')).toEqual(['Dra. Helena Martins']);
+    expect(textos('.medico span')).toEqual(['Medicina de Família']);
+
+    await clicar(botoes('.medico')[0]);
+    pedidoDeHorarios('2026-11-06').flush(HORARIOS);
+    await fixture.whenStable();
+    await clicar(botoes('.horarios__chip')[0]);
+    await pedirConfirmacao();
+    expect(linhasDoModal()[0]).toEqual(['Especialidade', 'Medicina de Família']);
+    await clicar(botaoDoModal('Voltar e alterar'));
+  });
+
   it('se os médicos não carregam, mostra o erro com Tentar novamente', async () => {
     await abrir('paciente');
     controle.expectOne(`${API}/doctors`).flush({ detail: 'Erro' }, { status: 500, statusText: 'Server Error' });
@@ -538,6 +574,6 @@ describe('AgendarComponent', () => {
     await clicar(tela.querySelector<HTMLButtonElement>('.agendar__estado button')!);
     controle.expectOne(`${API}/doctors`).flush(MEDICOS);
     await fixture.whenStable();
-    expect(textos('.chip')).toEqual(['Cardiologia', 'Clínica geral']);
+    expect(textos('.chip')).toEqual(['Cardiologia', 'Clínica Geral']);
   });
 });

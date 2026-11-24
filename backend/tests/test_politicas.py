@@ -6,7 +6,7 @@ from typing import Optional, Union
 import pytest
 from app.exceptions import ForbiddenError, NotFoundError
 from app.models.consultation import Consultation
-from app.models.enums import Especialidade, Papel
+from app.models.enums import Papel
 from app.models.exam_request import ExamRequest
 from app.models.exam_result import ExamResult
 from app.models.prescription import Prescription
@@ -17,6 +17,7 @@ from app.services.policies import (
     assert_pode_editar_pedido,
     assert_pode_editar_receita,
     assert_pode_gerenciar_contas,
+    assert_pode_gerenciar_especialidades,
     assert_pode_anexar_resultado,
     assert_pode_excluir_resultado,
     assert_pode_liberar_acesso,
@@ -41,7 +42,7 @@ def usuario(papel: Papel, patient_id: Optional[int] = None, user_id: int = MEDIC
         name=f"Conta {papel.value}",
         email=f"{papel.value}@teste.com",
         role=papel,
-        specialty=Especialidade.CLINICA_GERAL if papel is Papel.MEDICO else None,
+        specialty="clinica_geral" if papel is Papel.MEDICO else None,
         patient_id=patient_id,
     )
 
@@ -261,6 +262,12 @@ def test_so_o_administrador_gerencia_contas() -> None:
     for papel in (Papel.MEDICO, Papel.RECEPCIONISTA, Papel.PACIENTE):
         with pytest.raises(ForbiddenError):
             assert_pode_gerenciar_contas(usuario(papel, patient_id=PRONTUARIO_DO_PACIENTE))
+
+def test_so_o_administrador_gerencia_especialidades() -> None:
+    assert assert_pode_gerenciar_especialidades(ADMINISTRADOR) is None
+    for papel in (Papel.MEDICO, Papel.RECEPCIONISTA, Papel.PACIENTE):
+        with pytest.raises(ForbiddenError):
+            assert_pode_gerenciar_especialidades(usuario(papel, patient_id=PRONTUARIO_DO_PACIENTE))
 
 def test_politica_nao_carrega_o_fastapi() -> None:
     codigo = "import sys, app.services.policies; print('fastapi' in sys.modules)"

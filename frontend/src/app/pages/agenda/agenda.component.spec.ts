@@ -35,7 +35,7 @@ function agendamento(id: number, dia: number, hora: number, minuto: number, muda
     origem: 'paciente',
     medico_id: 3,
     medico_nome: 'Dra. Helena Martins',
-    medico_especialidade: 'clinica_geral',
+    medico_especialidade: 'clinica_geral', medico_especialidade_nome: 'Clínica Geral',
     paciente_id: 9,
     paciente_nome: `Paciente ${id}`,
     consultation_id: null,
@@ -106,8 +106,8 @@ describe('AgendaComponent', () => {
   }
 
   const MEDICOS = [
-    { id: 3, name: 'Dra. Helena Martins', specialty: 'clinica_geral' },
-    { id: 4, name: 'Dr. Paulo Lima', specialty: 'cardiologia' }
+    { id: 3, name: 'Dra. Helena Martins', specialty: 'clinica_geral', specialty_nome: 'Clínica Geral' },
+    { id: 4, name: 'Dr. Paulo Lima', specialty: 'cardiologia', specialty_nome: 'Cardiologia' }
   ];
 
   afterEach(() => {
@@ -182,15 +182,15 @@ describe('AgendaComponent', () => {
   it('a recepcionista vê todos, escolhe um médico e a semana recarrega filtrada', async () => {
     abrir('recepcionista');
     controle.expectOne(`${API}/doctors`).flush([
-      { id: 3, name: 'Dra. Helena Martins', specialty: 'clinica_geral' },
-      { id: 4, name: 'Dr. Paulo Lima', specialty: 'cardiologia' }
+      { id: 3, name: 'Dra. Helena Martins', specialty: 'clinica_geral', specialty_nome: 'Clínica Geral' },
+      { id: 4, name: 'Dr. Paulo Lima', specialty: 'cardiologia', specialty_nome: 'Cardiologia' }
     ]);
     await responder(pedidoDaSemana(`${API}/appointments`), SEMANA);
 
     const seletor = tela.querySelector<HTMLSelectElement>('.agenda__medico select')!;
     expect(Array.from(seletor.options).map(opcao => opcao.textContent?.trim())).toEqual([
       'Todos os médicos',
-      'Dra. Helena Martins · Clínica geral',
+      'Dra. Helena Martins · Clínica Geral',
       'Dr. Paulo Lima · Cardiologia'
     ]);
     expect(tela.querySelector('h1')?.textContent).toBe('Agenda geral');
@@ -435,7 +435,7 @@ describe('AgendaComponent', () => {
 
     expect(pedido.request.params.get('medico_id')).toBe('3');
     await responder(pedido, SEMANA);
-    expect(opcoesDoMedico()).toEqual(['Dra. Helena Martins · Clínica geral', 'Dr. Paulo Lima · Cardiologia']);
+    expect(opcoesDoMedico()).toEqual(['Dra. Helena Martins · Clínica Geral', 'Dr. Paulo Lima · Cardiologia']);
 
     await clicar(visoes()[0]);
     controle.expectNone(req => req.url === `${API}/appointments`);

@@ -1,0 +1,258 @@
+:host {
+  display: block;
+}
+
+.especialidades {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 2.5rem var(--mv-esp-6);
+}
+
+.especialidades__nova {
+  margin-bottom: var(--mv-esp-4);
+  padding: var(--mv-esp-5);
+}
+
+.especialidades__campo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mv-esp-2);
+
+  label {
+    color: var(--mv-cor-texto);
+    font-size: var(--mv-texto-sm);
+    font-weight: var(--mv-peso-medio);
+  }
+}
+
+.especialidades__linha-do-campo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mv-esp-3);
+
+  input {
+    flex: 1 1 16rem;
+  }
+}
+
+.especialidades input {
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: var(--mv-esp-2) var(--mv-esp-4);
+  border: 1px solid var(--mv-cor-borda-campo);
+  border-radius: var(--mv-raio-md);
+  background: var(--mv-cor-superficie);
+  color: var(--mv-cor-texto);
+  font: inherit;
+  font-size: var(--mv-texto-sm);
+  outline: none;
+
+  &:focus {
+    border-color: var(--mv-cor-primaria);
+    box-shadow: var(--mv-foco);
+  }
+
+  &.is-invalid {
+    border-color: var(--mv-cor-perigo);
+  }
+}
+
+.especialidades__erro-campo {
+  flex-basis: 100%;
+  color: var(--mv-cor-perigo);
+  font-size: var(--mv-texto-sm);
+}
+
+.especialidades__aviso {
+  margin-bottom: var(--mv-esp-4);
+
+  &:focus {
+    outline: 2px solid var(--mv-cor-primaria);
+    outline-offset: 2px;
+  }
+}
+
+.especialidades__lista {
+  container: lista-especialidades / inline-size;
+  overflow: hidden;
+}
+
+.especialidades__tabela {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+
+  th {
+    padding: var(--mv-esp-4) var(--mv-esp-5);
+    border-bottom: 1px solid var(--mv-cor-borda);
+    background: var(--mv-cor-fundo);
+    color: var(--mv-cor-texto-suave);
+    font-size: var(--mv-texto-xs);
+    font-weight: var(--mv-peso-forte);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+
+  td {
+    padding: var(--mv-esp-4) var(--mv-esp-5);
+    border-bottom: 1px solid var(--mv-cor-borda);
+    color: var(--mv-cor-texto-suave);
+    font-size: var(--mv-texto-sm);
+    vertical-align: middle;
+  }
+}
+
+.especialidades__linha:last-child td {
+  border-bottom: none;
+}
+
+.especialidades__so-leitor {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.especialidades__nome {
+  color: var(--mv-cor-texto);
+  font-size: 0.95rem;
+  font-weight: var(--mv-peso-forte);
+  overflow-wrap: anywhere;
+}
+
+.especialidades__edicao {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mv-esp-2);
+
+  input {
+    flex: 1 1 12rem;
+  }
+}
+
+.especialidades__botoes-edicao {
+  display: flex;
+  gap: var(--mv-esp-2);
+}
+
+.especialidades__situacao,
+.especialidades__medicos {
+  white-space: nowrap;
+}
+
+.especialidades__acoes {
+  text-align: right;
+  white-space: nowrap;
+
+  .mv-botao {
+    margin: var(--mv-esp-1) 0 var(--mv-esp-1) var(--mv-esp-2);
+    padding: 0 var(--mv-esp-3);
+  }
+}
+
+.especialidades__confirmacao {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--mv-esp-1) 0;
+  white-space: normal;
+}
+
+.especialidades__pergunta {
+  flex-basis: 100%;
+  color: var(--mv-cor-texto);
+  font-weight: var(--mv-peso-medio);
+  text-align: right;
+}
+
+.especialidades__resumo {
+  padding: var(--mv-esp-3) var(--mv-esp-5);
+  border-top: 1px solid var(--mv-cor-borda);
+  color: var(--mv-cor-texto-suave);
+  font-size: var(--mv-texto-sm);
+}
+
+@container lista-especialidades (max-width: 760px) {
+  .especialidades__tabela,
+  .especialidades__tabela tbody {
+    display: block;
+  }
+
+  .especialidades__tabela thead {
+    display: none;
+  }
+
+  .especialidades__linha {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--mv-esp-2) var(--mv-esp-3);
+    padding: var(--mv-esp-4);
+    border-bottom: 1px solid var(--mv-cor-borda);
+
+    &:last-child {
+      border-bottom: none;
+    }
+  }
+
+  .especialidades__tabela td {
+    display: block;
+    padding: 0;
+    border: none;
+  }
+
+  .especialidades__nome-celula {
+    flex: 1 1 100%;
+  }
+
+  .especialidades__tabela .especialidades__acoes {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    gap: var(--mv-esp-2);
+    text-align: left;
+    white-space: normal;
+
+    .mv-botao {
+      margin: 0;
+    }
+  }
+
+  .especialidades__confirmacao {
+    justify-content: flex-start;
+    gap: var(--mv-esp-2);
+  }
+
+  .especialidades__pergunta {
+    text-align: left;
+  }
+}
+
+@container lista-especialidades (max-width: 420px) {
+  .especialidades__acoes .mv-botao {
+    flex: 1 1 calc(33% - var(--mv-esp-2));
+  }
+
+  .especialidades__confirmacao .mv-botao,
+  .especialidades__botoes-edicao {
+    flex: 1 1 100%;
+  }
+
+  .especialidades__botoes-edicao .mv-botao {
+    flex: 1 1 50%;
+  }
+}
+
+@media (max-width: 768px) {
+  .especialidades {
+    padding: var(--mv-esp-5) var(--mv-esp-4);
+  }
+
+  .especialidades__adicionar {
+    flex: 1 1 100%;
+  }
+}

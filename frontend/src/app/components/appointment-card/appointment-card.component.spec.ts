@@ -15,7 +15,7 @@ function agendamento(mudancas: Partial<Appointment> = {}): Appointment {
     origem: 'paciente',
     medico_id: 3,
     medico_nome: 'Dra. Helena Martins',
-    medico_especialidade: 'clinica_geral',
+    medico_especialidade: 'clinica_geral', medico_especialidade_nome: 'Clínica Geral',
     paciente_id: 9,
     paciente_nome: 'Ana Souza',
     consultation_id: null,
@@ -72,7 +72,7 @@ describe('AppointmentCardComponent', () => {
 
     expect(cartao.querySelector('.agendamento__paciente')?.textContent?.trim() ?? null).toBe(vePaciente ? 'Ana Souza' : null);
     expect(cartao.querySelector('.agendamento__medico')?.textContent?.replace(/\s+/g, ' ').trim() ?? null).toBe(
-      veMedico ? 'Dra. Helena Martins · Clínica geral' : null
+      veMedico ? 'Dra. Helena Martins · Clínica Geral' : null
     );
   });
 
@@ -99,7 +99,7 @@ describe('AppointmentCardComponent', () => {
   });
 
   it('nome de paciente vazio aparece como traço e especialidade vazia some', () => {
-    const cartao = montar('recepcionista', agendamento({ paciente_nome: null, medico_especialidade: null }));
+    const cartao = montar('recepcionista', agendamento({ paciente_nome: null, medico_especialidade: null, medico_especialidade_nome: null }));
 
     expect(cartao.querySelector('.agendamento__paciente')?.textContent?.trim()).toBe('—');
     expect(cartao.querySelector('.agendamento__medico span')).toBeNull();

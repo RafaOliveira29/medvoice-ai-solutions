@@ -8,7 +8,9 @@ from app.models.enums import Papel
 from app.schemas.access import AccessLinkResponse
 from app.schemas.admin import AdminUserCreate, AdminUserResponse, AdminUserUpdate, PainelResponse
 from app.schemas.auth import CurrentUser
+from app.schemas.specialty import CodigoEspecialidade, SpecialtyResponse, SpecialtyWrite
 from app.services.admin import AdminService
+from app.services.specialty import SpecialtyService
 
 # o guard no próprio router, como o do portal: rota nova aqui já nasce só para o administrador
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin)])
@@ -75,3 +77,40 @@ def create_password_link(
 @router.get("/painel", response_model=PainelResponse)
 def read_dashboard(usuario: CurrentUser = Depends(require_admin), db: Session = Depends(get_db)) -> PainelResponse:
     return AdminService(db).painel(usuario)
+
+@router.get("/especialidades", response_model=list[SpecialtyResponse])
+def read_specialties(usuario: CurrentUser = Depends(require_admin), db: Session = Depends(get_db)) -> list[SpecialtyResponse]:
+    return SpecialtyService(db).listar(usuario)
+
+@router.post("/especialidades", response_model=SpecialtyResponse, status_code=status.HTTP_201_CREATED)
+def create_specialty(
+    dados: SpecialtyWrite, usuario: CurrentUser = Depends(require_admin), db: Session = Depends(get_db)
+) -> SpecialtyResponse:
+    return SpecialtyService(db).criar(dados, usuario)
+
+@router.put("/especialidades/{code}", response_model=SpecialtyResponse)
+def rename_specialty(
+    code: CodigoEspecialidade,
+    dados: SpecialtyWrite,
+    usuario: CurrentUser = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> SpecialtyResponse:
+    return SpecialtyService(db).renomear(code, dados, usuario)
+
+@router.post("/especialidades/{code}/inativar", response_model=SpecialtyResponse)
+def deactivate_specialty(
+    code: CodigoEspecialidade, usuario: CurrentUser = Depends(require_admin), db: Session = Depends(get_db)
+) -> SpecialtyResponse:
+    return SpecialtyService(db).inativar(code, usuario)
+
+@router.post("/especialidades/{code}/ativar", response_model=SpecialtyResponse)
+def activate_specialty(
+    code: CodigoEspecialidade, usuario: CurrentUser = Depends(require_admin), db: Session = Depends(get_db)
+) -> SpecialtyResponse:
+    return SpecialtyService(db).ativar(code, usuario)
+
+@router.delete("/especialidades/{code}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_specialty(
+    code: CodigoEspecialidade, usuario: CurrentUser = Depends(require_admin), db: Session = Depends(get_db)
+) -> None:
+    SpecialtyService(db).excluir(code, usuario)

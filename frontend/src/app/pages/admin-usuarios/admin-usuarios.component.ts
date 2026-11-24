@@ -6,7 +6,6 @@ import { EMPTY, Observable, catchError, map, switchMap, tap } from 'rxjs';
 import { AdminService } from '../../services/admin.service';
 import { AdminUser, FiltroDeContas, ROTULO_PAPEL_PLURAL } from '../../models/admin.model';
 import { PAPEIS, Papel } from '../../models/enums';
-import { ROTULO_ESPECIALIDADE } from '../../models/doctor.model';
 import { ROTULO_PAPEL } from '../../components/sidebar/menu-por-papel';
 import { LinkDeSenhaModalComponent } from '../../components/link-de-senha-modal/link-de-senha-modal.component';
 import { ExcluirContaModalComponent } from '../../components/excluir-conta-modal/excluir-conta-modal.component';
@@ -66,7 +65,6 @@ export class AdminUsuariosComponent implements OnInit {
   readonly abas = ABAS;
   readonly situacoes = SITUACOES;
   readonly rotuloPapel = ROTULO_PAPEL;
-  readonly rotuloEspecialidade = ROTULO_ESPECIALIDADE;
 
   readonly filtro = signal<FiltroDeContas>({ role: null, ativo: null });
   readonly estado = signal<Estado>('carregando');

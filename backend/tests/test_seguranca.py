@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 from app.config import settings
-from app.models.enums import EscopoJwt, Especialidade, Papel
+from app.models.enums import EscopoJwt, Papel
 from app.schemas.auth import CurrentUser, Senha
 from app.utils.datetime import agora
 from app.utils.security import (
@@ -189,7 +189,7 @@ def test_resposta_da_api_com_current_user_nao_expoe_o_hash() -> None:
         "name": "Dra. Ana Souza",
         "email": "ana@clinica.com",
         "role": Papel.MEDICO.value,
-        "specialty": Especialidade.CARDIOLOGIA.value,
+        "specialty": "cardiologia",
         "patient_id": None,
     }
     assert HASH_FICTICIO not in response.text

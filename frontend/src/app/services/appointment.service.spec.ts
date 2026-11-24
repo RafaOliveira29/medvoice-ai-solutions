@@ -19,7 +19,7 @@ const AGENDAMENTO: Appointment = {
   origem: 'paciente',
   medico_id: 3,
   medico_nome: 'Dra. Helena Martins',
-  medico_especialidade: 'clinica_geral',
+  medico_especialidade: 'clinica_geral', medico_especialidade_nome: 'Clínica Geral',
   paciente_id: 9,
   paciente_nome: 'Ana Souza',
   consultation_id: null

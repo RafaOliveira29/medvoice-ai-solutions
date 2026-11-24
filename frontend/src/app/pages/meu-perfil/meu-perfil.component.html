@@ -70,7 +70,7 @@
                 <h2>Registro profissional</h2>
                 <dl class="perfil__fixos">
                   <div><dt>CRM</dt><dd>{{ atual.crm || '—' }}</dd></div>
-                  <div><dt>Especialidade</dt><dd>{{ atual.specialty ? rotuloEspecialidade[atual.specialty] : '—' }}</dd></div>
+                  <div><dt>Especialidade</dt><dd>{{ atual.specialty_nome ?? '—' }}</dd></div>
                 </dl>
                 <p class="perfil__dica-campo">CRM e especialidade são alterados pelo administrador.</p>
               </div>

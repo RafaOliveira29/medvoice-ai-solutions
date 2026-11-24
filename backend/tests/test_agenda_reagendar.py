@@ -35,6 +35,7 @@ CHAVES_DA_RESPOSTA = {
     "medico_id",
     "medico_nome",
     "medico_especialidade",
+    "medico_especialidade_nome",
     "paciente_id",
     "paciente_nome",
     "consultation_id",

@@ -5,18 +5,29 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AdminService } from '../../services/admin.service';
 import { AdminUser, AlteracaoDeConta, NovaConta, PapelDaEquipe } from '../../models/admin.model';
-import { Especialidade } from '../../models/enums';
-import { ROTULO_ESPECIALIDADE } from '../../models/doctor.model';
+import { EspecialidadeCadastrada } from '../../models/specialty.model';
 import { ROTULO_PAPEL } from '../../components/sidebar/menu-por-papel';
 import { LinkDeSenhaModalComponent } from '../../components/link-de-senha-modal/link-de-senha-modal.component';
 import { detalheDoErro } from '../../utils/arquivo-pdf';
 import { camposRecusados } from '../../utils/erro-422';
 
 type Estado = 'carregando' | 'erro' | 'pronto' | 'fora-do-painel';
+type EstadoDaLista = 'ocioso' | 'carregando' | 'erro' | 'pronto';
 
 export const CRM_VALIDO = /^\d{4,7}-[A-Za-z]{2}$/;
 const EMAIL_VALIDO = /^\S+@\S+\.\S+$/;
 const DURACAO_PADRAO = 30;
+const ESPECIALIDADE_NAO_CADASTRADA = 'Especialidade não cadastrada.';
+const ESPECIALIDADE_INATIVA = /^A especialidade .+ está inativa\./;
+
+export function erroDaEspecialidade(err: unknown): string | null {
+  if (!(err instanceof HttpErrorResponse)) return null;
+  const detalhe = detalheDoErro(err);
+  if (detalhe === null) return null;
+  if (err.status === 400 && detalhe === ESPECIALIDADE_NAO_CADASTRADA) return detalhe;
+  if (err.status === 409 && ESPECIALIDADE_INATIVA.test(detalhe)) return detalhe;
+  return null;
+}
 
 const ROTULO_DO_CAMPO: Record<string, string> = {
   name: 'o nome',
@@ -49,9 +60,7 @@ export class AdminContaComponent implements OnInit {
   private readonly avisoDeCriada = viewChild<ElementRef<HTMLElement>>('avisoDeCriada');
   private readonly botaoDoLink = viewChild<ElementRef<HTMLButtonElement>>('botaoDoLink');
 
-  readonly especialidades = Object.entries(ROTULO_ESPECIALIDADE) as [Especialidade, string][];
   readonly rotuloPapel = ROTULO_PAPEL;
-  readonly rotuloEspecialidade = ROTULO_ESPECIALIDADE;
 
   readonly contaId = Number(this.route.snapshot.paramMap.get('id')) || null;
   readonly edicao = this.contaId !== null;
@@ -64,6 +73,15 @@ export class AdminContaComponent implements OnInit {
   readonly salvo = signal<boolean>(false);
   readonly mostrarLink = signal<boolean>(false);
   readonly papel = signal<PapelDaEquipe>('medico');
+  readonly estadoDaLista = signal<EstadoDaLista>('ocioso');
+  readonly todasEspecialidades = signal<EspecialidadeCadastrada[]>([]);
+  readonly erroNaEspecialidade = signal<string | null>(null);
+
+  // só as ativas se escolhem; a inativa que a conta já tem continua na lista, para a edição não trocá-la sem querer
+  readonly especialidades = computed(() => {
+    const atual = this.conta()?.specialty ?? null;
+    return this.todasEspecialidades().filter(item => item.is_active || item.code === atual);
+  });
 
   readonly podeGerarLink = computed(() => {
     const conta = this.conta();
@@ -74,13 +92,14 @@ export class AdminContaComponent implements OnInit {
     name: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(100)]],
     email: ['', [Validators.required, Validators.maxLength(100), semEspacosNasPontas(EMAIL_VALIDO)]],
     role: ['medico' as PapelDaEquipe, Validators.required],
-    specialty: ['' as Especialidade | '', Validators.required],
+    specialty: ['', Validators.required],
     crm: ['', [Validators.required, semEspacosNasPontas(CRM_VALIDO)]],
     duracao: [DURACAO_PADRAO, [Validators.required, Validators.min(10), Validators.max(240), Validators.pattern(/^\d+$/)]]
   });
 
   ngOnInit(): void {
     this.form.controls.role.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(papel => this.aplicarPapel(papel));
+    this.form.controls.specialty.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.erroNaEspecialidade.set(null));
     this.aplicarPapel(this.form.controls.role.value);
     if (this.edicao) this.carregar();
   }
@@ -88,6 +107,26 @@ export class AdminContaComponent implements OnInit {
   fecharLink(): void {
     this.mostrarLink.set(false);
     afterNextRender(() => this.botaoDoLink()?.nativeElement.focus(), { injector: this.injector });
+  }
+
+  carregarEspecialidades(depoisDoErro = false): void {
+    this.estadoDaLista.set('carregando');
+    this.adminService
+      .listarEspecialidades()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: lista => {
+          this.todasEspecialidades.set(lista);
+          this.estadoDaLista.set('pronto');
+          const escolhida = this.form.controls.specialty;
+          if (depoisDoErro && !this.especialidades().some(item => item.code === escolhida.value)) escolhida.setValue('', { emitEvent: false });
+        },
+        error: () => this.estadoDaLista.set('erro')
+      });
+  }
+
+  rotuloDaOpcao(item: EspecialidadeCadastrada): string {
+    return item.is_active ? item.name : `${item.name} (inativa)`;
   }
 
   campoInvalido(control: AbstractControl): boolean {
@@ -169,6 +208,8 @@ export class AdminContaComponent implements OnInit {
       if (papel === 'medico') control.enable({ emitEvent: false });
       else control.disable({ emitEvent: false });
     }
+    const contaConhecida = !this.edicao || this.conta() !== null;
+    if (papel === 'medico' && contaConhecida && this.estadoDaLista() === 'ocioso') this.carregarEspecialidades();
   }
 
   private dadosDoMedico(): Pick<NovaConta, 'specialty' | 'crm' | 'duracao_consulta_min'> {
@@ -194,7 +235,13 @@ export class AdminContaComponent implements OnInit {
 
   private falhou(err: unknown): void {
     this.salvando.set(false);
-    this.erro.set(mensagemDeErro(err));
+    const daEspecialidade = erroDaEspecialidade(err);
+    if (daEspecialidade === null) {
+      this.erro.set(mensagemDeErro(err));
+      return;
+    }
+    this.erroNaEspecialidade.set(daEspecialidade);
+    this.carregarEspecialidades(true);
   }
 }
 

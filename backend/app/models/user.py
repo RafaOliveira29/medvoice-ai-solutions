@@ -1,8 +1,8 @@
 from typing import Optional
-from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, Enum, Index, Integer, SmallInteger, String, func, true
+from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, Enum, ForeignKey, Index, Integer, SmallInteger, String, func, true
 from sqlalchemy.orm import column_property, relationship
 from app.database import Base
-from app.models.enums import Especialidade, Papel
+from app.models.enums import Papel
 from app.utils.datetime import agora
 
 class User(Base):
@@ -26,15 +26,7 @@ class User(Base):
         nullable=False,
     )
     specialty = Column(
-        Enum(
-            Especialidade,
-            native_enum=False,
-            length=30,
-            create_constraint=True,
-            name="ck_users_specialty",
-            values_callable=lambda enum: [member.value for member in enum],
-        ),
-        nullable=True,
+        String(30), ForeignKey("specialties.code", name="fk_users_specialty", ondelete="RESTRICT"), nullable=True
     )
     crm = Column(String(20), nullable=True)
     phone = Column(String(20), nullable=True)
@@ -59,7 +51,12 @@ class User(Base):
     )
 
     patient = relationship("Patient", back_populates="user", uselist=False, passive_deletes=True)
+    especialidade = relationship("Specialty")
 
     @property
     def patient_id(self) -> Optional[int]:
         return self.patient.id if self.patient else None
+
+    @property
+    def specialty_nome(self) -> Optional[str]:
+        return self.especialidade.name if self.especialidade else None

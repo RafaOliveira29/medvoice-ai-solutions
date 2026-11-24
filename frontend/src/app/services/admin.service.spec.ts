@@ -6,6 +6,7 @@ import { AdminService } from './admin.service';
 import { authInterceptor } from '../interceptors/auth.interceptor';
 import { AdminUser, LinkDeSenha, Painel } from '../models/admin.model';
 import { UsuarioSessao } from '../models/auth.model';
+import { EspecialidadeCadastrada } from '../models/specialty.model';
 import { environment } from '../../environments/environment';
 
 const API = environment.apiUrl;
@@ -64,7 +65,7 @@ describe('AdminService', () => {
     });
 
     const CONTA: AdminUser = {
-      id: 6, name: 'Dra. Fernanda Castro', email: 'fernanda@exemplo.test', role: 'medico', specialty: 'pediatria', crm: '345678-SP',
+      id: 6, name: 'Dra. Fernanda Castro', email: 'fernanda@exemplo.test', role: 'medico', specialty: 'pediatria', specialty_nome: 'Pediatria', crm: '345678-SP',
       duracao_consulta_min: 20, is_active: true, tem_senha: false, created_at: '2026-11-10T12:00:00Z'
     };
 
@@ -154,6 +155,75 @@ describe('AdminService', () => {
 
       expect(pedido.request.method).toBe('POST');
       expect(recebido?.email_mascarado).toBe('fe***@exemplo.test');
+    });
+  });
+
+  describe('especialidades', () => {
+    let servico: AdminService;
+    let controle: HttpTestingController;
+    let token: string;
+
+    const PEDIATRIA: EspecialidadeCadastrada = { code: 'pediatria', name: 'Pediatria', is_active: true, medicos_ativos: 1, medicos: 2 };
+
+    beforeEach(() => {
+      token = crypto.randomUUID();
+      sessionStorage.setItem('medvoice-sessao', JSON.stringify({ access_token: token, usuario: ADMINISTRADOR }));
+      TestBed.configureTestingModule({
+        providers: [provideRouter([]), provideHttpClient(withInterceptors([authInterceptor])), provideHttpClientTesting()]
+      });
+      servico = TestBed.inject(AdminService);
+      controle = TestBed.inject(HttpTestingController);
+    });
+
+    it('lista no /admin/especialidades com a sessão do administrador', () => {
+      let recebidas: EspecialidadeCadastrada[] | undefined;
+      servico.listarEspecialidades().subscribe(lista => (recebidas = lista));
+      const pedido = controle.expectOne(`${API}/admin/especialidades`);
+      pedido.flush([PEDIATRIA]);
+
+      expect(pedido.request.method).toBe('GET');
+      expect(pedido.request.headers.get('Authorization') === `Bearer ${token}`).toBe(true);
+      expect(recebidas).toEqual([PEDIATRIA]);
+    });
+
+    it('cria com POST levando só o nome', () => {
+      servico.criarEspecialidade({ name: 'Ortopedia' }).subscribe();
+      const pedido = controle.expectOne(`${API}/admin/especialidades`);
+      pedido.flush({ ...PEDIATRIA, code: 'ortopedia', name: 'Ortopedia', medicos_ativos: 0, medicos: 0 }, { status: 201, statusText: 'Created' });
+
+      expect(pedido.request.method).toBe('POST');
+      expect(pedido.request.body).toEqual({ name: 'Ortopedia' });
+    });
+
+    it('renomeia com PUT no código, levando só o nome', () => {
+      servico.renomearEspecialidade('pediatria', { name: 'Pediatria geral' }).subscribe();
+      const pedido = controle.expectOne(`${API}/admin/especialidades/pediatria`);
+      pedido.flush({ ...PEDIATRIA, name: 'Pediatria geral' });
+
+      expect(pedido.request.method).toBe('PUT');
+      expect(pedido.request.body).toEqual({ name: 'Pediatria geral' });
+    });
+
+    it.each([
+      ['inativarEspecialidade', 'inativar'],
+      ['ativarEspecialidade', 'ativar']
+    ] as const)('%s faz POST em /{code}/%s sem corpo', (metodo, acao) => {
+      servico[metodo]('pediatria').subscribe();
+      const pedido = controle.expectOne(`${API}/admin/especialidades/pediatria/${acao}`);
+      pedido.flush(PEDIATRIA);
+
+      expect(pedido.request.method).toBe('POST');
+      expect(pedido.request.body).toEqual({});
+    });
+
+    it('exclui com DELETE no código', () => {
+      let terminou = false;
+      servico.excluirEspecialidade('pediatria').subscribe(() => (terminou = true));
+      const pedido = controle.expectOne(`${API}/admin/especialidades/pediatria`);
+      pedido.flush(null, { status: 204, statusText: 'No Content' });
+
+      expect(pedido.request.method).toBe('DELETE');
+      expect(terminou).toBe(true);
     });
   });
 });

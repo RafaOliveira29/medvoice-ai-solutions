@@ -85,7 +85,7 @@
                   <td class="usuarios__papel">{{ rotuloPapel[conta.role] }}</td>
                   <td class="usuarios__registro">
                     @if (conta.role === 'medico') {
-                      <span>{{ conta.specialty ? rotuloEspecialidade[conta.specialty] : 'Sem especialidade' }}</span>
+                      <span>{{ conta.specialty_nome ?? 'Sem especialidade' }}</span>
                       <span>CRM {{ conta.crm ?? '—' }}</span>
                       <span>{{ conta.duracao_consulta_min ?? 30 }} min por consulta</span>
                     } @else {

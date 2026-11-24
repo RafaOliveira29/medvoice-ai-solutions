@@ -27,7 +27,7 @@ import { DoctorService } from '../../services/doctor.service';
 import { PatientService } from '../../services/patient.service';
 import { MENSAGEM_SEM_PRONTUARIO, semProntuario } from '../../services/me.service';
 import { Appointment, CONTAM_NA_AGENDA, ROTULO_STATUS_AGENDAMENTO, StatusPorAcao } from '../../models/appointment.model';
-import { Medico, ROTULO_ESPECIALIDADE } from '../../models/doctor.model';
+import { Medico } from '../../models/doctor.model';
 import { Papel, STATUS_AGENDAMENTO, StatusAgendamento } from '../../models/enums';
 import {
   dataLocal,
@@ -124,7 +124,6 @@ export class AgendaComponent implements OnInit {
     return papel === null || papel === 'administrador' ? '' : TITULO_POR_PAPEL[papel];
   });
   readonly mensagemSemProntuario = MENSAGEM_SEM_PRONTUARIO;
-  readonly rotuloEspecialidade = ROTULO_ESPECIALIDADE;
   readonly visoes = VISOES;
   readonly temVisoes = computed(() => temVisoes(this.papel()));
   readonly temFiltroDePaciente = computed(() => this.papel() === 'medico' || this.papel() === 'recepcionista');

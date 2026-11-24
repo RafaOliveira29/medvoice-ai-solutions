@@ -26,13 +26,23 @@ import { AuthService } from '../../services/auth.service';
 import { AppointmentService } from '../../services/appointment.service';
 import { DoctorService } from '../../services/doctor.service';
 import { MENSAGEM_SEM_PRONTUARIO, semProntuario } from '../../services/me.service';
-import { HorarioLivre, Medico, ROTULO_ESPECIALIDADE } from '../../models/doctor.model';
-import { Especialidade } from '../../models/enums';
+import { HorarioLivre, Medico } from '../../models/doctor.model';
 import { dataLocal, diaDaSemanaCurto, diaEMes, diaLocalDe, diasDaSemana, mesEAno, somarDias, somarMeses } from '../../utils/data-local';
 import { ESTADO_DO_AGENDAR, EstadoDoAgendar, estadoDaChegada } from '../../utils/volta-da-agenda';
 
 type Estado = 'carregando' | 'pronto' | 'sem-prontuario' | 'erro';
 type VisaoDoDia = 'dia' | 'semana' | 'mes';
+
+export interface EspecialidadeDoAgendar {
+  codigo: string;
+  nome: string;
+}
+
+export function especialidadesDosMedicos(medicos: readonly Medico[]): EspecialidadeDoAgendar[] {
+  const porCodigo = new Map<string, string>();
+  for (const medico of medicos) porCodigo.set(medico.specialty, medico.specialty_nome);
+  return [...porCodigo].map(([codigo, nome]) => ({ codigo, nome })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+}
 
 const VISOES_DO_DIA: readonly { valor: VisaoDoDia; rotulo: string }[] = [
   { valor: 'dia', rotulo: 'Dia' },
@@ -65,7 +75,6 @@ export class AgendarComponent implements OnInit {
 
   readonly ehRecepcao = computed(() => this.auth.papel() === 'recepcionista');
   readonly mensagemSemProntuario = MENSAGEM_SEM_PRONTUARIO;
-  readonly rotuloEspecialidade = ROTULO_ESPECIALIDADE;
   readonly hoje = dataLocal(new Date());
   readonly visoes = VISOES_DO_DIA;
   readonly mesEAno = mesEAno;
@@ -73,7 +82,7 @@ export class AgendarComponent implements OnInit {
   estado = signal<Estado>('carregando');
   medicos = signal<Medico[]>([]);
   paciente = signal<PacienteEscolhido | null>(null);
-  especialidade = signal<Especialidade | null>(null);
+  especialidade = signal<string | null>(null);
   medicoId = signal<number | null>(null);
   visao = signal<VisaoDoDia>('semana');
   referencia = signal<string>(this.hoje);
@@ -86,11 +95,7 @@ export class AgendarComponent implements OnInit {
   aviso = signal<string>('');
   confirmando = signal<boolean>(false);
 
-  readonly especialidades = computed(() =>
-    [...new Set(this.medicos().map(medico => medico.specialty))].sort((a, b) =>
-      ROTULO_ESPECIALIDADE[a].localeCompare(ROTULO_ESPECIALIDADE[b], 'pt-BR')
-    )
-  );
+  readonly especialidades = computed(() => especialidadesDosMedicos(this.medicos()));
   readonly medicosDaEspecialidade = computed(() => this.medicos().filter(medico => medico.specialty === this.especialidade()));
   readonly medico = computed(() => this.medicos().find(medico => medico.id === this.medicoId()) ?? null);
   readonly semana = computed(() => diasDaSemana(this.referencia()));
@@ -105,7 +110,7 @@ export class AgendarComponent implements OnInit {
     const paciente = this.paciente();
     return [
       ...(this.ehRecepcao() && paciente !== null ? [{ rotulo: 'Paciente', valor: paciente.nome }] : []),
-      { rotulo: 'Especialidade', valor: ROTULO_ESPECIALIDADE[medico.specialty] },
+      { rotulo: 'Especialidade', valor: medico.specialty_nome },
       { rotulo: 'Médico', valor: medico.name },
       { rotulo: 'Dia', valor: this.rotuloDoDia(dia) },
       { rotulo: 'Horário', valor: formatDate(horario, 'HH:mm', this.locale) }
@@ -146,7 +151,7 @@ export class AgendarComponent implements OnInit {
     afterNextRender(() => this.busca()?.focar(), { injector: this.injector });
   }
 
-  escolherEspecialidade(especialidade: Especialidade): void {
+  escolherEspecialidade(especialidade: string): void {
     this.especialidade.set(especialidade);
     this.medicoId.set(null);
     this.limparHorarios();

@@ -23,7 +23,7 @@ from app.dependencies.auth import (
 )
 from app.exceptions import AuthenticationError, BusinessRuleError, ForbiddenError, InvalidDataError, NotFoundError
 from app.main import app, registrar_handlers_de_dominio
-from app.models.enums import EscopoJwt, Especialidade, Papel
+from app.models.enums import EscopoJwt, Papel
 from app.models.user import User
 from app.repositories.user import UserRepository
 from app.schemas.auth import CurrentUser
@@ -88,7 +88,7 @@ def cliente() -> Iterator[TestClient]:
         yield test_client
 
 def criar_usuario(papel: Papel) -> User:
-    dados_de_medico = {"crm": f"{secrets.randbelow(10**6):06d}-SP", "specialty": Especialidade.CLINICA_GERAL}
+    dados_de_medico = {"crm": f"{secrets.randbelow(10**6):06d}-SP", "specialty": "clinica_geral"}
     with SessionLocal() as db:
         return UserRepository(db).create(
             User(

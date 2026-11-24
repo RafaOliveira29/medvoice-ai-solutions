@@ -1,0 +1,167 @@
+<div class="especialidades">
+  <header class="mv-cabecalho-pagina">
+    <div>
+      <h1>Especialidades</h1>
+      <p class="mv-cabecalho-pagina__subtitulo">As especialidades que o médico pode ter. Só as ativas aparecem no cadastro do médico; a que está em uso não pode ser excluída.</p>
+    </div>
+  </header>
+
+  <form class="mv-cartao especialidades__nova" (submit)="$event.preventDefault(); criar()" novalidate>
+    <div class="especialidades__campo">
+      <label for="nova-especialidade">Nova especialidade</label>
+      <div class="especialidades__linha-do-campo">
+        <input
+          id="nova-especialidade"
+          #campoNovo
+          type="text"
+          autocomplete="off"
+          placeholder="Ex.: Ortopedia"
+          [attr.maxlength]="nomeMaximo"
+          [value]="novoNome()"
+          [class.is-invalid]="erroDoNovo() !== null"
+          [attr.aria-invalid]="erroDoNovo() !== null"
+          [attr.aria-describedby]="erroDoNovo() ? 'nova-especialidade-erro' : null"
+          (input)="aoDigitarNovo(campoNovo.value)" />
+        <button type="submit" class="mv-botao mv-botao--primario especialidades__adicionar" [disabled]="travada()">
+          <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+          {{ criando() ? 'Adicionando...' : 'Adicionar' }}
+        </button>
+      </div>
+      @if (erroDoNovo(); as erro) {
+        <p id="nova-especialidade-erro" class="especialidades__erro-campo" role="alert">{{ erro }}</p>
+      }
+    </div>
+  </form>
+
+  @if (aviso(); as aviso) {
+    <p #avisoDaAcao tabindex="-1" class="mv-aviso especialidades__aviso" [class.mv-aviso--sucesso]="aviso.tipo === 'sucesso'" [attr.role]="aviso.tipo === 'erro' ? 'alert' : 'status'">{{ aviso.texto }}</p>
+  }
+
+  <div class="mv-cartao especialidades__lista">
+    @switch (estado()) {
+      @case ('carregando') {
+        <div class="mv-estado" role="status">
+          <div class="mv-carregador"></div>
+          <p>Carregando as especialidades...</p>
+        </div>
+      }
+
+      @case ('erro') {
+        <div class="mv-estado" role="alert">
+          <h3>Não foi possível carregar as especialidades.</h3>
+          <button type="button" class="mv-botao mv-botao--secundario" (click)="carregar()">Tentar novamente</button>
+        </div>
+      }
+
+      @case ('pronto') {
+        @if (especialidades().length === 0) {
+          <div class="mv-estado especialidades__vazio">
+            <h3>Nenhuma especialidade cadastrada.</h3>
+            <p>Adicione a primeira no campo acima.</p>
+          </div>
+        } @else {
+          <table class="especialidades__tabela">
+            <thead>
+              <tr>
+                <th scope="col">Especialidade</th>
+                <th scope="col">Situação</th>
+                <th scope="col">Médicos</th>
+                <th scope="col"><span class="especialidades__so-leitor">Ações</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of especialidades(); track item.code) {
+                <tr class="especialidades__linha" [attr.data-code]="item.code">
+                  <td class="especialidades__nome-celula">
+                    @if (editando() === item.code) {
+                      <form class="especialidades__edicao" (submit)="$event.preventDefault(); salvarNome(item)" novalidate>
+                        <label class="especialidades__so-leitor" [for]="'nome-' + item.code">Novo nome de {{ item.name }}</label>
+                        <input
+                          #campoEdicao
+                          type="text"
+                          autocomplete="off"
+                          [id]="'nome-' + item.code"
+                          [attr.maxlength]="nomeMaximo"
+                          [value]="nomeEditado()"
+                          [class.is-invalid]="erroDaEdicao() !== null"
+                          [attr.aria-invalid]="erroDaEdicao() !== null"
+                          [attr.aria-describedby]="erroDaEdicao() ? 'nome-erro-' + item.code : null"
+                          (input)="aoDigitarEdicao(campoEdicao.value)"
+                          (keydown.escape)="cancelarEdicao()" />
+                        <span class="especialidades__botoes-edicao">
+                          <button type="submit" class="mv-botao mv-botao--primario especialidades__salvar" [disabled]="travada()">{{ ocupada() === item.code ? 'Salvando...' : 'Salvar' }}</button>
+                          <button type="button" class="mv-botao mv-botao--contorno especialidades__cancelar" [disabled]="ocupada() === item.code" (click)="cancelarEdicao()">Cancelar</button>
+                        </span>
+                        @if (erroDaEdicao(); as erro) {
+                          <p class="especialidades__erro-campo" role="alert" [id]="'nome-erro-' + item.code">{{ erro }}</p>
+                        }
+                      </form>
+                    } @else {
+                      <span class="especialidades__nome">{{ item.name }}</span>
+                    }
+                  </td>
+                  <td class="especialidades__situacao">
+                    @if (item.is_active) {
+                      <span class="mv-selo mv-selo--sucesso">
+                        <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                        Ativa
+                      </span>
+                    } @else {
+                      <span class="mv-selo">
+                        <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"></path></svg>
+                        Inativa
+                      </span>
+                    }
+                  </td>
+                  <td class="especialidades__medicos">{{ medicos(item) }}</td>
+                  <td class="especialidades__acoes">
+                    @if (exclusaoDe() === item.code) {
+                      <span class="especialidades__confirmacao" role="group" [attr.aria-label]="'Confirmar a exclusão de ' + item.name">
+                        <span class="especialidades__pergunta">Excluir {{ item.name }}? Não dá para desfazer.</span>
+                        <button
+                          type="button"
+                          class="mv-botao mv-botao--perigo especialidades__confirmar"
+                          [disabled]="ocupada() !== null"
+                          (click)="excluir(item)">{{ ocupada() === item.code ? 'Excluindo...' : 'Confirmar exclusão' }}</button>
+                        <button
+                          type="button"
+                          class="mv-botao mv-botao--contorno especialidades__manter"
+                          [id]="'cancelar-exclusao-' + item.code"
+                          [disabled]="ocupada() === item.code"
+                          (click)="cancelarExclusao(item)">Cancelar</button>
+                      </span>
+                    } @else if (editando() !== item.code) {
+                      <button
+                        type="button"
+                        class="mv-botao mv-botao--contorno especialidades__renomear"
+                        [id]="'renomear-' + item.code"
+                        [attr.aria-label]="'Renomear ' + item.name"
+                        [disabled]="travada() || editando() !== null"
+                        (click)="editar(item)">Renomear</button>
+                      <button
+                        type="button"
+                        class="mv-botao mv-botao--contorno especialidades__alternar"
+                        [attr.aria-label]="(item.is_active ? 'Inativar ' : 'Ativar ') + item.name"
+                        [disabled]="travada() || editando() !== null"
+                        (click)="alternarSituacao(item)">{{ ocupada() === item.code ? 'Salvando...' : item.is_active ? 'Inativar' : 'Ativar' }}</button>
+                      @if (item.medicos === 0) {
+                        <button
+                          type="button"
+                          class="mv-botao mv-botao--perigo especialidades__excluir"
+                          [id]="'excluir-' + item.code"
+                          [attr.aria-label]="'Excluir ' + item.name"
+                          [disabled]="travada() || editando() !== null"
+                          (click)="pedirExclusao(item)">Excluir</button>
+                      }
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          <p class="especialidades__resumo" aria-live="polite">{{ resumo() }}</p>
+        }
+      }
+    }
+  </div>
+</div>

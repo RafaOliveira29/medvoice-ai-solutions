@@ -43,7 +43,7 @@ function agendamento(mudancas: Partial<Appointment> = {}): Appointment {
     origem: 'paciente',
     medico_id: 3,
     medico_nome: 'Dra. Helena Martins',
-    medico_especialidade: 'clinica_geral',
+    medico_especialidade: 'clinica_geral', medico_especialidade_nome: 'Clínica Geral',
     paciente_id: 9,
     paciente_nome: 'Ana Souza',
     consultation_id: null,
@@ -163,7 +163,7 @@ describe('ReagendarComponent', () => {
       expect(linhas('.atual__linha')).toEqual([
         'Dia seg, 09/11',
         'Horário 10:00 – 10:30',
-        'Médico Dra. Helena Martins · Clínica geral',
+        'Médico Dra. Helena Martins · Clínica Geral',
         'Paciente Ana Souza'
       ]);
       expect(texto('.passo__nota')).toBe(MENSAGEM_TROCA_DE_PESSOA);
@@ -173,7 +173,7 @@ describe('ReagendarComponent', () => {
 
     it('paciente sem nome e médico sem especialidade aparecem sem quebrar', async () => {
       await abrir();
-      await carregado(agendamento({ paciente_nome: null, medico_especialidade: null }));
+      await carregado(agendamento({ paciente_nome: null, medico_especialidade: null, medico_especialidade_nome: null }));
 
       expect(linhas('.atual__linha').slice(2)).toEqual(['Médico Dra. Helena Martins', 'Paciente —']);
       pedidoDeHorarios('2026-11-09').flush([]);
@@ -321,7 +321,7 @@ describe('ReagendarComponent', () => {
       expect(caixa.querySelector('h3')?.textContent?.trim()).toBe('Confirme o reagendamento');
       expect(linhas('.confirmacao__linha', caixa)).toEqual([
         'Paciente Ana Souza',
-        'Médico Dra. Helena Martins · Clínica geral',
+        'Médico Dra. Helena Martins · Clínica Geral',
         'De seg, 09/11 às 10:00',
         'Para seg, 09/11 às 14:30'
       ]);

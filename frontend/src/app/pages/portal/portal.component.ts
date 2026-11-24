@@ -8,7 +8,6 @@ import { MinhaConsulta } from '../../models/me.model';
 import { AppointmentService } from '../../services/appointment.service';
 import { Appointment, ICONE_STATUS_AGENDAMENTO, ROTULO_STATUS_AGENDAMENTO } from '../../models/appointment.model';
 import { StatusAgendamento } from '../../models/enums';
-import { ROTULO_ESPECIALIDADE } from '../../models/doctor.model';
 import { dataLocal, diaDaSemanaCurto, diaEMes, diaLocalDe, somarDias } from '../../utils/data-local';
 import { SecaoDoLaudo, secoesDoLaudo } from './laudo';
 
@@ -42,7 +41,6 @@ export class PortalComponent implements OnInit {
   readonly mensagemSemProntuario = MENSAGEM_SEM_PRONTUARIO;
   readonly rotuloStatus = ROTULO_STATUS_AGENDAMENTO;
   readonly iconeStatus = ICONE_STATUS_AGENDAMENTO;
-  readonly rotuloEspecialidade = ROTULO_ESPECIALIDADE;
 
   estado = signal<Estado>('carregando');
   consultas = signal<ConsultaDoPortal[]>([]);

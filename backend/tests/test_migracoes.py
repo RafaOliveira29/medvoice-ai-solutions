@@ -745,3 +745,85 @@ def test_0018_acrescenta_o_telefone_nulo_sem_tocar_as_contas_e_desce_e_sobe(banc
 
     banco_de_migracao.subir("0018")
     assert tem_a_coluna_do_telefone(banco_de_migracao.engine)
+
+ESPECIALIDADES_DE_ANTES = {
+    "clinica_geral": "Clínica geral",
+    "cardiologia": "Cardiologia",
+    "dermatologia": "Dermatologia",
+    "ginecologia": "Ginecologia",
+    "neurologia": "Neurologia",
+    "ortopedia": "Ortopedia",
+    "pediatria": "Pediatria",
+    "psiquiatria": "Psiquiatria",
+}
+
+def tem_a_tabela_de_especialidades(engine: Engine) -> bool:
+    with engine.connect() as conexao:
+        return conexao.execute(text("SELECT to_regclass('public.specialties') IS NOT NULL")).scalar_one()
+
+def especialidades_das_contas(engine: Engine) -> dict[int, Optional[str]]:
+    with engine.connect() as conexao:
+        return dict(conexao.execute(text("SELECT id, specialty FROM users ORDER BY id")).all())
+
+def test_0019_leva_as_8_especialidades_para_a_tabela_sem_tocar_as_contas_e_desce_e_sobe(
+    banco_de_migracao: BancoDeMigracao,
+) -> None:
+    banco_de_migracao.subir("0018")
+    with banco_de_migracao.engine.begin() as conexao:
+        clinico = inserir_medico(conexao, "clinico@teste.com", "000091-SP", ativo=True)
+        cardiologista = inserir(
+            conexao, "users", name="Cardio", email="cardio@teste.com", role="medico", specialty="cardiologia",
+            crm="000092-SP", is_active=False,
+        )
+        recepcao = inserir_conta(conexao, "recepcao@teste.com", "recepcionista")
+    antes = especialidades_das_contas(banco_de_migracao.engine)
+
+    banco_de_migracao.subir("0019")
+    with banco_de_migracao.engine.connect() as conexao:
+        especialidades = {
+            code: (name, ativa)
+            for code, name, ativa in conexao.execute(text("SELECT code, name, is_active FROM specialties")).all()
+        }
+    assert especialidades == {code: (name, True) for code, name in ESPECIALIDADES_DE_ANTES.items()}
+    assert especialidades_das_contas(banco_de_migracao.engine) == antes == {
+        clinico: "clinica_geral", cardiologista: "cardiologia", recepcao: None
+    }
+
+    recusados = (
+        (
+            "INSERT INTO users (name, email, role, specialty, crm) "
+            "VALUES ('X', 'x@teste.com', 'medico', 'astrologia', '000093-SP')",
+            "fk_users_specialty",
+        ),
+        ("DELETE FROM specialties WHERE code = 'cardiologia'", "fk_users_specialty"),
+        ("INSERT INTO specialties (code, name) VALUES ('cardio_2', 'CARDIOLOGIA')", "uq_specialties_name_lower"),
+        ("INSERT INTO specialties (code, name) VALUES ('Cardio-2', 'Cardio 2')", "ck_specialties_code"),
+    )
+    for comando, regra in recusados:
+        with pytest.raises(IntegrityError, match=regra), banco_de_migracao.engine.begin() as conexao:
+            conexao.execute(text(comando))
+
+    with banco_de_migracao.engine.begin() as conexao:
+        conexao.execute(text("INSERT INTO specialties (code, name) VALUES ('endocrinologia', 'Endocrinologia')"))
+        conexao.execute(text("UPDATE specialties SET name = 'Clínica médica', is_active = false WHERE code = 'clinica_geral'"))
+
+    with pytest.raises(RuntimeError, match="especialidade"):
+        banco_de_migracao.descer("0018")
+    with banco_de_migracao.engine.connect() as conexao:
+        revisao = conexao.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+    assert revisao == "0019"
+    assert tem_a_tabela_de_especialidades(banco_de_migracao.engine)
+
+    with banco_de_migracao.engine.begin() as conexao:
+        conexao.execute(text("DELETE FROM specialties WHERE code = 'endocrinologia'"))
+    banco_de_migracao.descer("0018")
+    assert not tem_a_tabela_de_especialidades(banco_de_migracao.engine)
+    assert especialidades_das_contas(banco_de_migracao.engine) == antes
+    with pytest.raises(IntegrityError, match="ck_users_specialty"), banco_de_migracao.engine.begin() as conexao:
+        conexao.execute(text(recusados[0][0]))
+
+    banco_de_migracao.subir("0019")
+    with banco_de_migracao.engine.connect() as conexao:
+        nome = conexao.execute(text("SELECT name FROM specialties WHERE code = 'clinica_geral'")).scalar_one()
+    assert nome == "Clínica geral"
+    assert especialidades_das_contas(banco_de_migracao.engine) == antes

@@ -1,11 +1,11 @@
-import { Especialidade, Papel } from './enums';
+import { Papel } from './enums';
 
 export interface UsuarioSessao {
   id: number;
   name: string;
   email: string;
   role: Papel;
-  specialty: Especialidade | null;
+  specialty: string | null;
   patient_id: number | null;
 }
 

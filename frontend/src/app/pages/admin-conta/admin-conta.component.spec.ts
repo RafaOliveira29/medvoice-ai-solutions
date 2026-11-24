@@ -6,16 +6,30 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { AdminContaComponent } from './admin-conta.component';
 import { authInterceptor } from '../../interceptors/auth.interceptor';
 import { AdminUser } from '../../models/admin.model';
+import { EspecialidadeCadastrada } from '../../models/specialty.model';
 import { UsuarioSessao } from '../../models/auth.model';
 import { environment } from '../../../environments/environment';
 
 const API = environment.apiUrl;
+const LISTA_DE_ESPECIALIDADES = `${API}/admin/especialidades`;
+
+function especialidade(code: string, name: string, is_active = true): EspecialidadeCadastrada {
+  return { code, name, is_active, medicos_ativos: 0, medicos: 0 };
+}
+
+const ESPECIALIDADES = [
+  especialidade('cardiologia', 'Cardiologia'),
+  especialidade('clinica_geral', 'Clínica Geral'),
+  especialidade('medicina_do_esporte', 'Medicina do Esporte'),
+  especialidade('neurologia', 'Neurologia', false),
+  especialidade('pediatria', 'Pediatria')
+];
 
 const ADMINISTRADOR: UsuarioSessao = { id: 9, name: 'Ana Gestora', email: 'gestora@medvoice.local', role: 'administrador', specialty: null, patient_id: null };
 
 function conta(alteracoes: Partial<AdminUser> = {}): AdminUser {
   return {
-    id: 6, name: 'Dra. Fernanda Castro', email: 'fernanda@exemplo.test', role: 'medico', specialty: 'pediatria', crm: '345678-SP',
+    id: 6, name: 'Dra. Fernanda Castro', email: 'fernanda@exemplo.test', role: 'medico', specialty: 'pediatria', specialty_nome: 'Pediatria', crm: '345678-SP',
     duracao_consulta_min: 20, is_active: true, tem_senha: false, created_at: '2026-11-10T12:00:00Z', ...alteracoes
   };
 }
@@ -45,6 +59,19 @@ describe('AdminContaComponent', () => {
     controle.verify();
     sessionStorage.clear();
   });
+
+  async function responderEspecialidades(lista: EspecialidadeCadastrada[] = ESPECIALIDADES): Promise<void> {
+    controle.expectOne(req => req.method === 'GET' && req.url === LISTA_DE_ESPECIALIDADES).flush(lista);
+    await harness.fixture.whenStable();
+  }
+
+  function opcoesDaEspecialidade(): string[] {
+    return Array.from(tela().querySelectorAll<HTMLOptionElement>('#conta-especialidade option')).map(o => o.textContent?.trim() ?? '');
+  }
+
+  function erroDaEspecialidadeNaTela(): string | undefined {
+    return tela().querySelector('#conta-especialidade-erro')?.textContent?.trim();
+  }
 
   function tela(): HTMLElement {
     return harness.routeNativeElement as HTMLElement;
@@ -84,7 +111,61 @@ describe('AdminContaComponent', () => {
   }
 
   describe('nova conta', () => {
-    beforeEach(async () => abrir('/admin/usuarios/novo'));
+    beforeEach(async () => {
+      await abrir('/admin/usuarios/novo');
+      await responderEspecialidades();
+    });
+
+    it('o select vem do servidor: só as ativas, inclusive a criada pelo administrador, na ordem da lista', () => {
+      expect(opcoesDaEspecialidade()).toEqual(['Selecione...', 'Cardiologia', 'Clínica Geral', 'Medicina do Esporte', 'Pediatria']);
+    });
+
+    it('a especialidade nova vai pelo código', async () => {
+      await preencherMedico();
+      await preencher('conta-especialidade', 'medicina_do_esporte');
+      await enviar();
+      const pedido = pedidoDeCriacao();
+
+      expect(pedido.request.body.specialty).toBe('medicina_do_esporte');
+      pedido.flush({ detail: 'erro' }, { status: 500, statusText: 'erro' });
+    });
+
+    it.each([
+      [400, 'Especialidade não cadastrada.'],
+      [409, 'A especialidade Pediatria está inativa. Ative a especialidade Pediatria antes.']
+    ])('%i da especialidade aparece no campo, sem o alerta geral, e a lista é pedida de novo sem a escolhida', async (status, detalhe) => {
+      await preencherMedico();
+      await preencher('conta-especialidade', 'pediatria');
+      await enviar();
+      pedidoDeCriacao().flush({ detail: detalhe }, { status, statusText: 'erro' });
+      await harness.fixture.whenStable();
+
+      expect(erroDaEspecialidadeNaTela()).toBe(detalhe);
+      expect(campo<HTMLSelectElement>('conta-especialidade').getAttribute('aria-invalid')).toBe('true');
+      expect(tela().querySelector('.conta__erro[role="alert"]')).toBeNull();
+
+      await responderEspecialidades(ESPECIALIDADES.map(item => (item.code === 'pediatria' ? { ...item, is_active: false } : item)));
+
+      expect(opcoesDaEspecialidade()).not.toContain('Pediatria');
+      expect(campo<HTMLSelectElement>('conta-especialidade').value).toBe('');
+      expect(erroDaEspecialidadeNaTela()).toBe(detalhe);
+      await enviar();
+      controle.expectNone(req => req.method === 'POST');
+
+      await preencher('conta-especialidade', 'cardiologia');
+
+      expect(erroDaEspecialidadeNaTela()).toBeUndefined();
+    });
+
+    it('outro 409 continua no alerta geral', async () => {
+      await preencherMedico();
+      await enviar();
+      pedidoDeCriacao().flush({ detail: 'A especialidade é obrigatória para o médico.' }, { status: 409, statusText: 'erro' });
+      await harness.fixture.whenStable();
+
+      expect(tela().querySelector('.conta__erro[role="alert"]')?.textContent?.trim()).toBe('A especialidade é obrigatória para o médico.');
+      controle.expectNone(LISTA_DE_ESPECIALIDADES);
+    });
 
     it('começa como médico, com especialidade, CRM e duração padrão de 30 minutos', () => {
       expect(tela().querySelector('h1')?.textContent).toBe('Nova conta');
@@ -141,7 +222,7 @@ describe('AdminContaComponent', () => {
       const pedido = pedidoDeCriacao();
 
       expect(pedido.request.body).toEqual({ name: 'Bruno Teixeira', email: 'bruno@exemplo.test', role: 'recepcionista' });
-      pedido.flush(conta({ id: 21, role: 'recepcionista', specialty: null, crm: null }), { status: 201, statusText: 'Created' });
+      pedido.flush(conta({ id: 21, role: 'recepcionista', specialty: null, specialty_nome: null, crm: null }), { status: 201, statusText: 'Created' });
     });
 
     it('criada, abre a edição da conta nova com o aviso de conta criada', async () => {
@@ -152,6 +233,8 @@ describe('AdminContaComponent', () => {
 
       expect(TestBed.inject(Router).url).toBe('/admin/usuarios/20/editar?criada=1');
       controle.expectOne(`${API}/admin/users/20`).flush(conta({ id: 20 }));
+      await harness.fixture.whenStable();
+      await responderEspecialidades();
       await harness.fixture.whenStable();
       expect(tela().querySelector('.conta__criada')?.textContent).toContain('Conta criada sem senha');
     });
@@ -184,6 +267,8 @@ describe('AdminContaComponent', () => {
       pedidoDeCriacao().flush(conta({ id: 20 }), { status: 201, statusText: 'Created' });
       await harness.fixture.whenStable();
       controle.expectOne(`${API}/admin/users/20`).flush(conta({ id: 20 }));
+      await harness.fixture.whenStable();
+      await responderEspecialidades();
     });
   });
 
@@ -192,6 +277,7 @@ describe('AdminContaComponent', () => {
       await abrir(url);
       controle.expectOne(`${API}/admin/users/${atual.id}`).flush(atual);
       await harness.fixture.whenStable();
+      if (atual.role === 'medico') await responderEspecialidades();
     }
 
     function pedidoDeEdicao(id = 6): TestRequest {
@@ -223,7 +309,7 @@ describe('AdminContaComponent', () => {
     });
 
     it('a conta de recepção só tem nome e e-mail', async () => {
-      await abrirEdicao(conta({ id: 5, name: 'Bruno Teixeira', email: 'bruno@exemplo.test', role: 'recepcionista', specialty: null, crm: null, duracao_consulta_min: 30 }));
+      await abrirEdicao(conta({ id: 5, name: 'Bruno Teixeira', email: 'bruno@exemplo.test', role: 'recepcionista', specialty: null, specialty_nome: null, crm: null, duracao_consulta_min: 30 }));
 
       expect(tela().querySelector('#conta-crm')).toBeNull();
       await preencher('conta-nome', 'Bruno T. Teixeira');
@@ -284,10 +370,44 @@ describe('AdminContaComponent', () => {
       ['paciente', 'A conta de paciente não é editada por aqui'],
       ['administrador', 'Contas de administrador, inclusive a sua, não são alteradas por aqui.']
     ] as const)('conta de %s não abre formulário', async (role, texto) => {
-      await abrirEdicao(conta({ id: 3, role, specialty: null, crm: null }));
+      await abrirEdicao(conta({ id: 3, role, specialty: null, specialty_nome: null, crm: null }));
 
       expect(tela().querySelector('form')).toBeNull();
       expect(tela().querySelector('.conta__fora')?.textContent).toContain(texto);
+    });
+
+    it('médico com especialidade inativa: ela continua no select, marcada, e salvar sem trocar a mantém', async () => {
+      await abrirEdicao(conta({ specialty: 'neurologia', specialty_nome: 'Neurologia' }));
+
+      expect(opcoesDaEspecialidade()).toEqual(['Selecione...', 'Cardiologia', 'Clínica Geral', 'Medicina do Esporte', 'Neurologia (inativa)', 'Pediatria']);
+      expect(campo<HTMLSelectElement>('conta-especialidade').value).toBe('neurologia');
+      await enviar();
+      const pedido = pedidoDeEdicao();
+
+      expect(pedido.request.body.specialty).toBe('neurologia');
+      pedido.flush(conta({ specialty: 'neurologia', specialty_nome: 'Neurologia' }));
+    });
+
+    it('a conta de recepção não pede a lista de especialidades', async () => {
+      await abrirEdicao(conta({ id: 5, role: 'recepcionista', specialty: null, specialty_nome: null, crm: null }));
+
+      controle.expectNone(LISTA_DE_ESPECIALIDADES);
+    });
+
+    it('falha ao carregar a lista: aviso no campo e Tentar de novo', async () => {
+      await abrir('/admin/usuarios/6/editar');
+      controle.expectOne(`${API}/admin/users/6`).flush(conta());
+      await harness.fixture.whenStable();
+      controle.expectOne(LISTA_DE_ESPECIALIDADES).flush(null, { status: 500, statusText: 'erro' });
+      await harness.fixture.whenStable();
+
+      expect(erroDaEspecialidadeNaTela()).toContain('Não foi possível carregar as especialidades.');
+      tela().querySelector<HTMLButtonElement>('#conta-especialidade-erro button')!.click();
+      await harness.fixture.whenStable();
+      await responderEspecialidades();
+
+      expect(erroDaEspecialidadeNaTela()).toBeUndefined();
+      expect(campo<HTMLSelectElement>('conta-especialidade').value).toBe('pediatria');
     });
 
     it('404 mostra conta não encontrada', async () => {

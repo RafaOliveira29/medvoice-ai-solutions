@@ -1,6 +1,6 @@
 from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field
-from app.models.enums import Especialidade, Papel
+from app.models.enums import Papel
 from app.schemas.admin import Email, Nome
 from app.schemas.auth import Senha
 from app.schemas.patient import OptionalText
@@ -14,7 +14,8 @@ class PerfilResponse(BaseModel):
     email: str
     phone: Optional[str]
     role: Papel
-    specialty: Optional[Especialidade]
+    specialty: Optional[str]
+    specialty_nome: Optional[str]
     crm: Optional[str]
 
 # CRM, especialidade e papel são do administrador: mandados aqui, são recusados, e não ignorados

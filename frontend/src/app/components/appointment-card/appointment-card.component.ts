@@ -2,7 +2,6 @@ import { Component, ChangeDetectionStrategy, computed, input, output, signal } f
 import { DatePipe, NgClass } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { Appointment, ROTULO_ORIGEM_AGENDAMENTO, ROTULO_STATUS_AGENDAMENTO, podeReagendar } from '../../models/appointment.model';
-import { ROTULO_ESPECIALIDADE } from '../../models/doctor.model';
 import { Papel } from '../../models/enums';
 import { ORIGEM_AGENDA } from '../../utils/atendimento';
 import { dataLocal, mesmoDiaLocal } from '../../utils/data-local';
@@ -30,10 +29,7 @@ export class AppointmentCardComponent {
 
   readonly rotuloStatus = computed(() => ROTULO_STATUS_AGENDAMENTO[this.agendamento().status]);
   readonly rotuloOrigem = computed(() => ROTULO_ORIGEM_AGENDAMENTO[this.agendamento().origem]);
-  readonly especialidade = computed(() => {
-    const especialidade = this.agendamento().medico_especialidade;
-    return especialidade === null ? null : ROTULO_ESPECIALIDADE[especialidade];
-  });
+  readonly especialidade = computed(() => this.agendamento().medico_especialidade_nome);
   readonly encerrado = computed(() => ['cancelado', 'faltou'].includes(this.agendamento().status));
 
   private readonly ativo = computed(() => ['agendado', 'confirmado'].includes(this.agendamento().status));

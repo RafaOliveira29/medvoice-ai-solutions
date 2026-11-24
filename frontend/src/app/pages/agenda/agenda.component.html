@@ -67,7 +67,7 @@
             <option value="" [selected]="medicoId() === null">Todos os médicos</option>
           }
           <option *ngFor="let medico of medicos()" [value]="medico.id" [selected]="medico.id === medicoId()">
-            {{ medico.name }} · {{ rotuloEspecialidade[medico.specialty] }}
+            {{ medico.name }} · {{ medico.specialty_nome }}
           </option>
         </select>
       </label>

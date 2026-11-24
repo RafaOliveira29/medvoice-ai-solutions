@@ -82,6 +82,11 @@ export const routes: Routes = [
   { path: 'admin/usuarios/novo', loadComponent: adminConta, canActivate: [administrador] },
   { path: 'admin/usuarios/:id/editar', loadComponent: adminConta, canActivate: [administrador] },
   {
+    path: 'admin/especialidades',
+    loadComponent: () => import('./pages/admin-especialidades/admin-especialidades.component').then(m => m.AdminEspecialidadesComponent),
+    canActivate: [administrador]
+  },
+  {
     path: 'sem-acesso',
     loadComponent: () => import('./pages/access-denied/access-denied.component').then(m => m.AccessDeniedComponent),
     canActivate: [authGuard]

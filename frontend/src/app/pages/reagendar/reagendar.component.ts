@@ -23,7 +23,7 @@ import { SlotPickerComponent } from '../../components/slot-picker/slot-picker.co
 import { AppointmentService } from '../../services/appointment.service';
 import { DoctorService } from '../../services/doctor.service';
 import { Appointment, ROTULO_STATUS_AGENDAMENTO, podeReagendar } from '../../models/appointment.model';
-import { HorarioLivre, ROTULO_ESPECIALIDADE } from '../../models/doctor.model';
+import { HorarioLivre } from '../../models/doctor.model';
 import { dataLocal, diaDaSemanaCurto, diaEMes, diaLocalDe, diasDaSemana, somarDias } from '../../utils/data-local';
 
 type Estado = 'carregando' | 'pronto' | 'nao-encontrado' | 'erro';
@@ -82,10 +82,7 @@ export class ReagendarComponent implements OnInit {
     const agendamento = this.agendamento();
     return agendamento === null ? null : diaLocalDe(agendamento.inicio);
   });
-  readonly especialidade = computed(() => {
-    const especialidade = this.agendamento()?.medico_especialidade ?? null;
-    return especialidade === null ? null : ROTULO_ESPECIALIDADE[especialidade];
-  });
+  readonly especialidade = computed(() => this.agendamento()?.medico_especialidade_nome ?? null);
   readonly medicoComEspecialidade = computed(() => {
     const agendamento = this.agendamento();
     if (agendamento === null) return '';

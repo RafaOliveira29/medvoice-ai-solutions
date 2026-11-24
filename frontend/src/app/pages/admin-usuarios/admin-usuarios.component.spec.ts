@@ -15,13 +15,13 @@ const ADMINISTRADOR: UsuarioSessao = { id: 9, name: 'Ana Gestora', email: 'gesto
 
 function conta(alteracoes: Partial<AdminUser> & Pick<AdminUser, 'id' | 'name' | 'role'>): AdminUser {
   return {
-    email: `${alteracoes.name.split(' ')[0].toLowerCase()}@exemplo.test`, specialty: null, crm: null, duracao_consulta_min: null,
+    email: `${alteracoes.name.split(' ')[0].toLowerCase()}@exemplo.test`, specialty: null, specialty_nome: null, crm: null, duracao_consulta_min: null,
     is_active: true, tem_senha: true, created_at: '2026-06-01T12:00:00Z', ...alteracoes
   };
 }
 
-const HELENA = conta({ id: 1, name: 'Dra. Helena Martins', email: 'helena@exemplo.test', role: 'medico', specialty: 'cardiologia', crm: '123456-SP', duracao_consulta_min: 30 });
-const FERNANDA = conta({ id: 6, name: 'Dra. Fernanda Castro', email: 'fernanda@exemplo.test', role: 'medico', specialty: 'pediatria', crm: '345678-SP', duracao_consulta_min: 20, tem_senha: false });
+const HELENA = conta({ id: 1, name: 'Dra. Helena Martins', email: 'helena@exemplo.test', role: 'medico', specialty: 'cardiologia', specialty_nome: 'Cardiologia', crm: '123456-SP', duracao_consulta_min: 30 });
+const FERNANDA = conta({ id: 6, name: 'Dra. Fernanda Castro', email: 'fernanda@exemplo.test', role: 'medico', specialty: 'pediatria', specialty_nome: 'Pediatria e Neonatologia', crm: '345678-SP', duracao_consulta_min: 20, tem_senha: false });
 const BRUNO = conta({ id: 5, name: 'Bruno Teixeira', role: 'recepcionista', is_active: false, tem_senha: false });
 const MARIA = conta({ id: 3, name: 'Maria Souza', role: 'paciente' });
 const ANA = conta({ id: 9, name: 'Ana Gestora', role: 'administrador' });
@@ -196,7 +196,7 @@ describe('AdminUsuariosComponent', () => {
     });
 
     it('médico mostra especialidade, CRM e duração; quem não é médico fica sem registro', () => {
-      expect(Array.from(linha('Dra. Fernanda Castro').querySelectorAll('.usuarios__registro span')).map(s => s.textContent?.trim())).toEqual(['Pediatria', 'CRM 345678-SP', '20 min por consulta']);
+      expect(Array.from(linha('Dra. Fernanda Castro').querySelectorAll('.usuarios__registro span')).map(s => s.textContent?.trim())).toEqual(['Pediatria e Neonatologia', 'CRM 345678-SP', '20 min por consulta']);
       expect(linha('Bruno Teixeira').querySelector('.usuarios__registro')?.textContent?.trim()).toBe('—');
       expect(linha('Bruno Teixeira').querySelector('.usuarios__papel')?.textContent).toBe('Recepcionista');
     });

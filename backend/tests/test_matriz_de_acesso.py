@@ -82,6 +82,12 @@ MATRIZ = {
     ("DELETE", "/admin/users/{user_id}"): ADMIN,
     ("POST", "/admin/users/{user_id}/link-de-senha"): ADMIN,
     ("GET", "/admin/painel"): ADMIN,
+    ("GET", "/admin/especialidades"): ADMIN,
+    ("POST", "/admin/especialidades"): ADMIN,
+    ("PUT", "/admin/especialidades/{code}"): ADMIN,
+    ("POST", "/admin/especialidades/{code}/inativar"): ADMIN,
+    ("POST", "/admin/especialidades/{code}/ativar"): ADMIN,
+    ("DELETE", "/admin/especialidades/{code}"): ADMIN,
     ("GET", "/perfil"): STAFF,
     ("PUT", "/perfil"): STAFF,
 }

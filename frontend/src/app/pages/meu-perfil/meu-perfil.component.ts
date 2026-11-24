@@ -6,7 +6,6 @@ import { NgxMaskDirective } from 'ngx-mask';
 import { PerfilService } from '../../services/perfil.service';
 import { AuthService } from '../../services/auth.service';
 import { AtualizacaoDoPerfil, Perfil } from '../../models/perfil.model';
-import { ROTULO_ESPECIALIDADE } from '../../models/doctor.model';
 import { camposRecusados } from '../../utils/erro-422';
 import { detalheDoErro } from '../../utils/arquivo-pdf';
 import { mensagemDeBloqueio } from '../../utils/bloqueio';
@@ -54,7 +53,6 @@ export class MeuPerfilComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly destroyRef = inject(DestroyRef);
 
-  readonly rotuloEspecialidade = ROTULO_ESPECIALIDADE;
   readonly tamanhoMinimoDaSenha = TAMANHO_MINIMO_DA_SENHA;
   readonly limiteDeBytesDaSenha = LIMITE_DE_BYTES_DA_SENHA;
 

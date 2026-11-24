@@ -12,7 +12,7 @@ function agendamento(id: number, dia: number, hora: number, status: StatusAgenda
     origem: 'recepcao',
     medico_id: 3,
     medico_nome: 'Dra. Helena Martins',
-    medico_especialidade: 'clinica_geral',
+    medico_especialidade: 'clinica_geral', medico_especialidade_nome: 'Clínica Geral',
     paciente_id: id,
     paciente_nome: `Paciente ${id}`,
     consultation_id: null
