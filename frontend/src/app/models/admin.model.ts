@@ -1,4 +1,4 @@
-import { Especialidade, Papel, StatusAgendamento, StatusConsulta } from './enums';
+import { Papel, StatusAgendamento, StatusConsulta } from './enums';
 import { ResultadoDoEnvio } from './access-link.model';
 
 export interface AdminUser {
@@ -6,7 +6,8 @@ export interface AdminUser {
   name: string;
   email: string;
   role: Papel;
-  specialty: Especialidade | null;
+  specialty: string | null;
+  specialty_nome: string | null;
   crm: string | null;
   duracao_consulta_min: number | null;
   is_active: boolean;
@@ -42,7 +43,7 @@ export interface NovaConta {
   name: string;
   email: string;
   role: PapelDaEquipe;
-  specialty?: Especialidade;
+  specialty?: string;
   crm?: string;
   duracao_consulta_min?: number;
 }
@@ -50,7 +51,7 @@ export interface NovaConta {
 export interface AlteracaoDeConta {
   name: string;
   email: string;
-  specialty?: Especialidade;
+  specialty?: string;
   crm?: string;
   duracao_consulta_min?: number;
 }

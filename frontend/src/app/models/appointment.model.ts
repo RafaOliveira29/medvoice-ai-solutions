@@ -9,6 +9,7 @@ export interface Appointment {
   medico_id: number;
   medico_nome: string;
   medico_especialidade: Especialidade | null;
+  medico_especialidade_nome: string | null;
   paciente_id: number;
   paciente_nome: string | null;
   consultation_id: number | null;

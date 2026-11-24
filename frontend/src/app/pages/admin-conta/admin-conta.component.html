@@ -132,13 +132,25 @@
               <div class="conta__grade">
                 <div class="conta__campo conta__inteiro">
                   <label for="conta-especialidade">Especialidade <span class="conta__obrigatorio" aria-hidden="true">*</span></label>
-                  <select id="conta-especialidade" formControlName="specialty" [class.is-invalid]="campoInvalido(form.controls.specialty)" [attr.aria-invalid]="campoInvalido(form.controls.specialty)" aria-describedby="conta-especialidade-erro">
-                    <option value="" disabled>Selecione...</option>
-                    @for (opcao of especialidades; track opcao[0]) {
-                      <option [value]="opcao[0]">{{ opcao[1] }}</option>
+                  <select
+                    id="conta-especialidade"
+                    formControlName="specialty"
+                    [class.is-invalid]="campoInvalido(form.controls.specialty) || erroNaEspecialidade() !== null"
+                    [attr.aria-invalid]="campoInvalido(form.controls.specialty) || erroNaEspecialidade() !== null"
+                    aria-describedby="conta-especialidade-erro">
+                    <option value="" disabled>{{ estadoDaLista() === 'carregando' ? 'Carregando especialidades...' : 'Selecione...' }}</option>
+                    @for (opcao of especialidades(); track opcao.code) {
+                      <option [value]="opcao.code">{{ rotuloDaOpcao(opcao) }}</option>
                     }
                   </select>
-                  @if (campoInvalido(form.controls.specialty)) {
+                  @if (erroNaEspecialidade(); as mensagem) {
+                    <p id="conta-especialidade-erro" class="conta__erro-campo" role="alert">{{ mensagem }}</p>
+                  } @else if (estadoDaLista() === 'erro') {
+                    <p id="conta-especialidade-erro" class="conta__erro-campo" role="alert">
+                      Não foi possível carregar as especialidades.
+                      <button type="button" class="mv-botao mv-botao--texto" (click)="carregarEspecialidades()">Tentar de novo</button>
+                    </p>
+                  } @else if (campoInvalido(form.controls.specialty)) {
                     <p id="conta-especialidade-erro" class="conta__erro-campo">Escolha a especialidade.</p>
                   }
                 </div>

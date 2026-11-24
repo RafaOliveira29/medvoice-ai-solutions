@@ -13,8 +13,8 @@ import { environment } from '../../../environments/environment';
 
 const API = environment.apiUrl;
 
-const MEDICO: Perfil = { id: 4, name: 'Dra. Helena Martins', email: 'helena@exemplo.test', phone: '19988887777', role: 'medico', specialty: 'cardiologia', crm: '123456-SP' };
-const RECEPCAO: Perfil = { id: 3, name: 'Carla Souza', email: 'carla@exemplo.test', phone: null, role: 'recepcionista', specialty: null, crm: null };
+const MEDICO: Perfil = { id: 4, name: 'Dra. Helena Martins', email: 'helena@exemplo.test', phone: '19988887777', role: 'medico', specialty: 'cardiologia', specialty_nome: 'Cardiologia Clínica', crm: '123456-SP' };
+const RECEPCAO: Perfil = { id: 3, name: 'Carla Souza', email: 'carla@exemplo.test', phone: null, role: 'recepcionista', specialty: null, specialty_nome: null, crm: null };
 
 function sessaoDe(perfil: Perfil): UsuarioSessao {
   return { id: perfil.id, name: perfil.name, email: perfil.email, role: perfil.role, specialty: perfil.specialty, patient_id: null };
@@ -102,7 +102,7 @@ describe('MeuPerfilComponent', () => {
       const registro = tela().querySelector('.perfil__registro')!;
 
       expect(registro.textContent).toContain('123456-SP');
-      expect(registro.textContent).toContain('Cardiologia');
+      expect(registro.textContent).toContain('Cardiologia Clínica');
       expect(registro.textContent).toContain('CRM e especialidade são alterados pelo administrador.');
       expect(registro.querySelector('input, select')).toBeNull();
     });

@@ -4,6 +4,7 @@ export interface Medico {
   id: number;
   name: string;
   specialty: Especialidade;
+  specialty_nome: string;
 }
 
 export interface HorarioLivre {

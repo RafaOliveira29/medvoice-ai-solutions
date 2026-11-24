@@ -7,6 +7,7 @@ export interface Perfil {
   phone: string | null;
   role: Papel;
   specialty: Especialidade | null;
+  specialty_nome: string | null;
   crm: string | null;
 }
 

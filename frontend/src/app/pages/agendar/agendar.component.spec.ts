@@ -17,9 +17,9 @@ const API = environment.apiUrl;
 const AGORA = new Date(2026, 10, 6, 8, 0);
 
 const MEDICOS: Medico[] = [
-  { id: 3, name: 'Dra. Helena Martins', specialty: 'clinica_geral' },
-  { id: 4, name: 'Dr. Paulo Lima', specialty: 'cardiologia' },
-  { id: 5, name: 'Dra. Rita Alves', specialty: 'clinica_geral' }
+  { id: 3, name: 'Dra. Helena Martins', specialty: 'clinica_geral', specialty_nome: 'Clínica Geral' },
+  { id: 4, name: 'Dr. Paulo Lima', specialty: 'cardiologia', specialty_nome: 'Cardiologia' },
+  { id: 5, name: 'Dra. Rita Alves', specialty: 'clinica_geral', specialty_nome: 'Clínica Geral' }
 ];
 
 const ENCONTRADOS = [
@@ -46,7 +46,7 @@ function agendado(inicio: string, mudancas: Partial<Appointment> = {}): Appointm
     origem: 'paciente',
     medico_id: 3,
     medico_nome: 'Dra. Helena Martins',
-    medico_especialidade: 'clinica_geral',
+    medico_especialidade: 'clinica_geral', medico_especialidade_nome: 'Clínica Geral',
     paciente_id: 9,
     paciente_nome: 'Ana Souza',
     consultation_id: null,

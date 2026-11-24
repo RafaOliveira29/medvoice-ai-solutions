@@ -9,7 +9,7 @@ const API = environment.apiUrl;
 
 function contaDeExemplo(alteracoes: Partial<AdminUser> = {}): AdminUser {
   return {
-    id: 6, name: 'Bruno Teixeira', email: 'bruno.teixeira@exemplo.test', role: 'recepcionista', specialty: null, crm: null,
+    id: 6, name: 'Bruno Teixeira', email: 'bruno.teixeira@exemplo.test', role: 'recepcionista', specialty: null, specialty_nome: null, crm: null,
     duracao_consulta_min: null, is_active: true, tem_senha: true, created_at: '2026-09-01T12:00:00Z', ...alteracoes
   };
 }

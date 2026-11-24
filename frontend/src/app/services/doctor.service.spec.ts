@@ -19,8 +19,8 @@ describe('DoctorService', () => {
 
   it('lista os médicos em /doctors com os nomes da tabela de usuários', () => {
     const medicos: Medico[] = [
-      { id: 3, name: 'Dra. Helena Martins', specialty: 'clinica_geral' },
-      { id: 4, name: 'Dr. Paulo Lima', specialty: 'cardiologia' }
+      { id: 3, name: 'Dra. Helena Martins', specialty: 'clinica_geral', specialty_nome: 'Clínica Geral' },
+      { id: 4, name: 'Dr. Paulo Lima', specialty: 'cardiologia', specialty_nome: 'Cardiologia' }
     ];
     let recebidos: Medico[] | undefined;
 

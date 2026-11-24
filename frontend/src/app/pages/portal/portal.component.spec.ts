@@ -46,7 +46,7 @@ function agendamento(campos: Partial<Appointment>): Appointment {
     origem: 'paciente',
     medico_id: 1,
     medico_nome: 'Dr. Paulo Lima',
-    medico_especialidade: 'clinica_geral',
+    medico_especialidade: 'clinica_geral', medico_especialidade_nome: 'Clínica Geral',
     paciente_id: 5,
     paciente_nome: null,
     consultation_id: null,
@@ -185,7 +185,7 @@ describe('PortalComponent (Início)', () => {
 
     it('mostra só agendadas e confirmadas que ainda não terminaram, da mais próxima à mais distante, acima dos laudos', () => {
       carregar([CONSULTA], [
-        agendamento({ id: 2, status: 'confirmado', inicio: daqui(48), fim: daqui(48.5), medico_nome: 'Dra. Beatriz Costa', medico_especialidade: 'cardiologia' }),
+        agendamento({ id: 2, status: 'confirmado', inicio: daqui(48), fim: daqui(48.5), medico_nome: 'Dra. Beatriz Costa', medico_especialidade: 'cardiologia', medico_especialidade_nome: 'Cardiologia' }),
         agendamento({ id: 1, status: 'agendado', inicio: daqui(2), fim: daqui(2.5), medico_nome: 'Dr. Paulo Lima' }),
         agendamento({ id: 3, status: 'cancelado', inicio: daqui(5), fim: daqui(5.5), medico_nome: 'Cancelada' }),
         agendamento({ id: 4, status: 'faltou', inicio: daqui(-3), fim: daqui(-2.5), medico_nome: 'Faltou' }),

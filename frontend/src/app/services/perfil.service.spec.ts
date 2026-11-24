@@ -7,7 +7,7 @@ import { environment } from '../../environments/environment';
 
 const API = environment.apiUrl;
 
-const PERFIL: Perfil = { id: 3, name: 'Carla Souza', email: 'carla@exemplo.test', phone: null, role: 'recepcionista', specialty: null, crm: null };
+const PERFIL: Perfil = { id: 3, name: 'Carla Souza', email: 'carla@exemplo.test', phone: null, role: 'recepcionista', specialty: null, specialty_nome: null, crm: null };
 
 describe('PerfilService', () => {
   let service: PerfilService;
