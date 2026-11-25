@@ -191,6 +191,24 @@
   font-size: var(--mv-texto-sm);
 }
 
+.sem-gravar {
+  margin-top: var(--mv-esp-6);
+  padding-top: var(--mv-esp-5);
+  border-top: 1px solid var(--mv-cor-borda);
+}
+
+.sem-gravar__texto {
+  margin-bottom: var(--mv-esp-3);
+  color: var(--mv-cor-texto-suave);
+  font-size: var(--mv-texto-sm);
+}
+
+.sem-gravar__erro {
+  margin-top: var(--mv-esp-3);
+  color: var(--mv-cor-perigo);
+  font-weight: var(--mv-peso-medio);
+}
+
 @media (max-width: 640px) {
   .consultation-start-dashboard {
     padding: var(--mv-esp-6) var(--mv-esp-4);

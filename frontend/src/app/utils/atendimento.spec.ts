@@ -1,4 +1,4 @@
-import { idDoAgendamento, veioDaAgenda } from './atendimento';
+import { idDoAgendamento, querEscreverAMao, veioDaAgenda } from './atendimento';
 
 describe('veioDaAgenda', () => {
   it('só o valor exato "agenda" tem efeito', () => {
@@ -30,5 +30,15 @@ describe('idDoAgendamento', () => {
     expect(idDoAgendamento('9007199254740992')).toBeNull();
     expect(idDoAgendamento('9007199254740993')).toBeNull();
     expect(idDoAgendamento('99999999999999999999')).toBeNull();
+  });
+});
+
+describe('querEscreverAMao', () => {
+  it('só o valor exato "a-mao" abre o editor', () => {
+    expect(querEscreverAMao('a-mao')).toBe(true);
+  });
+
+  it.each([[null], [''], ['A-MAO'], ['a-mao '], ['sim'], ['1']])('ignora %j', valor => {
+    expect(querEscreverAMao(valor)).toBe(false);
   });
 });

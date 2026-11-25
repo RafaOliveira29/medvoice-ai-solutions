@@ -6,7 +6,10 @@
       </div>
       <h2>Falha no Processamento</h2>
       <p class="erro-causa">{{ causaDaFalha() || 'Houve um erro de comunicação com o servidor de Inteligência Artificial.' }}</p>
-      <button type="button" class="mv-botao mv-botao--primario" (click)="tentarDeNovo()">Tentar Novamente</button>
+      <div class="andamento__acoes">
+        <button type="button" class="mv-botao mv-botao--primario" (click)="tentarDeNovo()">Tentar Novamente</button>
+        <button type="button" class="mv-botao mv-botao--contorno andamento__a-mao" (click)="escreverAMao.emit()">Escrever o laudo à mão</button>
+      </div>
     </div>
   }
 

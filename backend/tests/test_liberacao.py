@@ -69,6 +69,8 @@ def test_o_laudo_escrito_a_mao_depois_da_falha_da_ia_tambem_libera() -> None:
 def test_salvar_antes_do_fim_do_processamento_nao_libera(status: StatusConsulta) -> None:
     medico = criar_medico()
     consulta = criar_consulta(medico.id, status)
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE consultations SET audio_path = 'na-fila.webm' WHERE id = :id"), {"id": consulta})
 
     salvar(consulta, medico, ConsultationUpdate(laudo="Laudo antes da IA terminar"))
 

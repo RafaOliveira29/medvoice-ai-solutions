@@ -64,7 +64,7 @@
         </div>
       </div>
 
-      <button type="button" class="btn-giant" (click)="startConsultation()" [disabled]="isStarting()">
+      <button type="button" class="btn-giant" (click)="startConsultation()" [disabled]="isStarting() || criandoLaudoAMao()">
         <span *ngIf="!isStarting()">
           <svg class="btn-icon" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
           Iniciar Gravação
@@ -75,6 +75,21 @@
       </button>
 
       <p class="helper-text">Certifique-se de que o microfone está ativado antes de começar.</p>
+
+      <div class="sem-gravar">
+        <p class="sem-gravar__texto">Prefere não gravar? Escreva o laudo você mesmo, sem a IA.</p>
+        <button type="button" class="mv-botao mv-botao--contorno sem-gravar__botao" (click)="escreverSemGravar()" [disabled]="isStarting() || criandoLaudoAMao()">
+          {{ criandoLaudoAMao() ? 'Abrindo o editor...' : 'Escrever o laudo sem gravar' }}
+        </button>
+        <p class="sem-gravar__erro" role="alert" *ngIf="erroDoLaudoAMao() as erro">{{ erro }}</p>
+      </div>
+
+      <app-session-expired
+        *ngIf="sessaoExpirada()"
+        titulo="Sua sessão expirou, entre novamente para continuar."
+        mensagem="Depois de entrar, o editor do laudo abre em seguida."
+        (autenticado)="escreverSemGravar()">
+      </app-session-expired>
     </div>
 
   </main>

@@ -29,7 +29,7 @@ class MeService:
                 id=consulta.id,
                 data=consulta.data,
                 liberado_em=consulta.liberado_em,
-                titulo=titulo_do_laudo(consulta.titulo, consulta.origem),
+                titulo=titulo_do_laudo(consulta.titulo, consulta.origem, consulta.laudo_a_mao),
                 laudo=consulta.laudo,
                 medico_nome=consulta.medico.name,
             )

@@ -113,7 +113,23 @@
   margin-top: 0.125rem;
 }
 
-.laudo-indisponivel {
+.doc-meta__autoria {
+  color: var(--mv-cor-info);
+  font-weight: var(--mv-peso-medio);
+}
+
+.aviso-a-mao {
+  margin: 0 0 var(--mv-esp-4);
+}
+
+.erro-do-laudo {
+  margin: 0 0 var(--mv-esp-4);
+  color: var(--mv-cor-perigo);
+  font-weight: var(--mv-peso-medio);
+}
+
+.laudo-indisponivel,
+.sem-audio {
   padding: var(--mv-esp-7) var(--mv-esp-4);
   color: var(--mv-cor-texto-suave);
   text-align: center;
@@ -131,6 +147,10 @@
     font-size: 0.95rem;
     line-height: 1.6;
   }
+}
+
+.sem-audio .mv-botao {
+  margin-top: var(--mv-esp-5);
 }
 
 .doc-section {
