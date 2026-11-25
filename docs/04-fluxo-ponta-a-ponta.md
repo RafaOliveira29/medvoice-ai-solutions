@@ -532,8 +532,10 @@ A conta do paciente nasce de um link de primeiro acesso enviado pela clínica. O
 
 - **Tela:** `consultation-start`.
 - Apenas confirma o paciente e mostra o fluxo visual. Ao clicar em "Iniciar", **só navega** para a gravação.
-- **Detalhe importante:** nenhuma consulta é criada no banco ainda. A consulta só nasce quando a gravação **termina**.
+- **Detalhe importante:** no caminho da gravação, nenhuma consulta é criada no banco ainda. A consulta só nasce quando a gravação **termina**.
 - **Vindo do Atender da agenda:** a URL traz `?appointment_id=N`. A tela lê o número e o repassa à gravação pela URL, de modo que recarregar a página não o perde, e "Cancelar" volta à agenda. Só vale inteiro positivo dentro do limite seguro do JavaScript; qualquer outro valor é ignorado e a gravação segue sem vínculo. Sem o parâmetro, tudo funciona como antes.
+- **Escrever o laudo sem gravar (o médico prefere não usar a IA):** abaixo de **Iniciar Gravação**, que continua o caminho principal, a tela oferece **Escrever o laudo sem gravar**. O clique cria a consulta na hora (`POST /consultations/`, com o `appointment_id` quando veio do Atender, que já marca o agendamento como realizado) e abre o laudo com `?escrever=a-mao` (e `origem=agenda` vindo da agenda): a consulta `pendente` sem áudio abre direto no editor do laudo à mão (Passo 8). Enquanto cria, os dois botões ficam desabilitados e um segundo clique não cria outra consulta. A recusa do agendamento (**404** ou **409**) mostra o motivo do servidor abaixo do botão; outra falha, "Não foi possível abrir o laudo. Tente novamente."; a sessão vencida pede o login ali mesmo e, depois de entrar, cria a consulta e abre o editor. O parâmetro só abre o editor numa consulta pendente sem áudio.
+- **Escolher e sair sem escrever deixa uma consulta pendente sem áudio:** a consulta já existe (e, vinda da agenda, o agendamento já está realizado). Ela aparece no histórico como **Pendente** e, aberta, mostra "Esta consulta não tem áudio" com **Escrever o laudo à mão**, o mesmo que acontece hoje quando o envio do áudio falha depois de criada a consulta.
 
 ## Passo 3 — Gravar o áudio
 

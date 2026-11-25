@@ -7,6 +7,7 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ## 2026-11-25
 
+- 📝 **Escrever o laudo sem gravar.** A tela **Nova Consulta** oferece, abaixo de **Iniciar Gravação** (que continua o padrão), **Escrever o laudo sem gravar**: cria a consulta (com o `appointment_id` vindo do Atender) e abre o laudo direto no editor do laudo à mão. Recusa do agendamento com o motivo do servidor, falha genérica e sessão vencida com login no lugar; sair sem escrever deixa a consulta pendente sem áudio, que reabre com o mesmo botão. Doc 04.
 - ✍️ **Laudo escrito à mão quando a IA falha (tela).** O cartão da falha do laudo oferece **Escrever o laudo à mão**: o editor abre com as 4 seções vazias e o título "Laudo Médico", exige ao menos uma seção com texto (o 400 do servidor mostra a mesma frase) e salva pelo `PUT /consultations/{id}`. A consulta `pendente` sem áudio deixa de esperar um processamento que nunca viria e oferece o mesmo botão. O laudo com `laudo_a_mao` perde o selo de IA na folha ("Escrito pelo médico" no cabeçalho, também na impressão), no histórico e na busca. Doc 04.
 
 ## 2026-11-24

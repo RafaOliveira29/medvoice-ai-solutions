@@ -14,7 +14,7 @@ import { SessionExpiredComponent } from '../../components/session-expired/sessio
 import { LaudoExternoComponent } from '../../components/laudo-externo/laudo-externo.component';
 import { AndamentoDoLaudoComponent } from '../../components/andamento-do-laudo/andamento-do-laudo.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { veioDaAgenda, veioDaBusca } from '../../utils/atendimento';
+import { querEscreverAMao, veioDaAgenda, veioDaBusca } from '../../utils/atendimento';
 import { camposRecusados } from '../../utils/erro-422';
 
 export const TITULO_MINIMO = 2;
@@ -124,6 +124,7 @@ export class ConsultationReportComponent implements OnInit {
           } else if (pendenteSemAudio(consultation)) {
             this.semAudio.set(consultation);
             this.hasLaudo.set(false);
+            if (querEscreverAMao(this.route.snapshot.queryParamMap.get('escrever'))) this.escreverAMao();
           } else if (emProcessamento(consultation)) {
             this.emAndamento.set(consultation);
             this.hasLaudo.set(false);

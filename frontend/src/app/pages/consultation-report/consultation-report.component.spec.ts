@@ -1140,3 +1140,72 @@ describe('ConsultationReportComponent — laudo escrito à mão', () => {
     expect(tela().querySelector('.doc-meta__autoria')).toBeNull();
   });
 });
+
+describe('ConsultationReportComponent — aberto pelo escrever sem gravar', () => {
+  const SEM_AUDIO = { id: 9, paciente_id: 3, medico_id: 7, data: '2026-11-25T10:00:00Z', status: 'pendente', origem: 'ia_local', titulo: 'Laudo Médico Gerado por IA', audio_path: null, laudo_a_mao: false };
+
+  let fixture: ComponentFixture<ConsultationReportComponent>;
+  let controle: HttpTestingController;
+
+  async function abrir(consulta: object, query: Record<string, string>): Promise<HTMLElement> {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    sessionStorage.setItem('medvoice-sessao', JSON.stringify({ access_token: crypto.randomUUID(), usuario: MEDICA }));
+    TestBed.configureTestingModule({
+      imports: [ConsultationReportComponent],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(withInterceptors([authInterceptor])),
+        provideHttpClientTesting(),
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: '3', consultationId: '9' }), queryParamMap: convertToParamMap(query) } } }
+      ]
+    });
+    controle = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(ConsultationReportComponent);
+    await fixture.whenStable();
+    controle.expectOne(URL_DA_CONSULTA).flush(consulta);
+    controle.expectOne(`${API}/patients/3/prescriptions`).flush([]);
+    controle.expectOne(`${API}/consultations/9/prescriptions`).flush([]);
+    await fixture.whenStable();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  afterEach(() => {
+    controle.verify();
+    fixture.destroy();
+    sessionStorage.clear();
+    vi.useRealTimers();
+  });
+
+  it('com ?escrever=a-mao, a consulta sem áudio abre direto no editor vazio, com o título neutro', async () => {
+    const tela = await abrir(SEM_AUDIO, { escrever: 'a-mao', origem: 'agenda' });
+
+    expect(Array.from(tela.querySelectorAll<HTMLTextAreaElement>('.doc-body.editing textarea')).map(c => c.value)).toEqual(['', '', '', '']);
+    expect(tela.querySelector<HTMLInputElement>('#titulo-do-laudo')?.value).toBe('Laudo Médico');
+    expect(tela.querySelector('.aviso-a-mao')).toBeTruthy();
+    expect(tela.querySelector('.back-btn')?.textContent?.trim()).toBe('Voltar à Agenda');
+  });
+
+  it('cancelar o editor aberto direto mostra o cartão da consulta sem áudio', async () => {
+    const tela = await abrir(SEM_AUDIO, { escrever: 'a-mao' });
+
+    Array.from(tela.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Cancelar')!.click();
+    await fixture.whenStable();
+
+    expect(tela.querySelector('.sem-audio')).toBeTruthy();
+    expect(tela.querySelector('.doc-body.editing')).toBeNull();
+  });
+
+  it('o parâmetro não abre o editor numa consulta com falha', async () => {
+    const tela = await abrir({ ...SEM_AUDIO, status: 'erro_processamento', audio_path: 'a.webm' }, { escrever: 'a-mao' });
+
+    expect(tela.querySelector('.andamento__falha')).toBeTruthy();
+    expect(tela.querySelector('.doc-body.editing')).toBeNull();
+  });
+
+  it('sem o parâmetro, a consulta sem áudio fica no cartão', async () => {
+    const tela = await abrir(SEM_AUDIO, {});
+
+    expect(tela.querySelector('.sem-audio')).toBeTruthy();
+    expect(tela.querySelector('.doc-body.editing')).toBeNull();
+  });
+});
