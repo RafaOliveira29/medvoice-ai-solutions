@@ -30,22 +30,24 @@ EXPRESSAO_DA_BUSCA = (
     f"setweight(to_tsvector({CONFIGURACAO_DA_BUSCA}, coalesce(clinica_origem, '')), 'C')"
 )
 
-def titulo_padrao(origem: OrigemConsulta, laudo_a_mao: bool) -> Optional[str]:
+# sem laudo, a IA ainda não gerou nada (falha, fila, processamento): o título não pode atribuir a ela o documento
+def titulo_padrao(origem: OrigemConsulta, laudo_a_mao: bool, tem_laudo: bool) -> Optional[str]:
     if origem is not OrigemConsulta.IA_LOCAL:
         return None
-    return TITULO_PADRAO_DO_LAUDO_A_MAO if laudo_a_mao else TITULO_PADRAO_DO_LAUDO
+    return TITULO_PADRAO_DO_LAUDO if tem_laudo and not laudo_a_mao else TITULO_PADRAO_DO_LAUDO_A_MAO
 
 # o padrão não é gravado: no índice, as palavras dele estariam em todo laudo da IA e empatariam o ranking da busca
-def titulo_do_laudo(titulo: Optional[str], origem: OrigemConsulta, laudo_a_mao: bool) -> Optional[str]:
+def titulo_do_laudo(titulo: Optional[str], origem: OrigemConsulta, laudo_a_mao: bool, tem_laudo: bool) -> Optional[str]:
     if titulo is None:
-        return titulo_padrao(origem, laudo_a_mao)
+        return titulo_padrao(origem, laudo_a_mao, tem_laudo)
     return titulo
 
+# na consulta da IA os dois textos são padrão, porque o exibido muda quando o laudo chega; no laudo à mão, só o neutro
 def titulo_a_gravar(titulo: str, origem: OrigemConsulta, laudo_a_mao: bool) -> Optional[str]:
-    padrao = titulo_padrao(origem, laudo_a_mao)
-    if padrao is not None and titulo == padrao:
-        return None
-    return titulo
+    if origem is not OrigemConsulta.IA_LOCAL:
+        return titulo
+    padroes = {TITULO_PADRAO_DO_LAUDO_A_MAO} if laudo_a_mao else {TITULO_PADRAO_DO_LAUDO, TITULO_PADRAO_DO_LAUDO_A_MAO}
+    return None if titulo in padroes else titulo
 
 class Consultation(Base):
     __tablename__ = "consultations"

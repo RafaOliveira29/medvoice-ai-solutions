@@ -300,6 +300,7 @@ def test_a_falha_da_ia_espera_o_laudo_a_mao_e_nao_vai_ao_portal(
     assert (detalhe["origem"], detalhe["status"], detalhe["erro_detalhe"]) == ("ia_local", "erro_processamento", "laudo")
     assert (detalhe["laudo"], detalhe["laudo_a_mao"], detalhe["liberado_em"]) == (None, False, None)
     assert detalhe["transcricao"] == seed_demo.TRANSCRICAO_CANSACO
+    assert detalhe["titulo"] == "Laudo Médico"
     assert portal == []
 
 def test_o_titulo_editado_e_achado_pela_busca(contas: dict[str, int], logar: Any) -> None:

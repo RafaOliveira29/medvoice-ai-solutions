@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from app.config import settings
 from app.database import SessionLocal
-from app.models.consultation import LAUDO_MAXIMO, TITULO_PADRAO_DO_LAUDO, Consultation
+from app.models.consultation import LAUDO_MAXIMO, TITULO_PADRAO_DO_LAUDO_A_MAO, Consultation
 from app.models.enums import OrigemConsulta, StatusConsulta
 from app.repositories.consultation import ConsultationRepository
 from app.schemas.me import MeConsultationResponse
@@ -371,7 +371,7 @@ def test_as_rotas_de_consulta_devolvem_os_campos_novos(cliente_medico: TestClien
     assert gravada["origem"] == "ia_local"
     assert gravada["tem_arquivo"] is False
     assert all(gravada[campo] is None for campo in CAMPOS_DO_IMPORTADO - {"origem", "titulo"})
-    assert gravada["titulo"] == TITULO_PADRAO_DO_LAUDO
+    assert gravada["titulo"] == TITULO_PADRAO_DO_LAUDO_A_MAO
     por_id = cliente_medico.get(f"/consultations/{importado['id']}").json()
     assert (por_id["clinica_origem"], por_id["tem_arquivo"]) == ("Clínica Externa", True)
     lista = cliente_medico.get("/consultations/").json()
