@@ -33,6 +33,7 @@ CHAVES_DA_RESPOSTA = {
     "erro_detalhe",
     "verificacao_laudo",
     "origem",
+    "laudo_a_mao",
     "titulo",
     "clinica_origem",
     "medico_externo",

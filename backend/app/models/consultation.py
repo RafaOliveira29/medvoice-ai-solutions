@@ -1,5 +1,6 @@
+import re
 from typing import Optional
-from sqlalchemy import CheckConstraint, Column, Computed, Date, Integer, String, DateTime, Enum, ForeignKey, Index, Text, func
+from sqlalchemy import Boolean, CheckConstraint, Column, Computed, Date, Integer, String, DateTime, Enum, ForeignKey, Index, Text, func
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import deferred, relationship
 from app.database import Base
@@ -9,13 +10,19 @@ from app.utils.datetime import agora
 
 LAUDO_MAXIMO = 100_000
 TITULO_PADRAO_DO_LAUDO = "Laudo Médico Gerado por IA"
+TITULO_PADRAO_DO_LAUDO_A_MAO = "Laudo Médico"
 TITULO_MINIMO = 2
 TITULO_MAXIMO = 120
 CONFIGURACAO_DA_BUSCA = "'public.medvoice_pt'::regconfig"
+CABECALHO_DO_LAUDO = "^### .*$"
 
 # os cabeçalhos dos laudos da IA saem: estão em todos, e buscar "conduta" devolveria tudo
 # o teto vale para qualquer gravador: acima de cerca de 1 MB de léxicos o to_tsvector falha, e a gravação do laudo falharia junto
-LAUDO_INDEXADO = f"left(regexp_replace(coalesce(laudo, ''), '^### .*$', '', 'gn'), {LAUDO_MAXIMO})"
+LAUDO_INDEXADO = f"left(regexp_replace(coalesce(laudo, ''), '{CABECALHO_DO_LAUDO}', '', 'gn'), {LAUDO_MAXIMO})"
+
+# as 4 seções vazias da tela chegam como uma string só de cabeçalhos
+def tem_texto_alem_dos_cabecalhos(laudo: Optional[str]) -> bool:
+    return bool(laudo and re.sub(CABECALHO_DO_LAUDO, "", laudo, flags=re.MULTILINE).strip())
 
 EXPRESSAO_DA_BUSCA = (
     f"setweight(to_tsvector({CONFIGURACAO_DA_BUSCA}, coalesce(titulo, '')), 'A') || "
@@ -23,14 +30,20 @@ EXPRESSAO_DA_BUSCA = (
     f"setweight(to_tsvector({CONFIGURACAO_DA_BUSCA}, coalesce(clinica_origem, '')), 'C')"
 )
 
+def titulo_padrao(origem: OrigemConsulta, laudo_a_mao: bool) -> Optional[str]:
+    if origem is not OrigemConsulta.IA_LOCAL:
+        return None
+    return TITULO_PADRAO_DO_LAUDO_A_MAO if laudo_a_mao else TITULO_PADRAO_DO_LAUDO
+
 # o padrão não é gravado: no índice, as palavras dele estariam em todo laudo da IA e empatariam o ranking da busca
-def titulo_do_laudo(titulo: Optional[str], origem: OrigemConsulta) -> Optional[str]:
-    if titulo is None and origem is OrigemConsulta.IA_LOCAL:
-        return TITULO_PADRAO_DO_LAUDO
+def titulo_do_laudo(titulo: Optional[str], origem: OrigemConsulta, laudo_a_mao: bool) -> Optional[str]:
+    if titulo is None:
+        return titulo_padrao(origem, laudo_a_mao)
     return titulo
 
-def titulo_a_gravar(titulo: str, origem: OrigemConsulta) -> Optional[str]:
-    if titulo == TITULO_PADRAO_DO_LAUDO and origem is OrigemConsulta.IA_LOCAL:
+def titulo_a_gravar(titulo: str, origem: OrigemConsulta, laudo_a_mao: bool) -> Optional[str]:
+    padrao = titulo_padrao(origem, laudo_a_mao)
+    if padrao is not None and titulo == padrao:
         return None
     return titulo
 
@@ -82,6 +95,8 @@ class Consultation(Base):
         default=OrigemConsulta.IA_LOCAL,
         server_default=OrigemConsulta.IA_LOCAL.value,
     )
+    # escrito pelo médico quando a IA falhou ou nem recebeu áudio: sem o selo de IA e sem a verificação dela
+    laudo_a_mao = Column(Boolean, nullable=False, default=False, server_default="false")
     titulo = Column(String(TITULO_MAXIMO), nullable=True)
     clinica_origem = Column(String(120), nullable=True)
     medico_externo = Column(String(120), nullable=True)
@@ -108,6 +123,7 @@ class Consultation(Base):
             "AND tamanho_bytes IS NOT NULL AND tamanho_bytes > 0)",
             name="ck_consultations_arquivo",
         ),
+        CheckConstraint("NOT laudo_a_mao OR origem = 'ia_local'", name="ck_consultations_laudo_a_mao"),
     )
 
     @property

@@ -101,6 +101,9 @@ def test_status_fora_do_vocabulario_e_recusado_pelo_update_interno() -> None:
 
 def test_put_publico_ignora_status_transcricao_e_audio(cliente_medico: TestClient) -> None:
     consultation_id = create_consultation(cliente_medico)
+    # em processamento, o laudo enviado é só revisão: o status que vale é o do banco
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE consultations SET status = 'processando' WHERE id = :id"), {"id": consultation_id})
 
     response = cliente_medico.put(
         f"/consultations/{consultation_id}",
@@ -108,11 +111,11 @@ def test_put_publico_ignora_status_transcricao_e_audio(cliente_medico: TestClien
     )
 
     assert response.status_code == 200
-    assert response.json()["status"] == StatusConsulta.PENDENTE.value
+    assert response.json()["status"] == StatusConsulta.PROCESSANDO.value
     assert response.json()["transcricao"] is None
     assert response.json()["audio_path"] is None
     assert response.json()["laudo"] == "revisado"
-    assert status_no_banco(consultation_id) == StatusConsulta.PENDENTE.value
+    assert status_no_banco(consultation_id) == StatusConsulta.PROCESSANDO.value
 
 def laudo_e_liberacao_no_banco(consultation_id: int) -> tuple[Optional[int], Optional[object]]:
     with engine.connect() as connection:

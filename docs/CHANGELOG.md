@@ -5,6 +5,10 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ---
 
+## 2026-11-25
+
+- ✍️ **Laudo escrito à mão pelo médico.** Quando a IA falha (`erro_processamento`) ou não é usada (consulta `pendente` sem áudio), o médico dono salva o laudo pelo mesmo `PUT /consultations/{id}`, e a consulta vira laudo escrito à mão num commit só: `laudo_a_mao` true, `finalizada`, sem causa de erro nem verificação, e liberada ao paciente. Um laudo só de cabeçalhos recebe **400** "Escreva ao menos uma seção do laudo."; áudio novo num laudo escrito à mão recebe **409**. `laudo_a_mao` sai no `ConsultationResponse` e na busca; o título padrão dele é "Laudo Médico", sem gravar. Revisão `0020` (`consultations.laudo_a_mao` + CHECK `ck_consultations_laudo_a_mao`). Docs 04, 05 e 08.
+
 ## 2026-11-24
 
 - 🎙️ **A transcrição é gravada antes do laudo.** O processamento grava a transcrição assim que o Whisper termina, com a consulta ainda `processando`, e só depois chama o Gemini: a tela do laudo acende a etapa **Gerando o laudo** de verdade. Se essa gravação falhar, o Gemini não é chamado e a consulta termina em `erro_processamento` com a causa `banco`. Doc 04.

@@ -218,10 +218,13 @@ def test_resultado_traz_o_contrato_e_nunca_o_laudo_inteiro(cliente_medico: TestC
 
     assert set(corpo) == {"total", "resultados"}
     assert set(resultado) == {
-        "consultation_id", "paciente_id", "paciente_nome", "data", "origem", "titulo", "clinica_origem", "trecho",
+        "consultation_id", "paciente_id", "paciente_nome", "data", "origem", "laudo_a_mao", "titulo", "clinica_origem",
+        "trecho",
     }
     assert (resultado["consultation_id"], resultado["paciente_id"]) == (consulta_id, paciente_id)
-    assert (resultado["paciente_nome"], resultado["origem"]) == ("Maria da Busca", "importado")
+    assert (resultado["paciente_nome"], resultado["origem"], resultado["laudo_a_mao"]) == (
+        "Maria da Busca", "importado", False
+    )
     assert (resultado["titulo"], resultado["clinica_origem"]) == ("Documento externo", "Clinica Norte")
     assert frase_final not in resultado["trecho"]
     assert len(resultado["trecho"]) < len(laudo) / 2

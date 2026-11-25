@@ -4,12 +4,12 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from app.database import SessionLocal, engine
-from app.models.consultation import TITULO_PADRAO_DO_LAUDO
+from app.models.consultation import TITULO_PADRAO_DO_LAUDO, TITULO_PADRAO_DO_LAUDO_A_MAO
 from app.models.enums import StatusConsulta
 from app.schemas.consultation import ConsultationInternalUpdate, ConsultationUpdate
 from app.services.consultation import ConsultationService
 from tests.laudo_importado import importar_laudo_pdf
-from tests.test_busca import buscar, criar_laudo, criar_paciente
+from tests.test_busca import buscar, criar_paciente
 from tests.test_liberacao import criar_consulta, criar_medico, liberado_em, salvar
 
 
@@ -73,7 +73,8 @@ def test_titulo_nulo_e_ignorado_e_o_resto_do_corpo_vale(cliente_medico: TestClie
     resposta = cliente_medico.put(f"/consultations/{consulta['id']}", json={"titulo": None, "laudo": "Laudo revisado."})
 
     assert resposta.status_code == 200
-    assert (resposta.json()["titulo"], resposta.json()["laudo"]) == (TITULO_PADRAO_DO_LAUDO, "Laudo revisado.")
+    assert (resposta.json()["titulo"], resposta.json()["laudo"]) == (TITULO_PADRAO_DO_LAUDO_A_MAO, "Laudo revisado.")
+    assert titulo_gravado(consulta["id"]) is None
 
 def test_outro_medico_recebe_404_igual_ao_inexistente(cliente_medico: TestClient, cliente_outro_medico: TestClient) -> None:
     consulta = nova_consulta(cliente_medico)
@@ -138,10 +139,18 @@ def test_o_pipeline_nao_sobrescreve_o_titulo_editado() -> None:
 
     assert titulo_gravado(consulta_id) == "Consulta de retorno"
 
+# o laudo da IA já processado: em pendente sem áudio, o PUT do laudo viraria laudo escrito à mão
+def laudo_da_ia(cliente: TestClient, paciente_id: int, laudo: str) -> int:
+    consulta_id = cliente.post("/consultations/", json={"paciente_id": paciente_id}).json()["id"]
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE consultations SET status = 'finalizada' WHERE id = :id"), {"id": consulta_id})
+    assert cliente.put(f"/consultations/{consulta_id}", json={"laudo": laudo}).json()["laudo_a_mao"] is False
+    return consulta_id
+
 def test_a_busca_acha_pelo_titulo_editado_e_nunca_pelo_padrao(cliente_medico: TestClient) -> None:
     paciente_id = criar_paciente(cliente_medico)
-    editado = criar_laudo(cliente_medico, paciente_id, "Paciente com dor lombar.")
-    padrao = criar_laudo(cliente_medico, paciente_id, "Paciente com tosse seca.")
+    editado = laudo_da_ia(cliente_medico, paciente_id, "Paciente com dor lombar.")
+    padrao = laudo_da_ia(cliente_medico, paciente_id, "Paciente com tosse seca.")
 
     assert buscar(cliente_medico, "gerado")["resultados"] == []
 

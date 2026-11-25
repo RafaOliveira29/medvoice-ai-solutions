@@ -8,8 +8,8 @@ from fastapi import HTTPException, status
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from app.config import settings
-from app.exceptions import BusinessRuleError, FalhaNaIA, NotFoundError, PayloadTooLargeError
-from app.models.consultation import LAUDO_MAXIMO, Consultation, titulo_a_gravar
+from app.exceptions import BusinessRuleError, FalhaNaIA, InvalidDataError, NotFoundError, PayloadTooLargeError
+from app.models.consultation import LAUDO_MAXIMO, Consultation, tem_texto_alem_dos_cabecalhos, titulo_a_gravar
 from app.models.enums import CausaErroProcessamento, OrigemConsulta, StatusAgendamento, StatusConsulta
 from app.repositories.appointment import AppointmentRepository
 from app.repositories.consultation import ConsultationRepository
@@ -50,6 +50,8 @@ STATUS_QUE_LIBERAM_O_LAUDO = (StatusConsulta.FINALIZADA, StatusConsulta.ERRO_PRO
 HORA_DO_LAUDO_IMPORTADO = time(12)
 MENSAGEM_LAUDO_IMPORTADO_SOMENTE_LEITURA = "O laudo importado é somente leitura: o texto é o do documento de origem."
 MENSAGEM_AUDIO_EM_LAUDO_IMPORTADO = "O laudo importado não recebe áudio."
+MENSAGEM_AUDIO_EM_LAUDO_A_MAO = "O laudo escrito à mão não recebe áudio."
+MENSAGEM_LAUDO_A_MAO_VAZIO = "Escreva ao menos uma seção do laudo."
 NOME_PADRAO_DO_LAUDO = "laudo.pdf"
 
 @dataclass(frozen=True)
@@ -99,6 +101,9 @@ class ConsultationService:
         consultation = self.get_consultation_to_edit(consultation_id, usuario)
         if consultation.origem is OrigemConsulta.IMPORTADO:
             raise BusinessRuleError(MENSAGEM_AUDIO_EM_LAUDO_IMPORTADO)
+        # o laudo da IA sobrescreveria o texto do médico
+        if consultation.laudo_a_mao:
+            raise BusinessRuleError(MENSAGEM_AUDIO_EM_LAUDO_A_MAO)
         if tamanho is None or tamanho > settings.MAX_UPLOAD_BYTES:
             limite_em_mb = settings.MAX_UPLOAD_BYTES // (1024 * 1024)
             raise PayloadTooLargeError(f"O áudio passa do limite de {limite_em_mb} MB e não foi gravado.")
@@ -172,10 +177,19 @@ class ConsultationService:
     ) -> Consultation:
         db_consultation = self.get_consultation_to_edit(consultation_id, usuario)
         update_data = consultation_update.model_dump(exclude_unset=True)
+        if update_data.get("laudo") is not None and self._sem_laudo_da_ia_a_caminho(db_consultation):
+            # liberar ao paciente um laudo só de cabeçalhos seria entregar um documento vazio
+            if not tem_texto_alem_dos_cabecalhos(update_data["laudo"]):
+                raise InvalidDataError(MENSAGEM_LAUDO_A_MAO_VAZIO)
+            update_data.update(laudo_a_mao=True, status=StatusConsulta.FINALIZADA, erro_detalhe=None)
         if update_data.get("titulo", "") is None:
             del update_data["titulo"]
         elif "titulo" in update_data:
-            update_data["titulo"] = titulo_a_gravar(update_data["titulo"], db_consultation.origem)
+            update_data["titulo"] = titulo_a_gravar(
+                update_data["titulo"],
+                db_consultation.origem,
+                update_data.get("laudo_a_mao", db_consultation.laudo_a_mao),
+            )
         # a chave basta: até um laudo nulo adulteraria o documento, e o CHECK do banco o transformaria em 500
         if db_consultation.origem is OrigemConsulta.IMPORTADO and "laudo" in update_data:
             raise BusinessRuleError(MENSAGEM_LAUDO_IMPORTADO_SOMENTE_LEITURA)
@@ -198,13 +212,25 @@ class ConsultationService:
 
         return db_consultation
 
+    # sem áudio na fila nem processamento em curso, nenhum laudo da IA viria sobrescrever o texto do médico
+    @staticmethod
+    def _sem_laudo_da_ia_a_caminho(consultation: Consultation) -> bool:
+        return (
+            consultation.origem is OrigemConsulta.IA_LOCAL
+            and not consultation.laudo_a_mao
+            and (
+                consultation.status is StatusConsulta.ERRO_PROCESSAMENTO
+                or (consultation.status is StatusConsulta.PENDENTE and consultation.audio_path is None)
+            )
+        )
+
     @staticmethod
     def _libera_o_laudo(consultation: Consultation, update_data: dict[str, Any]) -> bool:
         # antes do fim do processamento a IA ainda reescreveria o laudo: liberar ali mostraria o rascunho ao paciente
         laudo = update_data.get("laudo")
         return (
             consultation.liberado_em is None
-            and consultation.status in STATUS_QUE_LIBERAM_O_LAUDO
+            and update_data.get("status", consultation.status) in STATUS_QUE_LIBERAM_O_LAUDO
             and bool(laudo and laudo.strip())
         )
 

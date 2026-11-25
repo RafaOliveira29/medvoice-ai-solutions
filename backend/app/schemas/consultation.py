@@ -79,6 +79,7 @@ class ConsultationResponse(ConsultationBase):
     erro_detalhe: Optional[CausaErroProcessamento] = None
     verificacao_laudo: Optional[VerificacaoLaudo] = None
     origem: OrigemConsulta
+    laudo_a_mao: bool = False
     titulo: Optional[str] = None
     clinica_origem: Optional[str] = None
     medico_externo: Optional[str] = None
@@ -91,7 +92,7 @@ class ConsultationResponse(ConsultationBase):
 
     @model_validator(mode="after")
     def _titulo_padrao(self) -> "ConsultationResponse":
-        self.titulo = titulo_do_laudo(self.titulo, self.origem)
+        self.titulo = titulo_do_laudo(self.titulo, self.origem, self.laudo_a_mao)
         return self
 
 # o NUL recusado aqui chegaria ao driver do banco como erro 500
@@ -105,13 +106,14 @@ class BuscaResultadoResponse(BaseModel):
     paciente_nome: str
     data: datetime
     origem: OrigemConsulta
+    laudo_a_mao: bool
     titulo: Optional[str] = None
     clinica_origem: Optional[str] = None
     trecho: str
 
     @model_validator(mode="after")
     def _titulo_padrao(self) -> "BuscaResultadoResponse":
-        self.titulo = titulo_do_laudo(self.titulo, self.origem)
+        self.titulo = titulo_do_laudo(self.titulo, self.origem, self.laudo_a_mao)
         return self
 
 class BuscaLaudosResponse(BaseModel):
