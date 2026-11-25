@@ -2,6 +2,7 @@ import argparse
 import sys
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+from enum import Enum
 from pathlib import Path
 from typing import Optional, Sequence
 
@@ -15,7 +16,14 @@ from app.database import SessionLocal
 from app.models.appointment import Appointment
 from app.models.consultation import Consultation
 from app.models.doctor_schedule import DoctorSchedule
-from app.models.enums import OrigemAgendamento, StatusAgendamento, StatusConsulta
+from app.models.enums import (
+    CausaErroProcessamento,
+    OrigemAgendamento,
+    OrigemConsulta,
+    Papel,
+    StatusAgendamento,
+    StatusConsulta,
+)
 from app.models.patient import Patient
 from app.models.user import User
 from app.repositories.user import UserRepository
@@ -28,6 +36,12 @@ DURACAO_DA_CONSULTA_MIN = 30
 DIAS_UTEIS = range(0, 5)
 TURNOS = ((time(8, 0), time(12, 0)), (time(13, 0), time(18, 0)))
 JANELAS = {(dia, inicio, fim) for dia in DIAS_UTEIS for inicio, fim in TURNOS}
+AVISO_SEM_ADMINISTRADOR = "Sem conta de administrador: rode python scripts/criar_admin.py"
+
+class Atendimento(str, Enum):
+    IA = "ia"
+    A_MAO = "a_mao"
+    FALHA = "falha"
 
 @dataclass(frozen=True)
 class FichaDaDemo:
@@ -46,6 +60,9 @@ class AgendamentoDaDemo:
     hora: time
     status: StatusAgendamento
     laudo: Optional[str] = None
+    atendimento: Atendimento = Atendimento.IA
+    titulo: Optional[str] = None
+    transcricao: Optional[str] = None
 
 @dataclass(frozen=True)
 class Resumo:
@@ -124,10 +141,55 @@ Episódios curtos, sem desmaio, relacionados a noites mal dormidas e consumo de 
 ### Conduta
 Orientada a redução de cafeína. Solicitados eletrocardiograma e holter de 24 horas. Retorno com os exames."""
 
+LAUDO_LOMBALGIA = """### Identificação
+Lúcia Mendes, 45 anos, sexo feminino.
+
+### Queixa principal
+Dor na região lombar há dez dias.
+
+### História
+Dor iniciada depois de carregar peso, pior ao final do dia e ao ficar muito tempo sentada. Sem irradiação para as pernas, sem formigamento e sem febre.
+
+### Conduta
+Analgésico e anti-inflamatório por cinco dias, compressa morna e alongamento orientado. Encaminhada à fisioterapia. Retorno se a dor persistir."""
+
+LAUDO_ARTROSE = """### Identificação
+Antônio Carlos Ribeiro, 68 anos, sexo masculino.
+
+### Queixa principal
+Dor no joelho direito ao caminhar.
+
+### História
+Dor há seis meses, pior ao subir escadas e no início da manhã, com rigidez que melhora em poucos minutos. Sem trauma recente.
+
+### Conduta
+Solicitada radiografia do joelho. Orientados analgésico nas crises, perda de peso e fortalecimento muscular. Retorno com o exame."""
+
+LAUDO_ARRITMIA = """### Identificação
+Sérgio Almeida, 73 anos, sexo masculino.
+
+### Queixa principal
+Retorno de acompanhamento de fibrilação atrial.
+
+### História
+Em uso de anticoagulante e betabloqueador, sem sangramentos. Nega palpitações e tontura desde a última consulta.
+
+### Conduta
+Mantidas as medicações. Solicitados exames de sangue de controle. Retorno em quatro meses."""
+
+TRANSCRICAO_CANSACO = (
+    "Doutora, eu venho sentindo um cansaço quando subo escada, e às vezes o coração dispara. "
+    "Começou faz uns dois meses. Não desmaiei, não tenho dor no peito. Minha mãe tem pressão alta. "
+    "Vamos fazer um eletrocardiograma e um ecocardiograma, e você volta com os resultados."
+)
+
 AGENDAMENTOS = (
     AgendamentoDaDemo(1, EMAIL_DA_CLINICA, JOAO, -1, time(9, 0), StatusAgendamento.REALIZADO, LAUDO_DIABETES),
     AgendamentoDaDemo(2, EMAIL_DA_CLINICA, BEATRIZ, -1, time(10, 0), StatusAgendamento.FALTOU),
-    AgendamentoDaDemo(3, EMAIL_DA_CARDIOLOGISTA, PAULO, -1, time(14, 0), StatusAgendamento.REALIZADO, LAUDO_HIPERTENSAO),
+    AgendamentoDaDemo(
+        3, EMAIL_DA_CARDIOLOGISTA, PAULO, -1, time(14, 0), StatusAgendamento.REALIZADO, LAUDO_HIPERTENSAO,
+        titulo="Ajuste da losartana",
+    ),
     AgendamentoDaDemo(4, EMAIL_DA_CARDIOLOGISTA, SERGIO, -1, time(15, 0), StatusAgendamento.CANCELADO),
     AgendamentoDaDemo(5, EMAIL_DA_CLINICA, MARIANA, 0, time(8, 0), StatusAgendamento.REALIZADO, LAUDO_RINITE),
     AgendamentoDaDemo(6, EMAIL_DA_CLINICA, ANTONIO, 0, time(8, 30), StatusAgendamento.FALTOU),
@@ -140,6 +202,24 @@ AGENDAMENTOS = (
     AgendamentoDaDemo(13, EMAIL_DA_CLINICA, ANTONIO, 1, time(9, 0), StatusAgendamento.AGENDADO),
     AgendamentoDaDemo(14, EMAIL_DA_CLINICA, LUCIA, 1, time(15, 0), StatusAgendamento.AGENDADO),
     AgendamentoDaDemo(15, EMAIL_DA_CARDIOLOGISTA, CAMILA, 2, time(14, 0), StatusAgendamento.AGENDADO),
+    AgendamentoDaDemo(
+        16, EMAIL_DA_CLINICA, LUCIA, -2, time(11, 0), StatusAgendamento.REALIZADO, LAUDO_LOMBALGIA,
+        atendimento=Atendimento.A_MAO,
+    ),
+    AgendamentoDaDemo(
+        17, EMAIL_DA_CARDIOLOGISTA, BEATRIZ, 0, time(11, 30), StatusAgendamento.REALIZADO,
+        atendimento=Atendimento.FALHA, transcricao=TRANSCRICAO_CANSACO,
+    ),
+    AgendamentoDaDemo(18, EMAIL_DA_CLINICA, ANTONIO, -10, time(10, 0), StatusAgendamento.REALIZADO, LAUDO_ARTROSE),
+    AgendamentoDaDemo(19, EMAIL_DA_CARDIOLOGISTA, SERGIO, -7, time(9, 0), StatusAgendamento.REALIZADO, LAUDO_ARRITMIA),
+    AgendamentoDaDemo(20, EMAIL_DA_CLINICA, MARIANA, -4, time(14, 0), StatusAgendamento.FALTOU),
+    AgendamentoDaDemo(21, EMAIL_DA_CARDIOLOGISTA, CAMILA, -3, time(16, 30), StatusAgendamento.CANCELADO),
+    AgendamentoDaDemo(22, EMAIL_DA_CLINICA, JOAO, 3, time(10, 30), StatusAgendamento.AGENDADO),
+    AgendamentoDaDemo(23, EMAIL_DA_CARDIOLOGISTA, PAULO, 4, time(8, 30), StatusAgendamento.CONFIRMADO),
+    AgendamentoDaDemo(24, EMAIL_DA_CLINICA, LUCIA, 6, time(13, 30), StatusAgendamento.AGENDADO),
+    AgendamentoDaDemo(25, EMAIL_DA_CARDIOLOGISTA, SERGIO, 8, time(11, 0), StatusAgendamento.AGENDADO),
+    AgendamentoDaDemo(26, EMAIL_DA_CARDIOLOGISTA, CAMILA, 10, time(15, 0), StatusAgendamento.AGENDADO),
+    AgendamentoDaDemo(27, EMAIL_DA_CLINICA, MARIANA, 12, time(9, 30), StatusAgendamento.AGENDADO),
 )
 
 def dia_util(ancora: date, deslocamento: int) -> date:
@@ -205,17 +285,30 @@ def _marcados(db: Session) -> dict[str, Appointment]:
     db.flush()
     return {linha.observacao: linha for linha in linhas}
 
-def _consulta_do_laudo(
-    db: Session, atual: Optional[Consultation], paciente: Patient, medica: User, inicio: datetime, fim: datetime, laudo: str
+def _consulta_do_atendimento(
+    db: Session,
+    atual: Optional[Consultation],
+    item: AgendamentoDaDemo,
+    paciente: Patient,
+    medica: User,
+    inicio: datetime,
+    fim: datetime,
 ) -> Consultation:
+    # a falha é a do Gemini depois do Whisper: fica a transcrição, sem laudo e fora do portal, à espera do texto da médica
+    falhou = item.atendimento is Atendimento.FALHA
     consulta = atual or Consultation()
     consulta.paciente_id = paciente.id
     consulta.medico_id = medica.id
     consulta.data = inicio
-    consulta.laudo = laudo
-    consulta.status = StatusConsulta.FINALIZADA
-    consulta.erro_detalhe = None
-    consulta.liberado_em = fim
+    consulta.origem = OrigemConsulta.IA_LOCAL
+    consulta.titulo = item.titulo
+    consulta.transcricao = item.transcricao
+    consulta.laudo = item.laudo
+    consulta.laudo_a_mao = item.atendimento is Atendimento.A_MAO
+    consulta.verificacao_laudo = None
+    consulta.status = StatusConsulta.ERRO_PROCESSAMENTO if falhou else StatusConsulta.FINALIZADA
+    consulta.erro_detalhe = CausaErroProcessamento.LAUDO if falhou else None
+    consulta.liberado_em = None if falhou else fim
     if atual is None:
         db.add(consulta)
     db.flush()
@@ -234,9 +327,10 @@ def _gravar_agendamentos(
         fim = inicio + timedelta(minutes=DURACAO_DA_CONSULTA_MIN)
         agendamento = marcados.get(marcador) or Appointment(observacao=marcador)
         vinculada = db.get(Consultation, agendamento.consultation_id) if agendamento.consultation_id else None
-        if vinculada is not None and item.laudo is None:
+        realizado = item.status is StatusAgendamento.REALIZADO
+        if vinculada is not None and not realizado:
             consultas_de_ensaio += 1
-        consulta = _consulta_do_laudo(db, vinculada, paciente, medica, inicio, fim, item.laudo) if item.laudo else None
+        consulta = _consulta_do_atendimento(db, vinculada, item, paciente, medica, inicio, fim) if realizado else None
         cancelado = item.status is StatusAgendamento.CANCELADO
         agendamento.medico_id = medica.id
         agendamento.paciente_id = paciente.id
@@ -275,6 +369,11 @@ def semear(db: Session, ancora: date) -> Resumo:
         raise
     return Resumo(criadas, len(AGENDAMENTOS), consultas_de_ensaio)
 
+def tem_administrador_ativo(db: Session) -> bool:
+    return (
+        db.query(User.id).filter(User.role == Papel.ADMINISTRADOR, User.is_active.is_(True)).first() is not None
+    )
+
 def criar_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Carrega os dados da demonstração, sem criar conta nem pedir senha.")
     parser.add_argument("--dia", type=date.fromisoformat, help="dia útil da demonstração, AAAA-MM-DD (padrão: hoje)")
@@ -288,10 +387,13 @@ def main(argumentos: Optional[Sequence[str]] = None) -> int:
         except SeedRecusado as erro:
             print(erro)
             return 1
+        sem_administrador = not tem_administrador_ativo(db)
     print(
         f"Demonstração pronta para {dia:%d/%m/%Y}: {resumo.agendamentos} agendamentos, "
         f"{resumo.pacientes_criados} fichas novas, {resumo.consultas_de_ensaio} consultas de ensaio mantidas no histórico."
     )
+    if sem_administrador:
+        print(AVISO_SEM_ADMINISTRADOR)
     return 0
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from app.database import SessionLocal, engine
 from app.main import app
-from app.models.enums import Papel
+from app.models.enums import Papel, StatusAgendamento
 from app.models.user import User
 from app.repositories.user import UserRepository
 from app.services import appointment as appointment_service
@@ -22,6 +22,11 @@ SEXTA = date(2026, 11, 6)
 SEGUNDA_SEGUINTE = date(2026, 11, 9)
 SABADO = date(2026, 11, 7)
 STATUS_DO_ROTEIRO = {f"seed-demo:{item.marcador:02d}": item.status.value for item in seed_demo.AGENDAMENTOS}
+REALIZADOS = [item for item in seed_demo.AGENDAMENTOS if item.status is StatusAgendamento.REALIZADO]
+COM_LAUDO = [item for item in REALIZADOS if item.atendimento is not seed_demo.Atendimento.FALHA]
+MARCADOR_A_MAO = 16
+MARCADOR_DA_FALHA = 17
+MARCADOR_DO_TITULO = 3
 
 def escalar(comando_sql: str, **parametros: object) -> Any:
     with engine.connect() as conexao:
@@ -47,6 +52,15 @@ def rodar(dia: date = SEXTA) -> seed_demo.Resumo:
 
 def id_do_marcado(marcador: int) -> int:
     return escalar("SELECT id FROM appointments WHERE observacao = :m", m=f"seed-demo:{marcador:02d}")
+
+def consulta_do_marcado(marcador: int) -> int:
+    return escalar("SELECT consultation_id FROM appointments WHERE id = :id", id=id_do_marcado(marcador))
+
+def ficha_de(email: str) -> int:
+    return escalar("SELECT id FROM patients WHERE email = :email", email=email)
+
+def dias_com_agendamento() -> set[date]:
+    return {linha.inicio.astimezone(FUSO).date() for linha in linhas("SELECT inicio FROM appointments")}
 
 def status_dos_marcados() -> dict[str, str]:
     return {linha.observacao: linha.status for linha in linhas("SELECT observacao, status FROM appointments")}
@@ -134,13 +148,13 @@ def test_cria_a_carga_com_os_cinco_estados_e_nao_cria_conta(contas: dict[str, in
 
     resumo = rodar()
 
-    assert resumo == seed_demo.Resumo(pacientes_criados=8, agendamentos=15, consultas_de_ensaio=0)
+    assert resumo == seed_demo.Resumo(pacientes_criados=8, agendamentos=27, consultas_de_ensaio=0)
     assert contagens() == {
         "users": usuarios_antes,
         "patients": 8,
-        "appointments": 15,
+        "appointments": 27,
         "doctor_schedules": 20,
-        "consultations": 4,
+        "consultations": 8,
     }
     assert set(status_dos_marcados().values()) == {"agendado", "confirmado", "realizado", "cancelado", "faltou"}
     assert status_dos_marcados() == STATUS_DO_ROTEIRO
@@ -153,7 +167,7 @@ def test_rodar_duas_vezes_nao_duplica_nem_troca_os_ids(contas: dict[str, int]) -
 
     resumo = rodar()
 
-    assert resumo == seed_demo.Resumo(pacientes_criados=0, agendamentos=15, consultas_de_ensaio=0)
+    assert resumo == seed_demo.Resumo(pacientes_criados=0, agendamentos=27, consultas_de_ensaio=0)
     assert contagens() == contagens_antes
     assert linhas("SELECT id, observacao, consultation_id FROM appointments ORDER BY id") == ids_antes
     assert linhas("SELECT id FROM doctor_schedules ORDER BY id") == janelas_antes
@@ -166,7 +180,7 @@ def test_a_agenda_de_hoje_tem_quatro_ou_mais_cartoes_em_estados_diferentes(conta
     assert len(cartoes) >= 4
     assert len({cartao["status"] for cartao in cartoes}) >= 4
 
-def test_cada_medica_ve_so_a_propria_agenda_e_os_pacientes_sao_distintos(contas: dict[str, int], logar: Any) -> None:
+def test_cada_medica_ve_so_a_propria_agenda(contas: dict[str, int], logar: Any) -> None:
     rodar()
     semana = {"data_inicio": (SEXTA - timedelta(days=1)).isoformat(), "data_fim": (SEXTA + timedelta(days=4)).isoformat()}
 
@@ -175,34 +189,145 @@ def test_cada_medica_ve_so_a_propria_agenda_e_os_pacientes_sao_distintos(contas:
 
     assert {item["medico_id"] for item in da_clinica} == {contas[EMAIL_DA_CLINICA]}
     assert {item["medico_id"] for item in da_cardiologista} == {contas[EMAIL_DA_CARDIOLOGISTA]}
-    assert {item["paciente_id"] for item in da_clinica}.isdisjoint({item["paciente_id"] for item in da_cardiologista})
-    assert len(da_clinica) + len(da_cardiologista) == 15
+    assert len(da_clinica) + len(da_cardiologista) == len(
+        [item for item in seed_demo.AGENDAMENTOS if -1 <= item.dias_uteis <= 2]
+    )
 
 def test_nomes_sem_cara_de_teste_e_laudos_com_as_quatro_secoes(contas: dict[str, int]) -> None:
     rodar()
     nomes = [linha.name for linha in linhas("SELECT name FROM patients")]
-    laudos = [linha.laudo for linha in linhas("SELECT laudo FROM consultations")]
+    laudos = [linha.laudo for linha in linhas("SELECT laudo FROM consultations WHERE laudo IS NOT NULL")]
 
-    assert len(laudos) == 4
+    assert len(laudos) == len(COM_LAUDO) == 7
     assert not [nome for nome in nomes if re.search(r"teste|\d", nome, re.IGNORECASE)]
     for laudo in laudos:
         assert re.findall(r"^### (.+)$", laudo, re.MULTILINE) == ["Identificação", "Queixa principal", "História", "Conduta"]
 
-def test_cada_realizado_tem_consulta_finalizada_e_os_outros_nao_tem(contas: dict[str, int]) -> None:
+def test_cada_realizado_tem_consulta_e_os_outros_nao_tem(contas: dict[str, int]) -> None:
     rodar()
 
     resultado = linhas(
-        "SELECT a.status, a.medico_id AS agenda, c.status AS consulta, c.medico_id, c.paciente_id, a.paciente_id AS ficha, "
-        "c.data, a.inicio, c.liberado_em FROM appointments a LEFT JOIN consultations c ON c.id = a.consultation_id"
+        "SELECT a.observacao, a.status, a.medico_id AS agenda, c.status AS consulta, c.medico_id, c.paciente_id, "
+        "a.paciente_id AS ficha, c.data, a.inicio, c.liberado_em "
+        "FROM appointments a LEFT JOIN consultations c ON c.id = a.consultation_id"
     )
 
     for linha in resultado:
-        if linha.status == "realizado":
+        if linha.observacao == f"seed-demo:{MARCADOR_DA_FALHA}":
+            assert (linha.status, linha.consulta, linha.liberado_em) == ("realizado", "erro_processamento", None)
+        elif linha.status == "realizado":
             assert linha.consulta == "finalizada"
-            assert (linha.medico_id, linha.paciente_id, linha.data) == (linha.agenda, linha.ficha, linha.inicio)
             assert linha.liberado_em is not None
         else:
             assert linha.consulta is None
+        if linha.status == "realizado":
+            assert (linha.medico_id, linha.paciente_id, linha.data) == (linha.agenda, linha.ficha, linha.inicio)
+
+def test_o_roteiro_e_coerente_com_o_estado_de_cada_atendimento() -> None:
+    for item in seed_demo.AGENDAMENTOS:
+        if item.status is not StatusAgendamento.REALIZADO:
+            assert (item.laudo, item.atendimento, item.transcricao) == (None, seed_demo.Atendimento.IA, None)
+        elif item.atendimento is seed_demo.Atendimento.FALHA:
+            assert item.laudo is None and item.transcricao
+        else:
+            assert item.laudo
+
+def test_o_laudo_a_mao_tem_a_marca_e_aparece_no_portal(contas: dict[str, int], cliente_paciente: TestClient) -> None:
+    rodar()
+    consulta = consulta_do_marcado(MARCADOR_A_MAO)
+    vincular_conta_do_paciente(ficha_de(seed_demo.LUCIA))
+
+    linha = linhas(
+        "SELECT origem, status, laudo_a_mao, erro_detalhe, verificacao_laudo, liberado_em FROM consultations WHERE id = :id",
+        id=consulta,
+    )[0]
+    portal = cliente_paciente.get("/me/consultations").json()
+
+    assert (linha.origem, linha.status, linha.laudo_a_mao) == ("ia_local", "finalizada", True)
+    assert (linha.erro_detalhe, linha.verificacao_laudo) == (None, None)
+    assert linha.liberado_em is not None
+    assert [(item["laudo"], item["titulo"]) for item in portal] == [(seed_demo.LAUDO_LOMBALGIA, "Laudo Médico")]
+
+def test_a_falha_da_ia_espera_o_laudo_a_mao_e_nao_vai_ao_portal(
+    contas: dict[str, int], logar: Any, cliente_paciente: TestClient
+) -> None:
+    rodar()
+    consulta = consulta_do_marcado(MARCADOR_DA_FALHA)
+    vincular_conta_do_paciente(ficha_de(seed_demo.BEATRIZ))
+
+    detalhe = logar(EMAIL_DA_CARDIOLOGISTA).get(f"/consultations/{consulta}").json()
+    portal = cliente_paciente.get("/me/consultations").json()
+
+    assert (detalhe["origem"], detalhe["status"], detalhe["erro_detalhe"]) == ("ia_local", "erro_processamento", "laudo")
+    assert (detalhe["laudo"], detalhe["laudo_a_mao"], detalhe["liberado_em"]) == (None, False, None)
+    assert detalhe["transcricao"] == seed_demo.TRANSCRICAO_CANSACO
+    assert portal == []
+
+def test_o_titulo_editado_e_achado_pela_busca(contas: dict[str, int], logar: Any) -> None:
+    rodar()
+
+    corpo = logar(EMAIL_DA_CARDIOLOGISTA).get("/consultations/busca", params={"termo": "losartana"}).json()
+
+    assert [(item["consultation_id"], item["titulo"]) for item in corpo["resultados"]] == [
+        (consulta_do_marcado(MARCADOR_DO_TITULO), "Ajuste da losartana")
+    ]
+
+def test_o_ensaio_escreve_a_mao_na_falha_e_rodar_de_novo_volta_a_falha(contas: dict[str, int], logar: Any) -> None:
+    rodar()
+    consulta = consulta_do_marcado(MARCADOR_DA_FALHA)
+    escrita = logar(EMAIL_DA_CARDIOLOGISTA).put(
+        f"/consultations/{consulta}", json={"laudo": "### Conduta\nEletrocardiograma e ecocardiograma.", "titulo": "Cansaço"}
+    )
+    contagens_antes = contagens()
+
+    resumo = rodar()
+
+    assert escrita.status_code == 200
+    assert (escrita.json()["status"], escrita.json()["laudo_a_mao"]) == ("finalizada", True)
+    assert resumo.consultas_de_ensaio == 0
+    assert contagens() == contagens_antes
+    assert consulta_do_marcado(MARCADOR_DA_FALHA) == consulta
+    assert linhas(
+        "SELECT status, erro_detalhe, laudo, laudo_a_mao, liberado_em, titulo FROM consultations WHERE id = :id", id=consulta
+    ) == [("erro_processamento", "laudo", None, False, None, None)]
+
+@pytest.mark.parametrize("ancora", [SEXTA, SEGUNDA_SEGUINTE, SEGUNDA_SEGUINTE + timedelta(days=2)])
+def test_a_semana_da_ancora_tem_agendamento_em_todo_dia_util(contas: dict[str, int], ancora: date) -> None:
+    rodar(ancora)
+    segunda = ancora - timedelta(days=ancora.weekday())
+
+    assert {segunda + timedelta(days=dia) for dia in seed_demo.DIAS_UTEIS} <= dias_com_agendamento()
+
+def test_o_mes_da_ancora_tem_agendamentos_em_tres_semanas_ou_mais(contas: dict[str, int]) -> None:
+    rodar()
+
+    semanas = {dia.isocalendar().week for dia in dias_com_agendamento() if (dia.year, dia.month) == (SEXTA.year, SEXTA.month)}
+
+    assert len(semanas) >= 3
+
+def test_sem_administrador_avisa_e_segue(contas: dict[str, int], capsys: pytest.CaptureFixture[str]) -> None:
+    codigo = seed_demo.main(["--dia", SEXTA.isoformat()])
+
+    assert codigo == 0
+    assert seed_demo.AVISO_SEM_ADMINISTRADOR in capsys.readouterr().out
+    assert contagens()["appointments"] == 27
+
+def test_com_administrador_ativo_nao_avisa(
+    contas: dict[str, int], cliente_admin: TestClient, capsys: pytest.CaptureFixture[str]
+) -> None:
+    codigo = seed_demo.main(["--dia", SEXTA.isoformat()])
+
+    assert codigo == 0
+    assert seed_demo.AVISO_SEM_ADMINISTRADOR not in capsys.readouterr().out
+
+def test_administrador_inativo_conta_como_ausente(
+    contas: dict[str, int], cliente_admin: TestClient, capsys: pytest.CaptureFixture[str]
+) -> None:
+    executar("UPDATE users SET is_active = false WHERE role = 'administrador'")
+
+    seed_demo.main(["--dia", SEXTA.isoformat()])
+
+    assert seed_demo.AVISO_SEM_ADMINISTRADOR in capsys.readouterr().out
 
 def test_todo_agendamento_cai_na_grade_de_trinta_minutos_das_janelas(contas: dict[str, int]) -> None:
     rodar()
@@ -277,6 +402,7 @@ def test_rodar_de_novo_reseta_o_ensaio_e_mantem_a_consulta_criada_nele(contas: d
     ).json()["id"]
     consulta_do_roteiro = escalar("SELECT consultation_id FROM appointments WHERE id = :id", id=id_do_marcado(5))
     medica.put(f"/consultations/{consulta_do_roteiro}", json={"laudo": "### Identificação\nEditado no ensaio."})
+    executar("UPDATE consultations SET verificacao_laudo = '{\"ok\": true}' WHERE id = :id", id=consulta_do_roteiro)
 
     resumo = rodar()
 
@@ -286,6 +412,7 @@ def test_rodar_de_novo_reseta_o_ensaio_e_mantem_a_consulta_criada_nele(contas: d
     assert escalar("SELECT cancelado_em FROM appointments WHERE id = :id", id=id_do_marcado(9)) is None
     assert escalar("SELECT count(*) FROM consultations WHERE id = :id", id=atendida) == 1
     assert escalar("SELECT laudo FROM consultations WHERE id = :id", id=consulta_do_roteiro) == seed_demo.LAUDO_RINITE
+    assert escalar("SELECT verificacao_laudo FROM consultations WHERE id = :id", id=consulta_do_roteiro) is None
 
 def test_consulta_do_roteiro_apagada_no_ensaio_volta(contas: dict[str, int], logar: Any) -> None:
     rodar()
@@ -294,7 +421,7 @@ def test_consulta_do_roteiro_apagada_no_ensaio_volta(contas: dict[str, int], log
 
     rodar()
 
-    assert contagens()["consultations"] == 4
+    assert contagens()["consultations"] == len(REALIZADOS)
     assert escalar("SELECT consultation_id FROM appointments WHERE id = :id", id=id_do_marcado(5)) is not None
 
 def test_agendamento_manual_no_horario_recusa_e_desfaz_tudo(

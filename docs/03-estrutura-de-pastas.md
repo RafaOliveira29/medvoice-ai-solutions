@@ -1,6 +1,6 @@
 # 03 — Estrutura de Pastas
 
-**Última atualização:** 2026-11-24
+**Última atualização:** 2026-11-25
 
 ---
 
@@ -45,7 +45,7 @@ Fora de `app/`, na própria pasta `backend/`:
 | Pasta / Arquivo | Camada | Papel (analogia) |
 |-----------------|--------|------------------|
 | `alembic/` + `alembic.ini` | Migrações | O "livro de obras" do banco: cada arquivo em `alembic/versions/` é uma revisão numerada do schema (a `0001_baseline` reproduz o banco da parte 1), aplicada com `alembic upgrade head` (a mais recente, `0016_papel_administrador`, acrescenta o papel de administrador ao CHECK de `users.role`) |
-| `scripts/` | Linha de comando | As "chaves de abertura": `criar_usuario.py` cria as duas médicas e a recepcionista da demonstração, pedindo a senha sem mostrá-la (`getpass`) e sem duplicar quem já existe; `criar_admin.py` cria a conta de administrador, com nome e e-mail digitados e a senha por `getpass` duas vezes (não há rota que crie administrador); `seed_demo.py` carrega os dados da demonstração (janelas, fichas fictícias, agendamentos nos cinco estados e laudos), sem criar conta, e rodá-lo de novo não duplica: reseta o ensaio; `enviar_email_teste.py` manda um e-mail de teste com a configuração do `.env`, sem mostrar login nem chave SMTP; `avaliar_laudo.py` compara o prompt antigo do laudo com o novo nas transcrições fictícias, com a cota de chamadas ao Gemini guardada fora do repositório |
+| `scripts/` | Linha de comando | As "chaves de abertura": `criar_usuario.py` cria as duas médicas e a recepcionista da demonstração, pedindo a senha sem mostrá-la (`getpass`) e sem duplicar quem já existe; `criar_admin.py` cria a conta de administrador, com nome e e-mail digitados e a senha por `getpass` duas vezes (não há rota que crie administrador); `seed_demo.py` carrega os dados da demonstração (janelas, fichas fictícias, agendamentos nos cinco estados espalhados de duas semanas antes a duas depois do dia, para as visões Dia, Semana e Mês, e laudos da IA, um laudo escrito à mão, uma falha da IA à espera do laudo à mão e um título editado), sem criar conta, e rodá-lo de novo não duplica: reseta o ensaio; sem administrador ativo, avisa para rodar o `criar_admin.py` e segue; `enviar_email_teste.py` manda um e-mail de teste com a configuração do `.env`, sem mostrar login nem chave SMTP; `avaliar_laudo.py` compara o prompt antigo do laudo com o novo nas transcrições fictícias, com a cota de chamadas ao Gemini guardada fora do repositório |
 | `avaliacao/` | Avaliação do laudo | O "banco de provas" do prompt: `casos.json` (10 transcrições fictícias com o gabarito), `metricas.py` (formato, fatos cobertos, invenções, ausências e números sem apoio), `cota.py` (o teto de 40 chamadas), `rodada.py` e `prompt_antigo.py` (o prompt de antes, para repetir a comparação); usada pelo `scripts/avaliar_laudo.py`, fora da suíte ([09-avaliacao-do-laudo.md](09-avaliacao-do-laudo.md)) |
 | `tests/` + `pytest.ini` | Testes | O "ensaio geral": `pytest -q` roda a suíte contra um banco `medvoice_test` próprio, recriado a cada execução (`tests/conftest.py`). O administrador tem três arquivos próprios: `test_criar_admin.py` (o script), `test_admin_contas.py` (a gestão de contas) e `test_admin_pacientes_e_painel.py` (o cadastro de pacientes aberto a ele e o painel só com contagens) |
 
