@@ -92,7 +92,7 @@ class ConsultationResponse(ConsultationBase):
 
     @model_validator(mode="after")
     def _titulo_padrao(self) -> "ConsultationResponse":
-        self.titulo = titulo_do_laudo(self.titulo, self.origem, self.laudo_a_mao)
+        self.titulo = titulo_do_laudo(self.titulo, self.origem, self.laudo_a_mao, self.laudo is not None)
         return self
 
 # o NUL recusado aqui chegaria ao driver do banco como erro 500
@@ -113,7 +113,8 @@ class BuscaResultadoResponse(BaseModel):
 
     @model_validator(mode="after")
     def _titulo_padrao(self) -> "BuscaResultadoResponse":
-        self.titulo = titulo_do_laudo(self.titulo, self.origem, self.laudo_a_mao)
+        # sem título gravado, a consulta da IA só casa com a busca pelo texto do laudo: ele existe
+        self.titulo = titulo_do_laudo(self.titulo, self.origem, self.laudo_a_mao, True)
         return self
 
 class BuscaLaudosResponse(BaseModel):
