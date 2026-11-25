@@ -827,3 +827,47 @@ def test_0019_leva_as_8_especialidades_para_a_tabela_sem_tocar_as_contas_e_desce
         nome = conexao.execute(text("SELECT name FROM specialties WHERE code = 'clinica_geral'")).scalar_one()
     assert nome == "Clínica geral"
     assert especialidades_das_contas(banco_de_migracao.engine) == antes
+
+def coluna_laudo_a_mao(engine: Engine) -> Optional[tuple[str, str, str]]:
+    with engine.connect() as conexao:
+        linha = conexao.execute(
+            text(
+                "SELECT data_type, is_nullable, column_default FROM information_schema.columns "
+                "WHERE table_name = 'consultations' AND column_name = 'laudo_a_mao'"
+            )
+        ).first()
+    return tuple(linha) if linha else None
+
+def test_0020_marca_as_consultas_existentes_como_da_ia_e_desce_e_sobe(banco_de_migracao: BancoDeMigracao) -> None:
+    banco_de_migracao.subir("0019")
+    with banco_de_migracao.engine.begin() as conexao:
+        medico_id = inserir_medico(conexao, "medica@teste.com", "000077-SP", ativo=True)
+        paciente_id = inserir(conexao, "patients", name="Paciente")
+        consulta_id = inserir(
+            conexao, "consultations", paciente_id=paciente_id, medico_id=medico_id, status="finalizada", laudo="Laudo"
+        )
+        importado_id = inserir(
+            conexao, "consultations", paciente_id=paciente_id, medico_id=medico_id, status="finalizada",
+            laudo="Documento", origem="importado", titulo="Externo", clinica_origem="Clinica", data_documento="2026-01-15",
+        )
+
+    banco_de_migracao.subir("0020")
+    assert coluna_laudo_a_mao(banco_de_migracao.engine) == ("boolean", "NO", "false")
+    with banco_de_migracao.engine.begin() as conexao:
+        marcas = list(conexao.execute(text("SELECT laudo_a_mao FROM consultations ORDER BY id")).scalars())
+        conexao.execute(text("UPDATE consultations SET laudo_a_mao = true WHERE id = :id"), {"id": consulta_id})
+    assert marcas == [False, False]
+    with pytest.raises(IntegrityError, match="ck_consultations_laudo_a_mao"), banco_de_migracao.engine.begin() as conexao:
+        conexao.execute(text("UPDATE consultations SET laudo_a_mao = true WHERE id = :id"), {"id": importado_id})
+
+    banco_de_migracao.descer("0019")
+    assert coluna_laudo_a_mao(banco_de_migracao.engine) is None
+    with banco_de_migracao.engine.connect() as conexao:
+        laudos = list(conexao.execute(text("SELECT laudo FROM consultations ORDER BY id")).scalars())
+    assert laudos == ["Laudo", "Documento"]
+
+    banco_de_migracao.subir("0020")
+    assert coluna_laudo_a_mao(banco_de_migracao.engine) == ("boolean", "NO", "false")
+    with banco_de_migracao.engine.connect() as conexao:
+        marcas = list(conexao.execute(text("SELECT laudo_a_mao FROM consultations ORDER BY id")).scalars())
+    assert marcas == [False, False]
