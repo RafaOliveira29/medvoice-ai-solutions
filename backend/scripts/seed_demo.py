@@ -192,20 +192,59 @@ TRANSCRICAO_CANSACO = (
     "Vamos fazer um eletrocardiograma e um ecocardiograma, e você volta com os resultados."
 )
 
+TRANSCRICAO_DIABETES = (
+    "Estou tomando a metformina certinho faz dois anos, doutora, mas a dieta desandou nesses últimos meses. "
+    "Não tive tremedeira nem suor frio. Vamos manter o remédio, pedir a hemoglobina glicada e você volta em três meses."
+)
+
+TRANSCRICAO_HIPERTENSAO = (
+    "Medi a pressão em casa essa semana e deu acima do normal quase todo dia. Tomo a losartana faz oito anos. "
+    "Sem dor no peito e sem falta de ar. Vou aumentar a dose, pedir um eletrocardiograma e você reduz o sal."
+)
+
+TRANSCRICAO_RINITE = (
+    "Faz umas três semanas que eu acordo espirrando e com o nariz escorrendo, e piora com poeira. "
+    "Não tive febre. Vamos fazer lavagem com soro e usar um corticoide no nariz por trinta dias."
+)
+
+TRANSCRICAO_PALPITACAO = (
+    "De vez em quando o coração acelera do nada, principalmente quando durmo mal ou exagero no café. "
+    "Nunca desmaiei. Vamos cortar a cafeína e fazer um eletrocardiograma e um holter de vinte e quatro horas."
+)
+
+TRANSCRICAO_ARTROSE = (
+    "O joelho direito dói quando eu caminho, e subir escada ficou difícil. De manhã ele fica duro, mas solta logo. "
+    "Vamos fazer uma radiografia, e o senhor começa o fortalecimento e toma o analgésico só na crise."
+)
+
+TRANSCRICAO_ARRITMIA = (
+    "Continuo com o anticoagulante e o remédio do coração, não tive sangramento nenhum. "
+    "Também não senti mais o coração disparado nem tontura. Mantemos tudo, pedimos os exames de sangue e retorno em quatro meses."
+)
+
 AGENDAMENTOS = (
-    AgendamentoDaDemo(1, EMAIL_DA_CLINICA, JOAO, -1, time(9, 0), StatusAgendamento.REALIZADO, LAUDO_DIABETES),
+    AgendamentoDaDemo(
+        1, EMAIL_DA_CLINICA, JOAO, -1, time(9, 0), StatusAgendamento.REALIZADO, LAUDO_DIABETES,
+        transcricao=TRANSCRICAO_DIABETES,
+    ),
     AgendamentoDaDemo(2, EMAIL_DA_CLINICA, BEATRIZ, -1, time(10, 0), StatusAgendamento.FALTOU),
     AgendamentoDaDemo(
         3, EMAIL_DA_CARDIOLOGISTA, PAULO, -1, time(14, 0), StatusAgendamento.REALIZADO, LAUDO_HIPERTENSAO,
-        titulo="Ajuste da losartana",
+        titulo="Ajuste da losartana", transcricao=TRANSCRICAO_HIPERTENSAO,
     ),
     AgendamentoDaDemo(4, EMAIL_DA_CARDIOLOGISTA, SERGIO, -1, time(15, 0), StatusAgendamento.CANCELADO),
-    AgendamentoDaDemo(5, EMAIL_DA_CLINICA, MARIANA, 0, time(8, 0), StatusAgendamento.REALIZADO, LAUDO_RINITE),
+    AgendamentoDaDemo(
+        5, EMAIL_DA_CLINICA, MARIANA, 0, time(8, 0), StatusAgendamento.REALIZADO, LAUDO_RINITE,
+        transcricao=TRANSCRICAO_RINITE,
+    ),
     AgendamentoDaDemo(6, EMAIL_DA_CLINICA, ANTONIO, 0, time(8, 30), StatusAgendamento.FALTOU),
     AgendamentoDaDemo(7, EMAIL_DA_CLINICA, LUCIA, 0, time(9, 0), StatusAgendamento.CANCELADO),
     AgendamentoDaDemo(8, EMAIL_DA_CLINICA, BEATRIZ, 0, time(15, 0), StatusAgendamento.CONFIRMADO),
     AgendamentoDaDemo(9, EMAIL_DA_CLINICA, JOAO, 0, time(15, 30), StatusAgendamento.AGENDADO),
-    AgendamentoDaDemo(10, EMAIL_DA_CARDIOLOGISTA, CAMILA, 0, time(9, 30), StatusAgendamento.REALIZADO, LAUDO_PALPITACAO),
+    AgendamentoDaDemo(
+        10, EMAIL_DA_CARDIOLOGISTA, CAMILA, 0, time(9, 30), StatusAgendamento.REALIZADO, LAUDO_PALPITACAO,
+        transcricao=TRANSCRICAO_PALPITACAO,
+    ),
     AgendamentoDaDemo(11, EMAIL_DA_CARDIOLOGISTA, PAULO, 0, time(10, 30), StatusAgendamento.CONFIRMADO),
     AgendamentoDaDemo(12, EMAIL_DA_CARDIOLOGISTA, SERGIO, 0, time(16, 0), StatusAgendamento.AGENDADO),
     AgendamentoDaDemo(13, EMAIL_DA_CLINICA, ANTONIO, 1, time(9, 0), StatusAgendamento.AGENDADO),
@@ -219,8 +258,14 @@ AGENDAMENTOS = (
         17, EMAIL_DA_CARDIOLOGISTA, BEATRIZ, 0, time(11, 30), StatusAgendamento.REALIZADO,
         atendimento=Atendimento.FALHA, transcricao=TRANSCRICAO_CANSACO,
     ),
-    AgendamentoDaDemo(18, EMAIL_DA_CLINICA, ANTONIO, -10, time(10, 0), StatusAgendamento.REALIZADO, LAUDO_ARTROSE),
-    AgendamentoDaDemo(19, EMAIL_DA_CARDIOLOGISTA, SERGIO, -7, time(9, 0), StatusAgendamento.REALIZADO, LAUDO_ARRITMIA),
+    AgendamentoDaDemo(
+        18, EMAIL_DA_CLINICA, ANTONIO, -10, time(10, 0), StatusAgendamento.REALIZADO, LAUDO_ARTROSE,
+        transcricao=TRANSCRICAO_ARTROSE,
+    ),
+    AgendamentoDaDemo(
+        19, EMAIL_DA_CARDIOLOGISTA, SERGIO, -7, time(9, 0), StatusAgendamento.REALIZADO, LAUDO_ARRITMIA,
+        transcricao=TRANSCRICAO_ARRITMIA,
+    ),
     AgendamentoDaDemo(20, EMAIL_DA_CLINICA, MARIANA, -4, time(14, 0), StatusAgendamento.FALTOU),
     AgendamentoDaDemo(21, EMAIL_DA_CARDIOLOGISTA, CAMILA, -3, time(16, 30), StatusAgendamento.CANCELADO),
     AgendamentoDaDemo(22, EMAIL_DA_CLINICA, JOAO, 3, time(10, 30), StatusAgendamento.AGENDADO),
