@@ -1,6 +1,8 @@
 import re
 import secrets
 from datetime import date, datetime, time, timedelta
+from io import BytesIO
+from pathlib import Path
 from typing import Any, Iterator
 from zoneinfo import ZoneInfo
 import pytest
@@ -12,6 +14,7 @@ from app.models.enums import Papel, StatusAgendamento
 from app.models.user import User
 from app.repositories.user import UserRepository
 from app.services import appointment as appointment_service
+from app.utils.documento import validar_pdf
 from app.utils.security import hash_senha
 from scripts import seed_demo
 from scripts.criar_usuario import EMAIL_DA_CARDIOLOGISTA, EMAIL_DA_CLINICA, EMAIL_DA_RECEPCAO, USUARIOS_DA_DEMO
@@ -43,8 +46,29 @@ def executar(comando_sql: str, **parametros: object) -> None:
 def contagens() -> dict[str, int]:
     return {
         tabela: escalar(f"SELECT count(*) FROM {tabela}")
-        for tabela in ("users", "patients", "appointments", "doctor_schedules", "consultations")
+        for tabela in (
+            "users",
+            "patients",
+            "appointments",
+            "doctor_schedules",
+            "consultations",
+            "exam_requests",
+            "exam_request_items",
+            "exam_results",
+        )
     }
+
+def arquivos_da_pasta(pasta: Path) -> set[str]:
+    return {arquivo.name for arquivo in pasta.iterdir()} if pasta.exists() else set()
+
+def importado() -> Any:
+    return escalar("SELECT id FROM consultations WHERE origem = 'importado'")
+
+def documentos_gravados() -> list[Any]:
+    return linhas(
+        "SELECT 'resultado' AS tipo, id, arquivo FROM exam_results "
+        "UNION ALL SELECT 'importado', id, arquivo FROM consultations WHERE arquivo IS NOT NULL ORDER BY 1"
+    )
 
 def rodar(dia: date = SEXTA) -> seed_demo.Resumo:
     with SessionLocal() as db:
@@ -67,6 +91,11 @@ def status_dos_marcados() -> dict[str, str]:
 
 def periodo(dia: date = SEXTA) -> dict[str, str]:
     return {"data_inicio": dia.isoformat(), "data_fim": dia.isoformat()}
+
+# o seed grava PDF: a pasta é sempre a temporária, e a fixture confere que a real não mudou
+@pytest.fixture(autouse=True)
+def documentos(pasta_de_documentos: Path) -> Path:
+    return pasta_de_documentos
 
 @pytest.fixture
 def senhas() -> dict[str, str]:
@@ -148,27 +177,35 @@ def test_cria_a_carga_com_os_cinco_estados_e_nao_cria_conta(contas: dict[str, in
 
     resumo = rodar()
 
-    assert resumo == seed_demo.Resumo(pacientes_criados=8, agendamentos=27, consultas_de_ensaio=0)
+    assert resumo == seed_demo.Resumo(pacientes_criados=8, agendamentos=27, consultas_de_ensaio=0, documentos_gravados=2)
     assert contagens() == {
         "users": usuarios_antes,
         "patients": 8,
         "appointments": 27,
         "doctor_schedules": 20,
-        "consultations": 8,
+        "consultations": 9,
+        "exam_requests": 1,
+        "exam_request_items": 2,
+        "exam_results": 1,
     }
     assert set(status_dos_marcados().values()) == {"agendado", "confirmado", "realizado", "cancelado", "faltou"}
     assert status_dos_marcados() == STATUS_DO_ROTEIRO
 
-def test_rodar_duas_vezes_nao_duplica_nem_troca_os_ids(contas: dict[str, int]) -> None:
+def test_rodar_duas_vezes_nao_duplica_nem_troca_os_ids(contas: dict[str, int], documentos: Path) -> None:
     rodar()
     ids_antes = linhas("SELECT id, observacao, consultation_id FROM appointments ORDER BY id")
     janelas_antes = linhas("SELECT id FROM doctor_schedules ORDER BY id")
+    documentos_antes = documentos_gravados()
+    arquivos_antes = arquivos_da_pasta(documentos)
     contagens_antes = contagens()
 
     resumo = rodar()
 
-    assert resumo == seed_demo.Resumo(pacientes_criados=0, agendamentos=27, consultas_de_ensaio=0)
+    assert resumo == seed_demo.Resumo(pacientes_criados=0, agendamentos=27, consultas_de_ensaio=0, documentos_gravados=0)
     assert contagens() == contagens_antes
+    assert len(arquivos_antes) == 2
+    assert arquivos_da_pasta(documentos) == arquivos_antes
+    assert documentos_gravados() == documentos_antes
     assert linhas("SELECT id, observacao, consultation_id FROM appointments ORDER BY id") == ids_antes
     assert linhas("SELECT id FROM doctor_schedules ORDER BY id") == janelas_antes
 
@@ -196,7 +233,9 @@ def test_cada_medica_ve_so_a_propria_agenda(contas: dict[str, int], logar: Any) 
 def test_nomes_sem_cara_de_teste_e_laudos_com_as_quatro_secoes(contas: dict[str, int]) -> None:
     rodar()
     nomes = [linha.name for linha in linhas("SELECT name FROM patients")]
-    laudos = [linha.laudo for linha in linhas("SELECT laudo FROM consultations WHERE laudo IS NOT NULL")]
+    laudos = [
+        linha.laudo for linha in linhas("SELECT laudo FROM consultations WHERE laudo IS NOT NULL AND origem = 'ia_local'")
+    ]
 
     assert len(laudos) == len(COM_LAUDO) == 7
     assert not [nome for nome in nomes if re.search(r"teste|\d", nome, re.IGNORECASE)]
@@ -421,11 +460,11 @@ def test_consulta_do_roteiro_apagada_no_ensaio_volta(contas: dict[str, int], log
 
     rodar()
 
-    assert contagens()["consultations"] == len(REALIZADOS)
+    assert contagens()["consultations"] == len(REALIZADOS) + 1
     assert escalar("SELECT consultation_id FROM appointments WHERE id = :id", id=id_do_marcado(5)) is not None
 
 def test_agendamento_manual_no_horario_recusa_e_desfaz_tudo(
-    contas: dict[str, int], capsys: pytest.CaptureFixture[str]
+    contas: dict[str, int], capsys: pytest.CaptureFixture[str], documentos: Path
 ) -> None:
     executar(
         "INSERT INTO patients (name, email) VALUES ('Ficha Real', 'ficha.real@exemplo.com')"
@@ -450,6 +489,7 @@ def test_agendamento_manual_no_horario_recusa_e_desfaz_tudo(
     assert "06/11/2026 15:00" in saida
     assert "Ficha Real" not in saida
     assert contagens() == antes
+    assert arquivos_da_pasta(documentos) == set()
 
 def test_janelas_diferentes_sao_recriadas_so_nas_medicas_da_demo(
     contas: dict[str, int], cliente_medico: TestClient
@@ -487,3 +527,161 @@ def test_ficha_que_ja_existe_nao_e_alterada(contas: dict[str, int]) -> None:
     assert escalar("SELECT name FROM patients WHERE email = :email", email=seed_demo.MARIANA) == "Nome Alterado Pela Equipe"
     assert escalar("SELECT age FROM patients WHERE email = :email", email=seed_demo.MARIANA) == 99
     assert escalar("SELECT count(*) FROM patients WHERE name = 'Ficha Sem Relacao'") == 1
+
+def test_o_pdf_da_demonstracao_tem_texto_extraivel_com_acento() -> None:
+    conteudo = seed_demo.pdf_da_demo(seed_demo.LINHAS_DO_IMPORTADO)
+
+    texto = validar_pdf(BytesIO(conteudo), len(conteudo))
+
+    assert texto is not None
+    assert texto.splitlines() == list(seed_demo.LINHAS_DO_IMPORTADO)
+    assert seed_demo.pdf_da_demo(seed_demo.LINHAS_DO_IMPORTADO) == conteudo
+
+def test_o_pedido_liga_a_consulta_e_o_resultado_aparece_no_exame(contas: dict[str, int], logar: Any) -> None:
+    rodar()
+    medica = logar(EMAIL_DA_CLINICA)
+    joao = ficha_de(seed_demo.JOAO)
+
+    pedidos = medica.get(f"/patients/{joao}/exam-requests").json()
+    resultados = medica.get(f"/patients/{joao}/exam-results").json()
+    download = medica.get(f"/exam-results/{resultados[0]['id']}/arquivo")
+
+    assert [(pedido["consultation_id"], pedido["medico_id"]) for pedido in pedidos] == [
+        (consulta_do_marcado(seed_demo.MARCADOR_DO_PEDIDO), contas[EMAIL_DA_CLINICA])
+    ]
+    exames = {exame["descricao"]: exame["id"] for exame in pedidos[0]["exames"]}
+    assert list(exames) == list(seed_demo.EXAMES_DO_PEDIDO)
+    assert len(resultados) == 1
+    assert resultados[0]["exam_request_item_id"] == exames[seed_demo.EXAME_DO_RESULTADO]
+    assert resultados[0]["exame_descricao"] == seed_demo.EXAME_DO_RESULTADO
+    assert (resultados[0]["titulo"], resultados[0]["enviado_pelo_paciente"]) == (seed_demo.TITULO_DO_RESULTADO, False)
+    assert download.status_code == 200
+    assert download.content == seed_demo.pdf_da_demo(seed_demo.LINHAS_DO_RESULTADO)
+
+def test_o_resultado_do_exame_e_achado_pelo_texto_do_pdf(contas: dict[str, int], logar: Any) -> None:
+    rodar()
+
+    corpo = logar(EMAIL_DA_CLINICA).get("/exam-results/busca", params={"termo": "cromatografia"}).json()
+
+    assert [item["exame_descricao"] for item in corpo["resultados"]] == [seed_demo.EXAME_DO_RESULTADO]
+
+def test_o_importado_tem_o_arquivo_completo_e_nao_vai_ao_portal(
+    contas: dict[str, int], documentos: Path, cliente_paciente: TestClient
+) -> None:
+    rodar()
+    vincular_conta_do_paciente(ficha_de(seed_demo.CAMILA))
+
+    linha = linhas(
+        "SELECT paciente_id, medico_id, status, audio_path, arquivo, nome_original, tamanho_bytes, liberado_em, "
+        "titulo, clinica_origem, medico_externo, data_documento, data, laudo_a_mao FROM consultations WHERE id = :id",
+        id=importado(),
+    )[0]
+    portal = cliente_paciente.get("/me/consultations").json()
+
+    assert (linha.paciente_id, linha.medico_id) == (ficha_de(seed_demo.CAMILA), contas[EMAIL_DA_CARDIOLOGISTA])
+    assert (linha.status, linha.audio_path, linha.liberado_em, linha.laudo_a_mao) == ("finalizada", None, None, False)
+    assert linha.nome_original == seed_demo.NOME_DO_IMPORTADO
+    assert (documentos / linha.arquivo).read_bytes() == seed_demo.pdf_da_demo(seed_demo.LINHAS_DO_IMPORTADO)
+    assert linha.tamanho_bytes == (documentos / linha.arquivo).stat().st_size
+    assert (linha.titulo, linha.clinica_origem, linha.medico_externo) == (
+        seed_demo.TITULO_DO_IMPORTADO,
+        seed_demo.CLINICA_DO_IMPORTADO,
+        seed_demo.MEDICO_DO_IMPORTADO,
+    )
+    assert linha.data_documento == SEXTA - timedelta(days=seed_demo.DIAS_ANTES_DO_IMPORTADO)
+    assert linha.data == datetime.combine(linha.data_documento, time(12), tzinfo=FUSO)
+    assert [item["laudo"] for item in portal] == [seed_demo.LAUDO_PALPITACAO]
+
+def test_o_importado_e_achado_pela_busca_pelo_texto_do_pdf(contas: dict[str, int], logar: Any) -> None:
+    rodar()
+
+    corpo = logar(EMAIL_DA_CARDIOLOGISTA).get("/consultations/busca", params={"termo": "sistólica"}).json()
+
+    assert [(item["consultation_id"], item["origem"], item["titulo"]) for item in corpo["resultados"]] == [
+        (importado(), "importado", seed_demo.TITULO_DO_IMPORTADO)
+    ]
+    assert "função sistólica preservada" in escalar("SELECT laudo FROM consultations WHERE id = :id", id=importado())
+
+def test_rodar_de_novo_restaura_o_titulo_do_importado_editado_no_ensaio(contas: dict[str, int], logar: Any) -> None:
+    rodar()
+    consulta = importado()
+    edicao = logar(EMAIL_DA_CARDIOLOGISTA).put(f"/consultations/{consulta}", json={"titulo": "Eco da Camila"})
+
+    resumo = rodar()
+
+    assert edicao.status_code == 200
+    assert resumo.documentos_gravados == 0
+    assert importado() == consulta
+    assert escalar("SELECT titulo FROM consultations WHERE id = :id", id=consulta) == seed_demo.TITULO_DO_IMPORTADO
+
+def test_importado_apagado_no_ensaio_volta_com_arquivo_novo(contas: dict[str, int], logar: Any, documentos: Path) -> None:
+    rodar()
+    consulta = importado()
+    arquivo_do_resultado = escalar("SELECT arquivo FROM exam_results")
+    apagado = logar(EMAIL_DA_CARDIOLOGISTA).delete(f"/consultations/{consulta}")
+
+    resumo = rodar()
+    novo = importado()
+
+    assert apagado.status_code == 204
+    assert resumo.documentos_gravados == 1
+    assert novo not in (None, consulta)
+    assert arquivos_da_pasta(documentos) == {
+        arquivo_do_resultado,
+        escalar("SELECT arquivo FROM consultations WHERE id = :id", id=novo),
+    }
+
+def test_consulta_do_pedido_apagada_no_ensaio_religa_o_mesmo_resultado_ao_pedido_novo(
+    contas: dict[str, int], logar: Any, documentos: Path
+) -> None:
+    rodar()
+    pedido_antigo = escalar("SELECT id FROM exam_requests")
+    resultado = escalar("SELECT id FROM exam_results")
+    arquivos_antes = arquivos_da_pasta(documentos)
+    apagada = logar(EMAIL_DA_CLINICA).delete(f"/consultations/{consulta_do_marcado(seed_demo.MARCADOR_DO_PEDIDO)}")
+
+    resumo = rodar()
+    pedido_novo = escalar(
+        "SELECT id FROM exam_requests WHERE consultation_id = :c", c=consulta_do_marcado(seed_demo.MARCADOR_DO_PEDIDO)
+    )
+
+    assert apagada.status_code == 204
+    assert resumo.documentos_gravados == 0
+    assert arquivos_da_pasta(documentos) == arquivos_antes
+    assert pedido_novo not in (None, pedido_antigo)
+    assert [linha.id for linha in linhas("SELECT id FROM exam_results")] == [resultado]
+    assert linhas(
+        "SELECT i.exam_request_id, i.descricao FROM exam_results r JOIN exam_request_items i ON i.id = r.exam_request_item_id"
+    ) == [(pedido_novo, seed_demo.EXAME_DO_RESULTADO)]
+
+def test_falha_no_meio_apaga_os_pdfs_da_rodada_e_nao_grava_nada(
+    monkeypatch: pytest.MonkeyPatch, contas: dict[str, int], documentos: Path
+) -> None:
+    def falhar(*_: object) -> None:
+        raise RuntimeError("falha simulada")
+
+    monkeypatch.setattr(seed_demo, "_laudo_importado", falhar)
+    with pytest.raises(RuntimeError):
+        rodar()
+
+    assert arquivos_da_pasta(documentos) == set()
+    assert (contagens()["appointments"], contagens()["exam_results"]) == (0, 0)
+
+def test_falha_no_commit_preserva_os_pdfs_de_rodadas_anteriores(
+    contas: dict[str, int], logar: Any, documentos: Path
+) -> None:
+    rodar()
+    logar(EMAIL_DA_CARDIOLOGISTA).delete(f"/consultations/{importado()}")
+    arquivos_antes = arquivos_da_pasta(documentos)
+
+    def falhar() -> None:
+        raise RuntimeError("falha simulada")
+
+    with SessionLocal() as db:
+        db.commit = falhar  # type: ignore[method-assign]
+        with pytest.raises(RuntimeError):
+            seed_demo.semear(db, SEXTA)
+
+    assert len(arquivos_antes) == 1
+    assert arquivos_da_pasta(documentos) == arquivos_antes
+    assert importado() is None

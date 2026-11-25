@@ -3,32 +3,40 @@ import sys
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from enum import Enum
+from io import BytesIO
 from pathlib import Path
 from typing import Optional, Sequence
 
 # roda por caminho (python backend/scripts/seed_demo.py), fora do pacote: o app precisa estar no sys.path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from pypdf import PdfWriter
+from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.database import SessionLocal
 from app.models.appointment import Appointment
-from app.models.consultation import Consultation
+from app.models.consultation import LAUDO_MAXIMO, Consultation
 from app.models.doctor_schedule import DoctorSchedule
 from app.models.enums import (
     CausaErroProcessamento,
     OrigemAgendamento,
     OrigemConsulta,
+    OrigemResultado,
     Papel,
     StatusAgendamento,
     StatusConsulta,
 )
+from app.models.exam_request import ExamRequest, ExamRequestItem
+from app.models.exam_result import ExamResult
 from app.models.patient import Patient
 from app.models.user import User
 from app.repositories.user import UserRepository
 from app.services.appointment import INDICE_DO_HORARIO_ATIVO, violou_restricao
+from app.services.consultation import HORA_DO_LAUDO_IMPORTADO
 from app.utils.datetime import agora, combinar, fuso_local
+from app.utils.documento import apagar_documento, gravar_pdf, validar_pdf
 from scripts.criar_usuario import EMAIL_DA_CARDIOLOGISTA, EMAIL_DA_CLINICA, EMAIL_DA_RECEPCAO, USUARIOS_DA_DEMO
 
 PREFIXO_DO_MARCADOR = "seed-demo:"
@@ -69,6 +77,7 @@ class Resumo:
     pacientes_criados: int
     agendamentos: int
     consultas_de_ensaio: int
+    documentos_gravados: int
 
 class SeedRecusado(Exception):
     pass
@@ -222,6 +231,40 @@ AGENDAMENTOS = (
     AgendamentoDaDemo(27, EMAIL_DA_CLINICA, MARIANA, 12, time(9, 30), StatusAgendamento.AGENDADO),
 )
 
+MARCADOR_DO_PEDIDO = 1
+EXAMES_DO_PEDIDO = ("Hemoglobina glicada", "Glicemia de jejum")
+INDICACAO_DO_PEDIDO = "Controle do diabetes tipo 2 em uso de metformina."
+EXAME_DO_RESULTADO = "Hemoglobina glicada"
+TITULO_DO_RESULTADO = "Hemoglobina glicada (HbA1c)"
+NOME_DO_RESULTADO = "hemoglobina-glicada-laboratorio-vale-verde.pdf"
+HORA_DO_RESULTADO = time(7, 30)
+LINHAS_DO_RESULTADO = (
+    "LABORATÓRIO VALE VERDE - Análises Clínicas",
+    "Paciente: João Pedro Ferreira    Idade: 52 anos",
+    "Exame: Hemoglobina glicada (HbA1c)",
+    "Método: cromatografia líquida de alta eficiência",
+    "Resultado: 7,4 %",
+    "Valores de referência: normal abaixo de 5,7 %; meta no diabetes abaixo de 7,0 %",
+    "Glicemia média estimada: 166 mg/dL",
+)
+
+TITULO_DO_IMPORTADO = "Ecocardiograma transtorácico"
+CLINICA_DO_IMPORTADO = "Centro de Diagnóstico Vale Verde"
+MEDICO_DO_IMPORTADO = "Dr. Ricardo Lemos"
+NOME_DO_IMPORTADO = "ecocardiograma-centro-de-diagnostico-vale-verde.pdf"
+DIAS_ANTES_DO_IMPORTADO = 30
+LINHAS_DO_IMPORTADO = (
+    "CENTRO DE DIAGNÓSTICO VALE VERDE",
+    "Ecocardiograma transtorácico",
+    "Paciente: Camila Rocha    Idade: 41 anos",
+    "Médico responsável: Dr. Ricardo Lemos",
+    "Achados",
+    "Câmaras cardíacas de dimensões normais. Valvas sem alterações estruturais.",
+    "Fração de ejeção do ventrículo esquerdo de 64 %, com função sistólica preservada.",
+    "Conclusão",
+    "Ecocardiograma dentro dos limites da normalidade.",
+)
+
 def dia_util(ancora: date, deslocamento: int) -> date:
     passo = 1 if deslocamento > 0 else -1
     dia = ancora
@@ -230,6 +273,36 @@ def dia_util(ancora: date, deslocamento: int) -> date:
         while dia.weekday() not in DIAS_UTEIS:
             dia += timedelta(days=passo)
     return dia
+
+def _escapar_no_pdf(linha: str) -> str:
+    return linha.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+# a fonte padrão com WinAnsi deixa o texto acentuado extraível, como num PDF de laboratório
+def pdf_da_demo(linhas: Sequence[str]) -> bytes:
+    escritor = PdfWriter()
+    pagina = escritor.add_blank_page(width=595, height=842)
+    fonte = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject("/Helvetica"),
+            NameObject("/Encoding"): NameObject("/WinAnsiEncoding"),
+        }
+    )
+    pagina[NameObject("/Resources")] = DictionaryObject(
+        {NameObject("/Font"): DictionaryObject({NameObject("/F1"): fonte})}
+    )
+    conteudo = DecodedStreamObject()
+    conteudo.set_data(
+        "\n".join(
+            f"BT /F1 11 Tf 56 {780 - 18 * indice} Td ({_escapar_no_pdf(linha)}) Tj ET"
+            for indice, linha in enumerate(linhas)
+        ).encode("cp1252")
+    )
+    pagina.replace_contents(conteudo)
+    saida = BytesIO()
+    escritor.write(saida)
+    return saida.getvalue()
 
 def _contas_da_demo(db: Session) -> dict[str, User]:
     repository = UserRepository(db)
@@ -316,10 +389,11 @@ def _consulta_do_atendimento(
 
 def _gravar_agendamentos(
     db: Session, ancora: date, contas: dict[str, User], fichas: dict[str, Patient]
-) -> int:
+) -> tuple[int, dict[int, Consultation]]:
     marcados = _marcados(db)
     fuso = fuso_local()
     consultas_de_ensaio = 0
+    consultas: dict[int, Consultation] = {}
     for item in AGENDAMENTOS:
         marcador = f"{PREFIXO_DO_MARCADOR}{item.marcador:02d}"
         medica, paciente = contas[item.medica], fichas[item.paciente]
@@ -331,6 +405,8 @@ def _gravar_agendamentos(
         if vinculada is not None and not realizado:
             consultas_de_ensaio += 1
         consulta = _consulta_do_atendimento(db, vinculada, item, paciente, medica, inicio, fim) if realizado else None
+        if consulta is not None:
+            consultas[item.marcador] = consulta
         cancelado = item.status is StatusAgendamento.CANCELADO
         agendamento.medico_id = medica.id
         agendamento.paciente_id = paciente.id
@@ -352,22 +428,105 @@ def _gravar_agendamentos(
                     "Cancele-o ou rode com outro --dia."
                 ) from None
             raise
-    return consultas_de_ensaio
+    return consultas_de_ensaio, consultas
+
+def _pedido_de_exame(db: Session, consulta: Consultation) -> ExamRequest:
+    pedido = db.query(ExamRequest).filter(ExamRequest.consultation_id == consulta.id).first()
+    if pedido is None:
+        pedido = ExamRequest(consultation_id=consulta.id)
+        db.add(pedido)
+    pedido.paciente_id = consulta.paciente_id
+    pedido.medico_id = consulta.medico_id
+    pedido.data = consulta.data
+    pedido.indicacao_clinica = INDICACAO_DO_PEDIDO
+    atuais = {exame.descricao for exame in pedido.exames}
+    for ordem, descricao in enumerate(EXAMES_DO_PEDIDO):
+        if descricao not in atuais:
+            pedido.exames.append(ExamRequestItem(ordem=ordem, descricao=descricao))
+    db.flush()
+    return pedido
+
+# achado pelo arquivo, não pelo exame: com o pedido apagado no ensaio, o mesmo resultado volta ao exame novo
+def _resultado_do_exame(db: Session, pedido: ExamRequest, ancora: date, gravados: list[str]) -> None:
+    conteudo = pdf_da_demo(LINHAS_DO_RESULTADO)
+    texto = validar_pdf(BytesIO(conteudo), len(conteudo))
+    resultado = (
+        db.query(ExamResult)
+        .filter(
+            ExamResult.paciente_id == pedido.paciente_id,
+            ExamResult.origem == OrigemResultado.MEDICO,
+            ExamResult.nome_original == NOME_DO_RESULTADO,
+        )
+        .first()
+    )
+    if resultado is None:
+        nome = gravar_pdf(BytesIO(conteudo))
+        gravados.append(nome)
+        resultado = ExamResult(arquivo=nome, nome_original=NOME_DO_RESULTADO, tamanho_bytes=len(conteudo))
+        db.add(resultado)
+    resultado.paciente_id = pedido.paciente_id
+    resultado.exam_request_item_id = next(exame.id for exame in pedido.exames if exame.descricao == EXAME_DO_RESULTADO)
+    resultado.origem = OrigemResultado.MEDICO
+    resultado.enviado_por_user_id = pedido.medico_id
+    resultado.titulo = TITULO_DO_RESULTADO
+    resultado.texto = texto
+    resultado.created_at = combinar(ancora, HORA_DO_RESULTADO, fuso_local())
+    db.flush()
+
+# achado pelo nome do arquivo, não pelo título: o título do importado é editável e o ensaio pode trocá-lo
+def _laudo_importado(db: Session, paciente: Patient, medica: User, ancora: date, gravados: list[str]) -> None:
+    conteudo = pdf_da_demo(LINHAS_DO_IMPORTADO)
+    texto = validar_pdf(BytesIO(conteudo), len(conteudo))
+    data_documento = ancora - timedelta(days=DIAS_ANTES_DO_IMPORTADO)
+    consulta = (
+        db.query(Consultation)
+        .filter(
+            Consultation.paciente_id == paciente.id,
+            Consultation.origem == OrigemConsulta.IMPORTADO,
+            Consultation.nome_original == NOME_DO_IMPORTADO,
+        )
+        .first()
+    )
+    if consulta is None:
+        nome = gravar_pdf(BytesIO(conteudo))
+        gravados.append(nome)
+        consulta = Consultation(
+            origem=OrigemConsulta.IMPORTADO, arquivo=nome, nome_original=NOME_DO_IMPORTADO, tamanho_bytes=len(conteudo)
+        )
+        db.add(consulta)
+    consulta.paciente_id = paciente.id
+    consulta.medico_id = medica.id
+    consulta.data = combinar(data_documento, HORA_DO_LAUDO_IMPORTADO, fuso_local())
+    consulta.status = StatusConsulta.FINALIZADA
+    consulta.laudo = texto[:LAUDO_MAXIMO] if texto else None
+    consulta.titulo = TITULO_DO_IMPORTADO
+    consulta.clinica_origem = CLINICA_DO_IMPORTADO
+    consulta.medico_externo = MEDICO_DO_IMPORTADO
+    consulta.data_documento = data_documento
+    consulta.liberado_em = None
+    db.flush()
 
 def semear(db: Session, ancora: date) -> Resumo:
     if ancora.weekday() not in DIAS_UTEIS:
         raise SeedRecusado(f"{ancora:%d/%m/%Y} cai no fim de semana, sem agenda. Rode com --dia num dia útil.")
+    gravados: list[str] = []
     try:
         contas = _contas_da_demo(db)
         for email in (EMAIL_DA_CLINICA, EMAIL_DA_CARDIOLOGISTA):
             _preparar_agenda_da_medica(db, contas[email])
         fichas, criadas = _fichas_da_demo(db)
-        consultas_de_ensaio = _gravar_agendamentos(db, ancora, contas, fichas)
+        consultas_de_ensaio, consultas = _gravar_agendamentos(db, ancora, contas, fichas)
+        pedido = _pedido_de_exame(db, consultas[MARCADOR_DO_PEDIDO])
+        _resultado_do_exame(db, pedido, ancora, gravados)
+        _laudo_importado(db, fichas[CAMILA], contas[EMAIL_DA_CARDIOLOGISTA], ancora, gravados)
         db.commit()
-    except Exception:
+    # o PDF só fica se a linha ficar; os gravados em rodadas anteriores nunca saem
+    except BaseException:
         db.rollback()
+        for nome in gravados:
+            apagar_documento(nome)
         raise
-    return Resumo(criadas, len(AGENDAMENTOS), consultas_de_ensaio)
+    return Resumo(criadas, len(AGENDAMENTOS), consultas_de_ensaio, len(gravados))
 
 def tem_administrador_ativo(db: Session) -> bool:
     return (
@@ -390,7 +549,8 @@ def main(argumentos: Optional[Sequence[str]] = None) -> int:
         sem_administrador = not tem_administrador_ativo(db)
     print(
         f"Demonstração pronta para {dia:%d/%m/%Y}: {resumo.agendamentos} agendamentos, "
-        f"{resumo.pacientes_criados} fichas novas, {resumo.consultas_de_ensaio} consultas de ensaio mantidas no histórico."
+        f"{resumo.pacientes_criados} fichas novas, {resumo.consultas_de_ensaio} consultas de ensaio mantidas no histórico, "
+        f"{resumo.documentos_gravados} PDFs novos."
     )
     if sem_administrador:
         print(AVISO_SEM_ADMINISTRADOR)
