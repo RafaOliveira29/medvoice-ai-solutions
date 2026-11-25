@@ -26,14 +26,53 @@ def nova_consulta(cliente: TestClient) -> dict[str, Any]:
     assert resposta.status_code == 201
     return resposta.json()
 
-def test_a_consulta_da_ia_nasce_com_o_titulo_padrao_sem_grava_lo(cliente_medico: TestClient) -> None:
+def gravar_estado(consulta_id: int, status: StatusConsulta, laudo: Optional[str], audio_path: Optional[str]) -> None:
+    with engine.begin() as connection:
+        connection.execute(
+            text("UPDATE consultations SET status = :status, laudo = :laudo, audio_path = :audio WHERE id = :id"),
+            {"status": status.value, "laudo": laudo, "audio": audio_path, "id": consulta_id},
+        )
+
+def test_a_consulta_da_ia_sem_laudo_nasce_com_o_titulo_neutro_sem_grava_lo(cliente_medico: TestClient) -> None:
     consulta = nova_consulta(cliente_medico)
 
-    assert consulta["titulo"] == TITULO_PADRAO_DO_LAUDO == "Laudo Médico Gerado por IA"
-    assert cliente_medico.get(f"/consultations/{consulta['id']}").json()["titulo"] == TITULO_PADRAO_DO_LAUDO
+    assert consulta["titulo"] == TITULO_PADRAO_DO_LAUDO_A_MAO == "Laudo Médico"
+    assert cliente_medico.get(f"/consultations/{consulta['id']}").json()["titulo"] == TITULO_PADRAO_DO_LAUDO_A_MAO
     assert titulo_gravado(consulta["id"]) is None
 
-@pytest.mark.parametrize("enviado", [TITULO_PADRAO_DO_LAUDO, f"  {TITULO_PADRAO_DO_LAUDO}  "])
+@pytest.mark.parametrize(
+    "status, audio_path",
+    [
+        (StatusConsulta.ERRO_PROCESSAMENTO, "gravacao.webm"),
+        (StatusConsulta.PROCESSANDO, "gravacao.webm"),
+        (StatusConsulta.PENDENTE, "na-fila.webm"),
+        (StatusConsulta.PENDENTE, None),
+    ],
+)
+def test_sem_laudo_da_ia_o_titulo_e_o_neutro_em_todo_estado(
+    cliente_medico: TestClient, status: StatusConsulta, audio_path: Optional[str]
+) -> None:
+    consulta = nova_consulta(cliente_medico)
+    gravar_estado(consulta["id"], status, None, audio_path)
+
+    detalhe = cliente_medico.get(f"/consultations/{consulta['id']}").json()
+    da_ficha = cliente_medico.get(f"/patients/{consulta['paciente_id']}/consultations").json()
+
+    assert (detalhe["status"], detalhe["titulo"]) == (status.value, TITULO_PADRAO_DO_LAUDO_A_MAO)
+    assert [item["titulo"] for item in da_ficha] == [TITULO_PADRAO_DO_LAUDO_A_MAO]
+
+def test_com_o_laudo_da_ia_pronto_o_titulo_volta_a_ser_o_da_ia(cliente_medico: TestClient) -> None:
+    consulta = nova_consulta(cliente_medico)
+    gravar_estado(consulta["id"], StatusConsulta.FINALIZADA, "### Conduta\nRepouso.", "gravacao.webm")
+
+    detalhe = cliente_medico.get(f"/consultations/{consulta['id']}").json()
+
+    assert (detalhe["laudo_a_mao"], detalhe["titulo"]) == (False, TITULO_PADRAO_DO_LAUDO)
+
+@pytest.mark.parametrize(
+    "enviado",
+    [TITULO_PADRAO_DO_LAUDO, f"  {TITULO_PADRAO_DO_LAUDO}  ", TITULO_PADRAO_DO_LAUDO_A_MAO, f" {TITULO_PADRAO_DO_LAUDO_A_MAO} "],
+)
 def test_voltar_ao_titulo_padrao_na_consulta_da_ia_grava_nulo(cliente_medico: TestClient, enviado: str) -> None:
     consulta = nova_consulta(cliente_medico)
     cliente_medico.put(f"/consultations/{consulta['id']}", json={"titulo": "Retorno"})
@@ -41,8 +80,18 @@ def test_voltar_ao_titulo_padrao_na_consulta_da_ia_grava_nulo(cliente_medico: Te
     resposta = cliente_medico.put(f"/consultations/{consulta['id']}", json={"titulo": enviado})
 
     assert resposta.status_code == 200
-    assert resposta.json()["titulo"] == TITULO_PADRAO_DO_LAUDO
+    assert resposta.json()["titulo"] == TITULO_PADRAO_DO_LAUDO_A_MAO
     assert titulo_gravado(consulta["id"]) is None
+
+def test_o_titulo_neutro_salvo_antes_do_laudo_vira_o_da_ia_quando_o_laudo_chega(cliente_medico: TestClient) -> None:
+    consulta = nova_consulta(cliente_medico)
+    gravar_estado(consulta["id"], StatusConsulta.PROCESSANDO, None, "gravacao.webm")
+    cliente_medico.put(f"/consultations/{consulta['id']}", json={"titulo": TITULO_PADRAO_DO_LAUDO_A_MAO})
+
+    gravar_estado(consulta["id"], StatusConsulta.FINALIZADA, "### Conduta\nRepouso.", "gravacao.webm")
+
+    assert titulo_gravado(consulta["id"]) is None
+    assert cliente_medico.get(f"/consultations/{consulta['id']}").json()["titulo"] == TITULO_PADRAO_DO_LAUDO
 
 @pytest.mark.parametrize("enviado, gravado", [("  Avaliação pré-operatória  ", "Avaliação pré-operatória"), ("Ok", "Ok"), ("x" * 120, "x" * 120)])
 def test_o_medico_dono_troca_o_titulo_aparado(cliente_medico: TestClient, enviado: str, gravado: str) -> None:
