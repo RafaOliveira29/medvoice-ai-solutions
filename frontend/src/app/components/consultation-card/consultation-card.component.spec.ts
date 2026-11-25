@@ -136,6 +136,29 @@ describe('ConsultationCardComponent', () => {
       expect(tela.querySelector('.titulo-externo')?.textContent?.trim()).toBe('Avaliação cardiológica');
     });
 
+    it('o laudo escrito à mão diz isso, sem o selo de IA', async () => {
+      const tela = await card({ ...LAUDO_DE_IA, laudo_a_mao: true, titulo: 'Laudo Médico' });
+      const selo = tela.querySelector('.laudo-preview--medico')!;
+
+      expect(selo.textContent?.trim()).toBe('Escrito pelo médico');
+      expect(getComputedStyle(selo).color).toBe('var(--mv-cor-info)');
+      expect(tela.querySelectorAll('.laudo-preview')).toHaveLength(1);
+      expect(tela.textContent).not.toContain('IA');
+    });
+
+    it('o laudo da IA, com laudo_a_mao falso, segue com o selo de IA e sem a marca do médico', async () => {
+      const tela = await card({ ...LAUDO_DE_IA, laudo_a_mao: false });
+
+      expect(tela.querySelector('.laudo-preview')?.textContent).toContain('Laudo Estruturado por IA Disponível');
+      expect(tela.querySelector('.laudo-preview--medico')).toBeNull();
+    });
+
+    it('sem laudo, nem a consulta à mão mostra selo', async () => {
+      const tela = await card({ ...LAUDO_DE_IA, laudo_a_mao: true, laudo: null });
+
+      expect(tela.querySelector('.laudo-preview')).toBeNull();
+    });
+
     it('a consulta de IA sem transcrição segue dizendo que nada foi capturado', async () => {
       const tela = await card({ ...LAUDO_DE_IA, transcricao: undefined, laudo: undefined });
 

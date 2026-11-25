@@ -179,11 +179,18 @@
   font-size: var(--mv-texto-sm);
   font-weight: var(--mv-peso-medio);
 
-  .icon-ai {
+  .icon-ai,
+  .icon-medico {
     flex-shrink: 0;
     width: 1.125rem;
     height: 1.125rem;
   }
+}
+
+.laudo-preview--medico {
+  border-color: color-mix(in srgb, var(--mv-cor-info) 25%, transparent);
+  background-color: var(--mv-cor-info-suave);
+  color: var(--mv-cor-info);
 }
 
 @media (max-width: 480px) {

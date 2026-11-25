@@ -7,6 +7,7 @@ export interface ResultadoDaBusca {
   data: string;
   origem: OrigemConsulta;
   titulo: string | null;
+  laudo_a_mao?: boolean;
   clinica_origem: string | null;
   trecho: string;
 }

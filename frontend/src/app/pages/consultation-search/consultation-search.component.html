@@ -96,6 +96,8 @@
                       @if (resultado.origem === 'importado') {
                         <span class="mv-selo mv-selo--alerta selo--importado">IMPORTADO</span>
                         <span class="resultado__clinica">{{ resultado.clinica_origem }}</span>
+                      } @else if (resultado.laudo_a_mao) {
+                        <span class="mv-selo mv-selo--info selo--medico">ESCRITO PELO MÉDICO</span>
                       } @else {
                         <span class="mv-selo mv-selo--primario selo--ia">IA</span>
                       }

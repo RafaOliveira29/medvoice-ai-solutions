@@ -254,6 +254,16 @@ describe('ConsultationSearchComponent', () => {
       expect(importado.querySelector('.selo--ia')).toBeNull();
     });
 
+    it('o laudo escrito à mão leva o selo do médico no lugar do de IA', () => {
+      buscarComResultado([{ ...DE_IA, laudo_a_mao: true }, { ...DE_IA, consultation_id: 99, laudo_a_mao: false }]);
+      const [aMao, ia] = Array.from(tela().querySelectorAll('.resultado'));
+
+      expect(aMao.querySelector('.selo--medico')?.textContent).toBe('ESCRITO PELO MÉDICO');
+      expect(aMao.querySelector('.selo--ia')).toBeNull();
+      expect(ia.querySelector('.selo--ia')?.textContent).toBe('IA');
+      expect(ia.querySelector('.selo--medico')).toBeNull();
+    });
+
     it('destaca só o trecho marcado, sem mostrar os marcadores e sem alterar os espaços', () => {
       buscarComResultado([DE_IA]);
       const trecho = tela().querySelector('.resultado__trecho')!;

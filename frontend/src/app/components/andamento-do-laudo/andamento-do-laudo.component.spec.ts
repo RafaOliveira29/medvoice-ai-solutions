@@ -205,4 +205,28 @@ describe('AndamentoDoLaudoComponent', () => {
     expect(acompanharProcessamento).toHaveBeenCalledTimes(1);
     expect(tela.querySelector('.andamento__etapa--ativa')?.textContent).toContain('Transcrevendo o áudio');
   });
+
+  it('o cartão da falha oferece escrever à mão e avisa a tela, sem perguntar de novo', () => {
+    const tela = iniciar(consulta('erro_processamento', { erro_detalhe: 'laudo' }));
+    let pedidos = 0;
+    fixture.componentInstance.escreverAMao.subscribe(() => pedidos++);
+
+    const botao = tela.querySelector<HTMLButtonElement>('.andamento__a-mao')!;
+    expect(botao.textContent?.trim()).toBe('Escrever o laudo à mão');
+    botao.click();
+    passar(3);
+
+    expect(pedidos).toBe(1);
+    expect(acompanharProcessamento).not.toHaveBeenCalled();
+  });
+
+  it('só a falha do laudo oferece escrever à mão: a demora e a conexão não', () => {
+    acompanharProcessamento.mockReturnValue(falha(0));
+    const tela = iniciar();
+
+    passar();
+
+    expect(tela.querySelector('[role="alert"] h2')?.textContent).toBe('Sem conexão com o servidor');
+    expect(tela.querySelector('.andamento__a-mao')).toBeNull();
+  });
 });

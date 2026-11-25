@@ -5,6 +5,10 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ---
 
+## 2026-11-25
+
+- ✍️ **Laudo escrito à mão quando a IA falha (tela).** O cartão da falha do laudo oferece **Escrever o laudo à mão**: o editor abre com as 4 seções vazias e o título "Laudo Médico", exige ao menos uma seção com texto (o 400 do servidor mostra a mesma frase) e salva pelo `PUT /consultations/{id}`. A consulta `pendente` sem áudio deixa de esperar um processamento que nunca viria e oferece o mesmo botão. O laudo com `laudo_a_mao` perde o selo de IA na folha ("Escrito pelo médico" no cabeçalho, também na impressão), no histórico e na busca. Doc 04.
+
 ## 2026-11-24
 
 - 🎙️ **A transcrição é gravada antes do laudo.** O processamento grava a transcrição assim que o Whisper termina, com a consulta ainda `processando`, e só depois chama o Gemini: a tela do laudo acende a etapa **Gerando o laudo** de verdade. Se essa gravação falhar, o Gemini não é chamado e a consulta termina em `erro_processamento` com a causa `banco`. Doc 04.
