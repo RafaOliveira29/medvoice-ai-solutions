@@ -268,8 +268,32 @@ def test_o_roteiro_e_coerente_com_o_estado_de_cada_atendimento() -> None:
             assert (item.laudo, item.atendimento, item.transcricao) == (None, seed_demo.Atendimento.IA, None)
         elif item.atendimento is seed_demo.Atendimento.FALHA:
             assert item.laudo is None and item.transcricao
+        elif item.atendimento is seed_demo.Atendimento.A_MAO:
+            assert item.laudo and item.transcricao is None
         else:
-            assert item.laudo
+            assert item.laudo and item.transcricao
+
+def test_toda_consulta_da_ia_tem_transcricao_e_a_escrita_a_mao_nao(contas: dict[str, int]) -> None:
+    rodar()
+
+    resultado = linhas(
+        "SELECT c.laudo_a_mao, c.status, c.transcricao FROM appointments a "
+        "JOIN consultations c ON c.id = a.consultation_id WHERE a.status = 'realizado'"
+    )
+
+    da_ia = [linha.transcricao for linha in resultado if not linha.laudo_a_mao and linha.status == "finalizada"]
+    assert len(da_ia) == len([item for item in REALIZADOS if item.atendimento is seed_demo.Atendimento.IA]) == 6
+    assert all(transcricao and transcricao.strip() for transcricao in da_ia)
+    assert [linha.transcricao for linha in resultado if linha.laudo_a_mao] == [None]
+
+def test_rodar_de_novo_restaura_a_transcricao_da_consulta_da_ia(contas: dict[str, int]) -> None:
+    rodar()
+    consulta = consulta_do_marcado(5)
+    executar("UPDATE consultations SET transcricao = NULL WHERE id = :id", id=consulta)
+
+    rodar()
+
+    assert escalar("SELECT transcricao FROM consultations WHERE id = :id", id=consulta) == seed_demo.TRANSCRICAO_RINITE
 
 def test_o_laudo_a_mao_tem_a_marca_e_aparece_no_portal(contas: dict[str, int], cliente_paciente: TestClient) -> None:
     rodar()
