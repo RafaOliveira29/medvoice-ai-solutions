@@ -1,101 +1,309 @@
-<div class="report-dashboard">
-
-  <header class="dashboard-header">
-    <button class="back-btn" (click)="goBack()">
-      <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
-      Voltar para Prontuário
+<div class="receituario">
+  <header class="receituario__topo">
+    <button type="button" class="receituario__voltar" (click)="goBack()">
+      <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+      Voltar para o prontuário
     </button>
 
-    <div class="header-actions">
-      <button class="btn-outline" *ngIf="!isLoading() && !hasError()" (click)="printPrescription()">
-        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
-        Imprimir
-      </button>
-      <button class="btn-primary" (click)="save()" [disabled]="isSaving() || isLoading() || !canSave() || sessionExpired()">
-        <span *ngIf="!isSaving()">Salvar Receita</span>
-        <span *ngIf="isSaving()"><div class="spinner-mini"></div> Salvando...</span>
-      </button>
+    <div class="receituario__acoes">
+      @if (emEdicao()) {
+        @if (modo() !== 'novo') {
+          <button type="button" class="mv-botao mv-botao--texto" (click)="cancelarEdicao()" [disabled]="isSaving()">Cancelar</button>
+        }
+        <button type="button" class="mv-botao mv-botao--primario" (click)="salvar()" [disabled]="isSaving() || isLoading() || hasError() || sessionExpired()">
+          {{ isSaving() ? 'Salvando...' : 'Salvar' }}
+        </button>
+      } @else {
+        @if (podeExcluirPedido()) {
+          <button type="button" class="mv-botao mv-botao--perigo" (click)="pedirExclusaoDoPedido()">Excluir pedido</button>
+        }
+        @if (podeImprimir()) {
+          <button type="button" class="mv-botao mv-botao--secundario" (click)="printPrescription()">
+            <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+            Imprimir
+          </button>
+        }
+        @if (podeEditar()) {
+          <button type="button" class="mv-botao mv-botao--contorno" (click)="editar()">
+            <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+            Editar
+          </button>
+        }
+      }
     </div>
   </header>
 
-  <app-session-expired
-    *ngIf="sessionExpired()"
-    titulo="Sua sessão expirou, entre novamente para salvar."
-    mensagem="A receita continua nesta tela e é salva assim que você entrar com a mesma conta."
-    (autenticado)="resumeAfterLogin($event)">
-  </app-session-expired>
+  @if (sessionExpired()) {
+    <app-session-expired
+      titulo="Sua sessão expirou, entre novamente para salvar."
+      mensagem="O receituário continua nesta tela e é salvo assim que você entrar com a mesma conta."
+      (autenticado)="resumeAfterLogin($event)" />
+  }
 
-  <p class="save-notice" role="status" *ngIf="saveNotice()">{{ saveNotice() }}</p>
+  @if (saveNotice()) {
+    <p class="save-notice" role="status">{{ saveNotice() }}</p>
+  }
 
-  <main class="document-container">
-    <div class="document-paper">
-
-      <div class="doc-header">
-        <div class="brand">
-          <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
-          {{ isEditMode() ? 'Editar Receita' : 'Nova Receita' }}
-        </div>
-        <div class="doc-meta">
-          <span *ngIf="prescriptionId">Receita #{{ prescriptionId }}</span>
-          <span>Emissão: {{ today | date:'dd/MM/yyyy' }}</span>
-        </div>
-      </div>
-
-      <div class="state-block" *ngIf="isLoading()">
-        <div class="spinner"></div>
-        <p>Carregando receita...</p>
-      </div>
-
-      <div class="state-block error" *ngIf="hasError() && !isLoading()">
-        <h3>Erro ao carregar</h3>
-        <p>Não foi possível carregar os dados da receita.</p>
-        <button class="btn-outline" (click)="loadData()">Tentar novamente</button>
-      </div>
-
-      <div class="doc-body" *ngIf="!isLoading() && !hasError()">
-        <section class="doc-section">
-          <label>Título</label>
-          <input type="text" [(ngModel)]="form.titulo" class="form-input" placeholder="Ex.: Amoxicilina 500mg" maxlength="120" />
-        </section>
-
-        <section class="doc-section">
-          <label>Conteúdo da Receita</label>
-          <textarea [(ngModel)]="form.conteudo" rows="8" class="form-input" placeholder="Descreva a prescrição: medicamentos, posologia, orientações..."></textarea>
-        </section>
-
-        <section class="doc-section rx-links">
-          <h3>Laudos Vinculados</h3>
-          <p class="section-hint">Selecione os laudos deste paciente aos quais esta receita pertence.</p>
-
-          <div class="empty-list" *ngIf="consultations().length === 0">
-            Este paciente ainda não possui laudos para vincular.
-          </div>
-
-          <div class="link-list" *ngIf="consultations().length > 0">
-            <label class="link-item" *ngFor="let cons of consultations()">
-              <input
-                type="checkbox"
-                [checked]="isConsultationSelected(cons.id!)"
-                (change)="toggleConsultation(cons.id!)" />
-              <span class="link-info">
-                <span class="link-title">{{ laudoTitulo(cons) }}</span>
-                <span class="link-meta">
-                  <span class="link-date" *ngIf="!ehImportado(cons)">Consulta #{{ cons.id }} · {{ cons.data | date:'dd/MM/yyyy HH:mm' }}</span>
-                  <span class="link-date" *ngIf="ehImportado(cons)">Importado de {{ cons.clinica_origem }} · {{ cons.data_documento | date:'dd/MM/yyyy' }}</span>
-                  <span class="link-status" [ngClass]="cons.status">{{ statusLabels[cons.status] }}</span>
-                </span>
-              </span>
-            </label>
-          </div>
-        </section>
-      </div>
-
-      <div class="doc-footer">
-        <div class="signature-line">
-          <span>Assinatura do Médico</span>
-        </div>
-      </div>
-
+  @if (aviso()) {
+    <div class="receituario__aviso" role="alert">
+      <p>{{ aviso() }}</p>
+      @if (etapaQueFalhou() === 'pedido') {
+        <button type="button" class="mv-botao mv-botao--secundario" (click)="tentarPedidoDeNovo()" [disabled]="isSaving()">Tentar de novo</button>
+      }
     </div>
+  }
+
+  @if (salvo()) {
+    <p class="receituario__salvo" role="status">
+      {{ receitaSalva() && pedidoSalvo() ? 'Receita e pedido de exame salvos.' : receitaSalva() ? 'Receita salva.' : 'Pedido de exame salvo.' }}
+      Imprima ou volte ao prontuário.
+    </p>
+  }
+
+  @if (atualizado(); as mensagem) {
+    <p class="receituario__salvo" role="status">{{ mensagem }}</p>
+  }
+
+  <main class="receituario__papel">
+    <div class="receituario__cabecalho">
+      <h1>{{ tituloDaTela() }}</h1>
+      <div class="receituario__meta">
+        @if (paciente(); as p) { <span>Paciente: {{ p.name }}</span> }
+        <span>Emissão: {{ dataDaFolha() | date: 'dd/MM/yyyy' }}</span>
+      </div>
+    </div>
+
+    @if (isLoading()) {
+      <p class="receituario__estado" role="status">Carregando...</p>
+    } @else if (hasError()) {
+      <div class="receituario__estado" role="alert">
+        <p>Não foi possível carregar os dados.</p>
+        <button type="button" class="mv-botao mv-botao--secundario" (click)="loadData()">Tentar novamente</button>
+      </div>
+    } @else {
+      @if (outroMedico()) {
+        <p class="receituario__leitura" role="note">Só o médico que fez este documento pode alterá-lo. Você pode imprimir.</p>
+      }
+
+      @if (emEdicao()) {
+        <div class="receituario__colunas" [class.receituario__colunas--duas]="mostraMedicamentos() && mostraExames()">
+          @if (mostraMedicamentos()) {
+            <section class="bloco" aria-labelledby="medicamentos-titulo">
+              <h2 id="medicamentos-titulo">Medicamentos</h2>
+              <label class="campo">
+                <span>Título da receita (opcional)</span>
+                <input type="text" class="campo__entrada" [value]="titulo()" (input)="titulo.set(valorDe($event))" [attr.maxlength]="tituloMaximo" placeholder="Se ficar vazio, usa o primeiro medicamento" />
+              </label>
+              <ol class="linhas">
+                @for (linha of medicamentos(); track linha.chave; let i = $index) {
+                  <li class="linha linha--medicamento">
+                    <label class="campo">
+                      <span>Medicamento {{ i + 1 }}</span>
+                      <input type="text" class="campo__entrada" [value]="linha.medicamento" (input)="mudarMedicamento(linha.chave, 'medicamento', $event)" maxlength="200" placeholder="Ex.: Amoxicilina 500 mg" />
+                    </label>
+                    <label class="campo">
+                      <span>Posologia</span>
+                      <input type="text" class="campo__entrada" [value]="linha.posologia" (input)="mudarMedicamento(linha.chave, 'posologia', $event)" maxlength="500" placeholder="Ex.: 1 cápsula de 8/8 h por 7 dias" />
+                    </label>
+                    <button type="button" class="mv-botao mv-botao--perigo botao--remover" (click)="removerMedicamento(linha.chave)" [attr.aria-label]="'Remover o medicamento ' + (i + 1)">Remover</button>
+                  </li>
+                }
+              </ol>
+              <button type="button" class="mv-botao mv-botao--secundario bloco__adicionar" (click)="adicionarMedicamento()" [disabled]="medicamentos().length >= itensMaximos">+ Adicionar medicamento</button>
+              <label class="campo">
+                <span>Observações (opcional)</span>
+                <textarea class="campo__entrada" rows="3" [value]="observacoes()" (input)="observacoes.set(valorDe($event))" placeholder="Orientações gerais ao paciente"></textarea>
+              </label>
+            </section>
+          }
+
+          @if (mostraExames()) {
+            <section class="bloco" aria-labelledby="exames-titulo">
+              <h2 id="exames-titulo">Pedido de exame</h2>
+              <ol class="linhas">
+                @for (linha of exames(); track linha.chave; let i = $index) {
+                  <li class="linha linha--exame">
+                    <label class="campo">
+                      <span>Exame {{ i + 1 }}</span>
+                      <input type="text" class="campo__entrada" [value]="linha.descricao" (input)="mudarExame(linha.chave, $event)" maxlength="200" placeholder="Ex.: Hemograma completo" />
+                    </label>
+                    <button type="button" class="mv-botao mv-botao--perigo botao--remover" (click)="removerExame(linha.chave)" [attr.aria-label]="'Remover o exame ' + (i + 1)">Remover</button>
+                  </li>
+                }
+              </ol>
+              <button type="button" class="mv-botao mv-botao--secundario bloco__adicionar" (click)="adicionarExame()" [disabled]="exames().length >= examesMaximos">+ Adicionar exame</button>
+              <label class="campo">
+                <span>Indicação clínica (opcional)</span>
+                <textarea class="campo__entrada" rows="3" [value]="indicacao()" (input)="indicacao.set(valorDe($event))" [attr.maxlength]="indicacaoMaxima" placeholder="Hipótese ou motivo do pedido"></textarea>
+              </label>
+            </section>
+          }
+        </div>
+
+        <section class="vinculos" aria-labelledby="vinculos-titulo">
+          <h2 id="vinculos-titulo">Laudos vinculados</h2>
+          <p class="vinculos__dica">
+            @if (modo() === 'pedido') {
+              O pedido fica ligado à consulta quando exatamente um laudo estiver marcado.
+            } @else if (modo() === 'novo') {
+              A receita fica ligada a todos os laudos marcados; o pedido de exame, só quando houver exatamente um.
+            } @else {
+              Selecione os laudos deste paciente aos quais esta receita pertence.
+            }
+          </p>
+          @if (consultations().length === 0) {
+            <p class="vinculos__vazio">Este paciente ainda não possui laudos para vincular.</p>
+          } @else {
+            <div class="link-list">
+              @for (cons of consultations(); track cons.id) {
+                <label class="link-item">
+                  <input type="checkbox" [checked]="isConsultationSelected(cons.id!)" (change)="toggleConsultation(cons.id!)" />
+                  <span class="link-info">
+                    <span class="link-title">{{ laudoTitulo(cons) }}</span>
+                    <span class="link-meta">
+                      @if (ehImportado(cons)) {
+                        <span class="link-date">Importado de {{ cons.clinica_origem }} · {{ cons.data_documento | date: 'dd/MM/yyyy' }}</span>
+                      } @else {
+                        <span class="link-date">Consulta #{{ cons.id }} · {{ cons.data | date: 'dd/MM/yyyy HH:mm' }}</span>
+                      }
+                      <span class="link-status" [ngClass]="cons.status">{{ statusLabels[cons.status] }}</span>
+                    </span>
+                  </span>
+                </label>
+              }
+            </div>
+          }
+        </section>
+      } @else {
+        <div class="receituario__colunas leitura" [class.receituario__colunas--duas]="leReceita() && lePedido()">
+          @if (leReceita()) {
+            <section class="bloco" aria-labelledby="medicamentos-titulo">
+              <h2 id="medicamentos-titulo">Medicamentos</h2>
+              @if (receitaSalva()?.titulo; as tituloSalvo) {
+                <p class="leitura__titulo">{{ tituloSalvo }}</p>
+              }
+              @if (itensParaImprimir().length > 0) {
+                <ol class="leitura__lista">
+                  @for (item of itensParaImprimir(); track $index) {
+                    <li><strong>{{ item.medicamento }}</strong> — {{ item.posologia }}</li>
+                  }
+                </ol>
+              } @else {
+                <p class="leitura__vazio">Nenhum medicamento listado.</p>
+              }
+              @if (observacoes().trim()) {
+                <p class="leitura__texto"><strong>Observações:</strong> {{ observacoes().trim() }}</p>
+              }
+            </section>
+          }
+
+          @if (lePedido()) {
+            <section class="bloco" aria-labelledby="exames-titulo">
+              <h2 id="exames-titulo">Pedido de exame</h2>
+              <ol class="leitura__lista">
+                @for (exame of examesParaImprimir(); track $index) {
+                  <li>{{ exame.descricao }}</li>
+                }
+              </ol>
+              @if (indicacao().trim()) {
+                <p class="leitura__texto"><strong>Indicação clínica:</strong> {{ indicacao().trim() }}</p>
+              }
+            </section>
+          }
+        </div>
+
+        <section class="vinculos" aria-labelledby="vinculos-titulo">
+          <h2 id="vinculos-titulo">Laudos vinculados</h2>
+          @if (laudosVinculados().length === 0) {
+            <p class="vinculos__vazio">Nenhum laudo vinculado.</p>
+          } @else {
+            <ul class="link-list link-list--leitura">
+              @for (cons of laudosVinculados(); track cons.id) {
+                <li class="link-item link-item--leitura">
+                  <span class="link-info">
+                    <span class="link-title">{{ laudoTitulo(cons) }}</span>
+                    <span class="link-meta">
+                      @if (ehImportado(cons)) {
+                        <span class="link-date">Importado de {{ cons.clinica_origem }} · {{ cons.data_documento | date: 'dd/MM/yyyy' }}</span>
+                      } @else {
+                        <span class="link-date">Consulta #{{ cons.id }} · {{ cons.data | date: 'dd/MM/yyyy HH:mm' }}</span>
+                      }
+                      <span class="link-status" [ngClass]="cons.status">{{ statusLabels[cons.status] }}</span>
+                    </span>
+                  </span>
+                </li>
+              }
+            </ul>
+          }
+        </section>
+      }
+    }
   </main>
+
+  <div class="impressao">
+    @if (imprimeReceita()) {
+      <section class="folha">
+        <ng-container *ngTemplateOutlet="cabecalhoDaFolha" />
+        <h2>Receita</h2>
+        <ol class="folha__lista">
+          @for (item of itensParaImprimir(); track $index) {
+            <li><strong>{{ item.medicamento }}</strong> — {{ item.posologia }}</li>
+          }
+        </ol>
+        @if (observacoes().trim()) {
+          <p class="folha__texto"><strong>Observações:</strong> {{ observacoes().trim() }}</p>
+        }
+        <ng-container *ngTemplateOutlet="assinatura" />
+      </section>
+    }
+    @if (imprimePedido()) {
+      <section class="folha" [class.folha--nova-pagina]="imprimeReceita()">
+        <ng-container *ngTemplateOutlet="cabecalhoDaFolha" />
+        <h2>Pedido de exame</h2>
+        @if (indicacao().trim()) {
+          <p class="folha__texto"><strong>Indicação clínica:</strong> {{ indicacao().trim() }}</p>
+        }
+        <ol class="folha__lista">
+          @for (exame of examesParaImprimir(); track $index) {
+            <li>{{ exame.descricao }}</li>
+          }
+        </ol>
+        <ng-container *ngTemplateOutlet="assinatura" />
+      </section>
+    }
+  </div>
+
+  <ng-template #cabecalhoDaFolha>
+    <header class="folha__cabecalho">
+      @if (medicoDaFolha(); as medico) {
+        <p><strong>{{ medico.nome }}</strong>@if (medico.crm) { · CRM {{ medico.crm }} }</p>
+      }
+      <p>Paciente: {{ paciente()?.name }}</p>
+      <p>Data: {{ dataDaFolha() | date: 'dd/MM/yyyy' }}</p>
+    </header>
+  </ng-template>
+
+  <ng-template #assinatura>
+    <div class="folha__assinatura"><span>Assinatura do médico</span></div>
+  </ng-template>
+
+  @if (confirmandoExclusao()) {
+    <div class="modal-overlay" (click)="cancelarExclusao()">
+      <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="exclusao-pedido-titulo" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <h3 id="exclusao-pedido-titulo">Excluir pedido de exame</h3>
+        </div>
+        <div class="modal-body">
+          <p>O pedido e os exames dele serão apagados. Pedido com resultado anexado não pode ser excluído.</p>
+          @if (erroDaExclusao()) {
+            <p class="modal-aviso" role="alert">{{ erroDaExclusao() }}</p>
+          }
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" (click)="cancelarExclusao()" [disabled]="excluindo()">Cancelar</button>
+          <button type="button" class="btn-primary danger" (click)="excluirPedido()" [disabled]="excluindo()">{{ excluindo() ? 'Excluindo...' : 'Excluir' }}</button>
+        </div>
+      </div>
+    </div>
+  }
 </div>

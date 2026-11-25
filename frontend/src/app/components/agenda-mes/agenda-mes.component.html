@@ -1,0 +1,85 @@
+<div class="mes__calendario">
+  <ul class="mes__legenda" aria-label="Legenda">
+    @for (item of legenda; track item.status) {
+      <li class="mes__contagem" [class]="'is-' + item.status">
+        <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" [attr.d]="iconeStatus[item.status]"></path>
+        </svg>
+        {{ item.rotulo }}
+      </li>
+    }
+  </ul>
+
+  <div class="mes__cabecalho" aria-hidden="true">
+    @for (semana of diasDaSemana; track semana) {
+      <span>{{ semana }}</span>
+    }
+  </div>
+
+  <ol class="mes__grade" [attr.aria-label]="'Agendamentos de ' + nomeDoMes()">
+    @for (celula of grade(); track celula.dia) {
+      <li
+        class="mes__celula"
+        [class.is-fora]="!celula.doMes"
+        [class.is-hoje]="celula.dia === hoje()"
+        [class.is-selecionado]="celula.doMes && celula.dia === selecionado()">
+        @if (celula.doMes) {
+          <button
+            type="button"
+            class="mes__dia"
+            [attr.aria-current]="celula.dia === hoje() ? 'date' : null"
+            [attr.aria-pressed]="celula.dia === selecionado()"
+            [attr.aria-label]="celula.rotulo"
+            (click)="escolher.emit(celula.dia)">
+            <span class="mes__numero">{{ celula.numero }}</span>
+            @for (item of celula.contagens; track item.status) {
+              <span class="mes__contagem" [class]="'is-' + item.status">
+                <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" [attr.d]="iconeStatus[item.status]"></path>
+                </svg>
+                <span class="mes__quantidade">{{ item.quantidade }}</span>
+                <span class="mes__rotulo">{{ item.rotulo }}</span>
+              </span>
+            }
+          </button>
+        } @else {
+          <span class="mes__numero" aria-hidden="true">{{ celula.numero }}</span>
+        }
+      </li>
+    }
+  </ol>
+</div>
+
+<div class="mes__resumo">
+  @if (comAgendamento().length === 0) {
+    <p class="mes__vazio">Nenhum agendamento em {{ nomeDoMes() }}.</p>
+  } @else {
+    <ul class="mes__lista" [attr.aria-label]="'Dias com agendamento em ' + nomeDoMes()">
+      @for (celula of comAgendamento(); track celula.dia) {
+        <li>
+          <button
+            type="button"
+            class="mes__linha"
+            [class.is-hoje]="celula.dia === hoje()"
+            [class.is-selecionado]="celula.dia === selecionado()"
+            [attr.aria-current]="celula.dia === hoje() ? 'date' : null"
+            [attr.aria-pressed]="celula.dia === selecionado()"
+            [attr.aria-label]="celula.rotulo"
+            (click)="escolher.emit(celula.dia)">
+            <span class="mes__titulo">{{ celula.titulo }}</span>
+            <span class="mes__contagens">
+              @for (item of celula.contagens; track item.status) {
+                <span class="mes__contagem" [class]="'is-' + item.status">
+                  <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" [attr.d]="iconeStatus[item.status]"></path>
+                  </svg>
+                  {{ item.quantidade }} {{ item.rotulo }}
+                </span>
+              }
+            </span>
+          </button>
+        </li>
+      }
+    </ul>
+  }
+</div>

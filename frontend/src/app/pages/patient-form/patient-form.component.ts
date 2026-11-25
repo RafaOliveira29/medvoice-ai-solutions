@@ -2,7 +2,11 @@ import { Component, OnInit, signal, ChangeDetectionStrategy, DestroyRef, inject 
 import { CommonModule } from '@angular/common';
 import { RouterModule, Router, ActivatedRoute } from '@angular/router';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule } from '@angular/forms';
+import { HttpErrorResponse } from '@angular/common/http';
 import { PatientService } from '../../services/patient.service';
+import { AuthService } from '../../services/auth.service';
+import { ResumoDaAgendaComponent } from '../../components/resumo-da-agenda/resumo-da-agenda.component';
+import { detalheDoErro } from '../../utils/arquivo-pdf';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgxMaskDirective } from 'ngx-mask';
 import { AccessLinkModalComponent } from '../../components/access-link-modal/access-link-modal.component';
@@ -11,7 +15,7 @@ import { Patient } from '../../models/patient.model';
 @Component({
   selector: 'app-patient-form',
   standalone: true,
-  imports: [CommonModule, RouterModule, ReactiveFormsModule, NgxMaskDirective, AccessLinkModalComponent],
+  imports: [CommonModule, RouterModule, ReactiveFormsModule, NgxMaskDirective, AccessLinkModalComponent, ResumoDaAgendaComponent],
   templateUrl: './patient-form.component.html',
   styleUrls: ['./patient-form.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -27,8 +31,16 @@ export class PatientFormComponent implements OnInit {
   isEditMode = signal<boolean>(false);
   pacienteSalvo = signal<Patient | null>(null);
   mostrarAcesso = signal<boolean>(false);
+  confirmarExclusao = signal<boolean>(false);
+  excluindo = signal<boolean>(false);
+  erroDaExclusao = signal<string>('');
+  exclusaoRecusada = signal<boolean>(false);
 
   private destroyRef = inject(DestroyRef);
+  // o administrador cuida do cadastro sem tocar no acesso ao portal: vê a situação, não gera link, e pode excluir a ficha sem histórico
+  readonly administrador = inject(AuthService).papel() === 'administrador';
+  // O médico vê os contadores no perfil; aqui só a recepção, e o administrador nunca pede o resumo.
+  readonly recepcao = inject(AuthService).papel() === 'recepcionista';
 
   constructor(
     private fb: FormBuilder,
@@ -82,6 +94,37 @@ export class PatientFormComponent implements OnInit {
       });
   }
 
+  abrirExclusao(): void {
+    this.erroDaExclusao.set('');
+    this.exclusaoRecusada.set(false);
+    this.confirmarExclusao.set(true);
+  }
+
+  cancelarExclusao(): void {
+    if (this.excluindo()) return;
+    this.confirmarExclusao.set(false);
+  }
+
+  excluirFicha(): void {
+    if (!this.patientId || this.excluindo() || this.exclusaoRecusada()) return;
+    this.excluindo.set(true);
+    this.erroDaExclusao.set('');
+    this.patientService.deletePatient(this.patientId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.excluindo.set(false);
+          this.router.navigate(['/patients']);
+        },
+        error: (err: unknown) => {
+          this.excluindo.set(false);
+          // o 409 não muda com nova tentativa: a ficha tem histórico clínico, e o Excluir sai do modal
+          this.exclusaoRecusada.set(err instanceof HttpErrorResponse && err.status === 409);
+          this.erroDaExclusao.set(mensagemDaExclusao(err));
+        }
+      });
+  }
+
   isFieldInvalid(field: string): boolean {
     const control = this.patientForm.get(field);
     return !!(control && control.invalid && (control.dirty || control.touched));
@@ -127,4 +170,15 @@ export class PatientFormComponent implements OnInit {
         }
       });
   }
+}
+
+function mensagemDaExclusao(err: unknown): string {
+  if (err instanceof HttpErrorResponse) {
+    if (err.status === 0) return 'Não foi possível conectar ao servidor. Verifique a conexão e tente novamente.';
+    const detalhe = detalheDoErro(err);
+    if ((err.status === 409 || err.status === 400) && detalhe) return detalhe;
+    if (err.status === 409) return 'A ficha tem histórico clínico e não pode ser excluída.';
+    if (err.status === 404) return 'Esta ficha não existe mais.';
+  }
+  return 'Não foi possível excluir a ficha agora. Tente novamente.';
 }

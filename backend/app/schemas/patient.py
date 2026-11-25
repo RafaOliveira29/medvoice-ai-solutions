@@ -31,6 +31,7 @@ class PatientUpdate(BaseModel):
 class PatientResponse(PatientBase):
     id: int
     created_at: datetime
+    acesso_ativo: bool
 
     class Config:
         from_attributes = True
@@ -38,3 +39,7 @@ class PatientResponse(PatientBase):
 class PatientListResponse(PatientResponse):
     consultation_count: int = 0
     last_consultation_date: Optional[datetime] = None
+
+class BuscaPacientesResponse(BaseModel):
+    total: int
+    resultados: list[PatientListResponse]

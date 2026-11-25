@@ -5,7 +5,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from app.database import SessionLocal, engine
 from app.main import app
-from app.models.enums import Especialidade, Papel
+from app.models.enums import Papel
 from app.models.user import User
 from app.repositories.user import UserRepository
 
@@ -28,7 +28,7 @@ def criar_outro_medico() -> int:
                 name="Outro médico",
                 email="outro.medico@teste.com",
                 role=Papel.MEDICO,
-                specialty=Especialidade.CARDIOLOGIA,
+                specialty="cardiologia",
                 crm="000002-SP",
             )
         ).id

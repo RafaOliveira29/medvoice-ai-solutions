@@ -3,8 +3,8 @@
 > **MedVoice AI Solutions** — Sistema de Gerenciamento de Pacientes e Consultas com IA
 > Documentação viva — **deve ser atualizada conforme o projeto evolui**.
 
-**Última atualização:** 2026-11-04
-**Versão do documento:** 1.75
+**Última atualização:** 2026-11-25
+**Versão do documento:** 2.02
 
 ---
 
@@ -20,6 +20,8 @@
 | 06 | [Stack Tecnológica](06-stack-tecnologica.md) | Bibliotecas e frameworks usados no backend e no frontend |
 | 07 | [Pontos de Atenção](07-pontos-de-atencao.md) | Backlog técnico: segurança, reprodutibilidade, consistência, dívidas e o trabalho futuro de segurança |
 | 08 | [Modelo Físico do BD](08-modelo-fisico-bd.md) | Diagrama ER e DDL do banco PostgreSQL (tabelas, chaves, relacionamento) |
+| 09 | [Avaliação do Laudo](09-avaliacao-do-laudo.md) | Como o laudo do Gemini é pedido e conferido (saída estruturada, regras clínicas, verificação) e a comparação do prompt antigo com o novo em transcrições fictícias, com os limites |
+| 10 | [Telas do Sistema](10-telas-do-sistema.md) | As 32 telas do sistema por papel (público, médico, recepção, paciente e administrador), capturadas da demonstração, cada uma com uma legenda curta |
 | — | [CHANGELOG](CHANGELOG.md) | Histórico de evolução do projeto e da documentação |
 
 ---

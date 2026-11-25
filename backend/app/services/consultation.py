@@ -1,14 +1,15 @@
 import logging
 import traceback
+from dataclasses import dataclass
 from datetime import time
 from pathlib import Path
-from typing import Any, Optional, Union
+from typing import Any, BinaryIO, Optional, Union
 from fastapi import HTTPException, status
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from app.config import settings
-from app.exceptions import BusinessRuleError, FalhaNaIA, NotFoundError, PayloadTooLargeError
-from app.models.consultation import Consultation
+from app.exceptions import BusinessRuleError, FalhaNaIA, InvalidDataError, NotFoundError, PayloadTooLargeError
+from app.models.consultation import LAUDO_MAXIMO, Consultation, tem_texto_alem_dos_cabecalhos, titulo_a_gravar
 from app.models.enums import CausaErroProcessamento, OrigemConsulta, StatusAgendamento, StatusConsulta
 from app.repositories.appointment import AppointmentRepository
 from app.repositories.consultation import ConsultationRepository
@@ -34,6 +35,14 @@ from app.services.policies import (
     assert_pode_ver_consulta,
 )
 from app.utils.datetime import agora, combinar
+from app.utils.documento import (
+    MENSAGEM_DOCUMENTO_NAO_ENCONTRADO,
+    apagar_documento,
+    caminho_do_documento,
+    gravar_pdf,
+    nome_do_envio,
+    validar_pdf,
+)
 from app.utils.file_handler import MENSAGEM_AUDIO_NAO_ENCONTRADO, apagar_audio, caminho_do_audio
 from app.utils.trecho import limpar_trecho
 
@@ -41,6 +50,15 @@ STATUS_QUE_LIBERAM_O_LAUDO = (StatusConsulta.FINALIZADA, StatusConsulta.ERRO_PRO
 HORA_DO_LAUDO_IMPORTADO = time(12)
 MENSAGEM_LAUDO_IMPORTADO_SOMENTE_LEITURA = "O laudo importado é somente leitura: o texto é o do documento de origem."
 MENSAGEM_AUDIO_EM_LAUDO_IMPORTADO = "O laudo importado não recebe áudio."
+MENSAGEM_AUDIO_EM_LAUDO_A_MAO = "O laudo escrito à mão não recebe áudio."
+MENSAGEM_LAUDO_A_MAO_VAZIO = "Escreva ao menos uma seção do laudo."
+NOME_PADRAO_DO_LAUDO = "laudo.pdf"
+
+@dataclass(frozen=True)
+class PdfDoLaudo:
+    arquivo: BinaryIO
+    tamanho: Optional[int]
+    nome_original: Optional[str]
 
 logger = logging.getLogger(__name__)
 
@@ -83,6 +101,9 @@ class ConsultationService:
         consultation = self.get_consultation_to_edit(consultation_id, usuario)
         if consultation.origem is OrigemConsulta.IMPORTADO:
             raise BusinessRuleError(MENSAGEM_AUDIO_EM_LAUDO_IMPORTADO)
+        # o laudo da IA sobrescreveria o texto do médico
+        if consultation.laudo_a_mao:
+            raise BusinessRuleError(MENSAGEM_AUDIO_EM_LAUDO_A_MAO)
         if tamanho is None or tamanho > settings.MAX_UPLOAD_BYTES:
             limite_em_mb = settings.MAX_UPLOAD_BYTES // (1024 * 1024)
             raise PayloadTooLargeError(f"O áudio passa do limite de {limite_em_mb} MB e não foi gravado.")
@@ -97,13 +118,36 @@ class ConsultationService:
             return self._atender_agendamento(consultation, usuario)
         return self.repository.create(consultation, medico_id=usuario.id)
 
-    def importar_laudo(self, paciente_id: int, dados: ConsultationImport, usuario: CurrentUser) -> Consultation:
+    def importar_laudo(
+        self, paciente_id: int, dados: ConsultationImport, pdf: PdfDoLaudo, usuario: CurrentUser
+    ) -> Consultation:
         from app.services.patient import PatientService
 
         PatientService(self.repository.db).get_patient_by_id(paciente_id, usuario)
-        # a data é a do documento: o histórico ordena pelo evento clínico, não pelo momento da importação
-        data = combinar(dados.data_documento, HORA_DO_LAUDO_IMPORTADO)
-        return self.repository.importar(paciente_id, usuario.id, dados, data)
+        texto = validar_pdf(pdf.arquivo, pdf.tamanho)
+        nome_do_arquivo = gravar_pdf(pdf.arquivo)
+        consulta = Consultation(
+            paciente_id=paciente_id,
+            medico_id=usuario.id,
+            # a data é a do documento: o histórico ordena pelo evento clínico, não pelo momento da importação
+            data=combinar(dados.data_documento, HORA_DO_LAUDO_IMPORTADO),
+            status=StatusConsulta.FINALIZADA,
+            origem=OrigemConsulta.IMPORTADO,
+            laudo=texto[:LAUDO_MAXIMO] if texto else None,
+            titulo=dados.titulo,
+            clinica_origem=dados.clinica_origem,
+            medico_externo=dados.medico_externo,
+            data_documento=dados.data_documento,
+            arquivo=nome_do_arquivo,
+            nome_original=nome_do_envio(pdf.nome_original, NOME_PADRAO_DO_LAUDO),
+            tamanho_bytes=pdf.tamanho,
+        )
+        # o arquivo só fica se a linha ficar: sem ela, ninguém mais o alcançaria
+        try:
+            return self.repository.importar(consulta)
+        except BaseException:
+            apagar_documento(nome_do_arquivo)
+            raise
 
     def _atender_agendamento(self, consultation: ConsultationCreate, usuario: CurrentUser) -> Consultation:
         # a linha travada faz o segundo pedido pelo mesmo agendamento esperar e já ler o vínculo gravado pelo primeiro
@@ -133,10 +177,26 @@ class ConsultationService:
     ) -> Consultation:
         db_consultation = self.get_consultation_to_edit(consultation_id, usuario)
         update_data = consultation_update.model_dump(exclude_unset=True)
+        if update_data.get("laudo") is not None and self._sem_laudo_da_ia_a_caminho(db_consultation):
+            # liberar ao paciente um laudo só de cabeçalhos seria entregar um documento vazio
+            if not tem_texto_alem_dos_cabecalhos(update_data["laudo"]):
+                raise InvalidDataError(MENSAGEM_LAUDO_A_MAO_VAZIO)
+            update_data.update(laudo_a_mao=True, status=StatusConsulta.FINALIZADA, erro_detalhe=None)
+        if update_data.get("titulo", "") is None:
+            del update_data["titulo"]
+        elif "titulo" in update_data:
+            update_data["titulo"] = titulo_a_gravar(
+                update_data["titulo"],
+                db_consultation.origem,
+                update_data.get("laudo_a_mao", db_consultation.laudo_a_mao),
+            )
         # a chave basta: até um laudo nulo adulteraria o documento, e o CHECK do banco o transformaria em 500
         if db_consultation.origem is OrigemConsulta.IMPORTADO and "laudo" in update_data:
             raise BusinessRuleError(MENSAGEM_LAUDO_IMPORTADO_SOMENTE_LEITURA)
         prescription_ids = update_data.pop("prescription_ids", None)
+        if "laudo" in update_data or "audio_path" in update_data:
+            # a verificação descreve o texto da IA: depois que o médico salva, ou com áudio novo, ela não vale mais
+            update_data["verificacao_laudo"] = None
         if "audio_path" in update_data:
             # áudio novo, laudo novo da IA: o paciente deixa de ver a consulta até o médico salvar de novo
             update_data["liberado_em"] = None
@@ -152,13 +212,25 @@ class ConsultationService:
 
         return db_consultation
 
+    # sem áudio na fila nem processamento em curso, nenhum laudo da IA viria sobrescrever o texto do médico
+    @staticmethod
+    def _sem_laudo_da_ia_a_caminho(consultation: Consultation) -> bool:
+        return (
+            consultation.origem is OrigemConsulta.IA_LOCAL
+            and not consultation.laudo_a_mao
+            and (
+                consultation.status is StatusConsulta.ERRO_PROCESSAMENTO
+                or (consultation.status is StatusConsulta.PENDENTE and consultation.audio_path is None)
+            )
+        )
+
     @staticmethod
     def _libera_o_laudo(consultation: Consultation, update_data: dict[str, Any]) -> bool:
         # antes do fim do processamento a IA ainda reescreveria o laudo: liberar ali mostraria o rascunho ao paciente
         laudo = update_data.get("laudo")
         return (
             consultation.liberado_em is None
-            and consultation.status in STATUS_QUE_LIBERAM_O_LAUDO
+            and update_data.get("status", consultation.status) in STATUS_QUE_LIBERAM_O_LAUDO
             and bool(laudo and laudo.strip())
         )
 
@@ -198,12 +270,24 @@ class ConsultationService:
             raise NotFoundError(MENSAGEM_AUDIO_NAO_ENCONTRADO)
         return caminho
 
+    # a política vem antes do arquivo, como no áudio: o 404 não revela se o laudo de outro prontuário tem PDF
+    def arquivo_do_laudo(self, consultation_id: int, usuario: CurrentUser) -> Path:
+        consulta = self.get_consultation_by_id(consultation_id, usuario)
+        if not consulta.arquivo:
+            raise NotFoundError(MENSAGEM_DOCUMENTO_NAO_ENCONTRADO)
+        caminho = caminho_do_documento(consulta.arquivo)
+        if not caminho.is_file():
+            raise NotFoundError(MENSAGEM_DOCUMENTO_NAO_ENCONTRADO)
+        return caminho
+
     def delete_consultation(self, consultation_id: int, usuario: CurrentUser) -> dict[str, str]:
         db_consultation = self.get_consultation_to_edit(consultation_id, usuario)
         audio_path = db_consultation.audio_path
+        arquivo = db_consultation.arquivo
         self.repository.delete(db_consultation)
-        # o arquivo só sai depois do commit: se o banco falhar, a gravação continua com a consulta que a referencia
+        # os arquivos só saem depois do commit: se o banco falhar, eles continuam com a consulta que os referencia
         apagar_audio(audio_path)
+        apagar_documento(arquivo)
         return {"detail": "Consulta excluída com sucesso"}
 
     def process_consultation_data(self, consultation_id: int) -> None:
@@ -222,6 +306,10 @@ class ConsultationService:
             transcriber = get_transcription_service()
             texto_transcrito = transcriber.transcribe(str(caminho_do_audio(consultation.audio_path)))
 
+            # gravada antes do Gemini: a tela do laudo só mostra a etapa "Gerando o laudo" quando a transcrição já existe
+            etapa = CausaErroProcessamento.BANCO
+            self.atualizar_processamento(consultation_id, ConsultationInternalUpdate(transcricao=texto_transcrito))
+
             etapa = CausaErroProcessamento.LAUDO
             from app.services.report import get_report_service
 
@@ -232,7 +320,8 @@ class ConsultationService:
             etapa = CausaErroProcessamento.BANCO
             update_data = ConsultationInternalUpdate(
                 transcricao=texto_transcrito,
-                laudo=laudo_gerado,
+                laudo=laudo_gerado.texto,
+                verificacao_laudo=laudo_gerado.verificacao,
                 status=StatusConsulta.FINALIZADA,
                 erro_detalhe=None,
             )

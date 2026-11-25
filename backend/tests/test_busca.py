@@ -1,11 +1,14 @@
 import re
+from pathlib import Path
 from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from app.database import engine
 from app.exceptions import ForbiddenError
+from app.utils.busca import separar_prefixo
 from app.utils.trecho import limpar_trecho
+from tests.laudo_importado import importar_laudo_pdf
 
 MARCADORES = re.compile(r"\[\[(.+?)\]\]")
 ROTA = "/consultations/busca"
@@ -22,16 +25,16 @@ def criar_laudo(cliente: TestClient, paciente_id: int, laudo: str) -> int:
     assert resposta.status_code == 200
     return consulta.json()["id"]
 
-def importar_laudo(cliente: TestClient, paciente_id: int, **campos: str) -> int:
-    corpo = {
-        "titulo": "Documento externo",
-        "clinica_origem": "Clinica Externa",
-        "data_documento": "2026-01-15",
-        "laudo": "Texto do documento de outra clinica.",
-    } | campos
-    resposta = cliente.post(f"/patients/{paciente_id}/consultations/import", json=corpo)
-    assert resposta.status_code == 201
-    return resposta.json()["id"]
+# o laudo importado chega por PDF: a importação grava o arquivo, sempre na pasta temporária
+@pytest.fixture(autouse=True)
+def documentos_em_pasta_temporaria(pasta_de_documentos: Path) -> Path:
+    return pasta_de_documentos
+
+def importar_laudo(
+    cliente: TestClient, paciente_id: int, laudo: str = "Texto do documento de outra clinica.", **campos: str
+) -> int:
+    campos = {"titulo": "Documento externo", "clinica_origem": "Clinica Externa", "data_documento": "2026-01-15"} | campos
+    return importar_laudo_pdf(cliente, paciente_id, laudo, **campos)
 
 def buscar(cliente: TestClient, termo: str, **parametros: Any) -> dict[str, Any]:
     resposta = cliente.get(ROTA, params={"termo": termo, **parametros})
@@ -215,11 +218,14 @@ def test_resultado_traz_o_contrato_e_nunca_o_laudo_inteiro(cliente_medico: TestC
 
     assert set(corpo) == {"total", "resultados"}
     assert set(resultado) == {
-        "consultation_id", "paciente_id", "paciente_nome", "data", "origem", "clinica_origem", "trecho",
+        "consultation_id", "paciente_id", "paciente_nome", "data", "origem", "laudo_a_mao", "titulo", "clinica_origem",
+        "trecho",
     }
     assert (resultado["consultation_id"], resultado["paciente_id"]) == (consulta_id, paciente_id)
-    assert (resultado["paciente_nome"], resultado["origem"]) == ("Maria da Busca", "importado")
-    assert resultado["clinica_origem"] == "Clinica Norte"
+    assert (resultado["paciente_nome"], resultado["origem"], resultado["laudo_a_mao"]) == (
+        "Maria da Busca", "importado", False
+    )
+    assert (resultado["titulo"], resultado["clinica_origem"]) == ("Documento externo", "Clinica Norte")
     assert frase_final not in resultado["trecho"]
     assert len(resultado["trecho"]) < len(laudo) / 2
 
@@ -267,6 +273,103 @@ def test_limite_padrao_e_20(cliente_medico: TestClient) -> None:
     corpo = buscar(cliente_medico, "lombar")
 
     assert (corpo["total"], len(corpo["resultados"])) == (21, 20)
+
+def ids_de(corpo: dict[str, Any]) -> list[int]:
+    return [resultado["consultation_id"] for resultado in corpo["resultados"]]
+
+def test_nome_do_paciente_acha_os_laudos_dele_so_no_escopo_do_medico(
+    cliente_medico: TestClient, cliente_outro_medico: TestClient
+) -> None:
+    paciente_id = criar_paciente(cliente_medico, "Helena Prado")
+    do_medico = criar_laudo(cliente_medico, paciente_id, "Paciente com dor lombar persistente.")
+    criar_laudo(cliente_outro_medico, paciente_id, "Retorno com tosse seca.")
+
+    corpo = buscar(cliente_medico, "helena")
+
+    assert corpo["total"] == 1
+    assert ids_de(corpo) == [do_medico]
+    assert corpo["resultados"][0]["paciente_nome"] == "Helena Prado"
+
+def test_nome_de_um_paciente_nao_traz_laudo_de_outra_ficha(cliente_medico: TestClient) -> None:
+    helena, bruno = criar_paciente(cliente_medico, "Helena Prado"), criar_paciente(cliente_medico, "Bruno Lima")
+    da_helena = criar_laudo(cliente_medico, helena, "Paciente com dor lombar persistente.")
+    criar_laudo(cliente_medico, bruno, "Paciente com dor lombar persistente.")
+
+    for termo in ("helena", "prado", "hele"):
+        corpo = buscar(cliente_medico, termo)
+        assert (corpo["total"], ids_de(corpo)) == (1, [da_helena])
+
+def test_nome_e_conteudo_casam_juntos(cliente_medico: TestClient) -> None:
+    helena, bruno = criar_paciente(cliente_medico, "Helena Prado"), criar_paciente(cliente_medico, "Bruno Lima")
+    lombar_da_helena = criar_laudo(cliente_medico, helena, "Paciente com dor lombar persistente.")
+    criar_laudo(cliente_medico, helena, "Retorno com tosse seca.")
+    criar_laudo(cliente_medico, bruno, "Paciente com dor lombar persistente.")
+
+    corpo = buscar(cliente_medico, "helena lomb")
+
+    assert (corpo["total"], ids_de(corpo)) == (1, [lombar_da_helena])
+
+def test_acerto_so_pelo_nome_traz_o_comeco_do_texto_sem_marcador(cliente_medico: TestClient) -> None:
+    criar_laudo(cliente_medico, criar_paciente(cliente_medico, "Helena Prado"), "Paciente com dor lombar persistente.")
+
+    trecho = trecho_de(cliente_medico, "helena")
+
+    assert trecho.startswith("Paciente com dor lombar")
+    assert MARCADORES.findall(trecho) == []
+
+@pytest.mark.parametrize(
+    "laudo, termo, marcada",
+    [
+        ("Mantida a prescrição de dipirona.", "prescri", "prescrição"),
+        ("Queixa de náuseas pela manhã.", "nau", "náuseas"),
+        ("Hipertensão controlada.", "hipert", "Hipertensão"),
+    ],
+)
+def test_ultima_palavra_vale_como_comeco_de_palavra(
+    cliente_medico: TestClient, laudo: str, termo: str, marcada: str
+) -> None:
+    criar_laudo(cliente_medico, criar_paciente(cliente_medico), laudo)
+
+    assert f"[[{marcada}]]" in trecho_de(cliente_medico, termo)
+
+def test_so_a_ultima_palavra_vale_como_comeco(cliente_medico: TestClient) -> None:
+    criar_laudo(cliente_medico, criar_paciente(cliente_medico), "Queixa de náuseas tratada com dipirona.")
+
+    assert buscar(cliente_medico, "nau dipirona")["total"] == 0
+    assert buscar(cliente_medico, "dipirona nau")["total"] == 1
+
+def test_ultima_palavra_curta_fica_inteira(cliente_medico: TestClient) -> None:
+    criar_laudo(cliente_medico, criar_paciente(cliente_medico), "Dor lombar ha 120 dias.")
+
+    assert buscar(cliente_medico, "lombar 12")["total"] == 0
+    assert buscar(cliente_medico, "lombar 120")["total"] == 1
+
+@pytest.mark.parametrize(
+    "termo",
+    ["pres'cri", "dor & lombar", "lombar | x", "!lombar", "lomb:*", "(lombar", "lombar\\", "lomb'", "a:* & b", "dor'||'x"],
+)
+def test_operador_de_tsquery_no_termo_nao_vira_erro(cliente_medico: TestClient, termo: str) -> None:
+    criar_laudo(cliente_medico, criar_paciente(cliente_medico), "Paciente com dor lombar persistente.")
+
+    corpo = buscar(cliente_medico, termo)
+
+    assert corpo["total"] == len(corpo["resultados"])
+
+@pytest.mark.parametrize(
+    "termo, esperado",
+    [
+        ("prescri", ("", "prescri")),
+        ("  dor lomb  ", ("dor", "lomb")),
+        ("dor lo", ("dor lo", None)),
+        ("lom%", ("lom%", None)),
+        ("lomb_r", ("lomb_r", None)),
+        ("pós-operatório", ("pós-", "operatório")),
+        ("dor'||'x", ("dor'||'x", None)),
+        ("%%%", ("%%%", None)),
+    ],
+)
+def test_separar_prefixo(termo: str, esperado: tuple[str, str | None]) -> None:
+    assert separar_prefixo(termo) == esperado
 
 @pytest.mark.parametrize(
     "bruto, limpo",

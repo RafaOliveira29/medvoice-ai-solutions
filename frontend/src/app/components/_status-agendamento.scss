@@ -1,0 +1,17 @@
+@use 'sass:list';
+
+$cor-do-status: (
+  agendado: (var(--mv-cor-info), var(--mv-cor-info-suave)),
+  confirmado: (var(--mv-cor-primaria), var(--mv-cor-primaria-suave)),
+  realizado: (var(--mv-cor-sucesso), var(--mv-cor-sucesso-suave)),
+  cancelado: (var(--mv-cor-neutro), var(--mv-cor-neutro-suave)),
+  faltou: (var(--mv-cor-alerta), var(--mv-cor-alerta-suave))
+);
+
+@function cor($cores) {
+  @return list.nth($cores, 1);
+}
+
+@function fundo($cores) {
+  @return list.nth($cores, 2);
+}

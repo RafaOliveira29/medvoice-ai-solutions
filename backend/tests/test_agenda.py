@@ -23,6 +23,7 @@ from app.services.appointment import (
     MENSAGEM_HORARIO_INDISPONIVEL,
     MENSAGEM_HORARIO_OCUPADO,
     MENSAGEM_PACIENTE_JA_AGENDADO,
+    MENSAGEM_PERIODO_INVALIDO,
     MENSAGEM_REALIZADO_PELA_CONSULTA,
     MENSAGEM_TRANSICAO_INVALIDA,
     AppointmentService,
@@ -102,10 +103,11 @@ def test_recepcao_agenda_com_o_fim_pela_duracao_do_medico(
     assert datetime.fromisoformat(corpo["inicio"]) == local(10, 0)
     assert datetime.fromisoformat(corpo["fim"]) == local(10, 30)
     assert (corpo["status"], corpo["origem"], corpo["consultation_id"]) == ("agendado", "recepcao", None)
-    assert (corpo["medico_id"], corpo["medico_nome"], corpo["medico_especialidade"]) == (
+    assert (corpo["medico_id"], corpo["medico_nome"], corpo["medico_especialidade"], corpo["medico_especialidade_nome"]) == (
         agenda["medico"],
         "Conta medico da suíte",
         "clinica_geral",
+        "Clínica geral",
     )
     assert (corpo["paciente_id"], corpo["paciente_nome"]) == (agenda["paciente"], "Paciente da Agenda")
     assert consultar("SELECT criado_por_user_id FROM appointments WHERE id = :id", id=corpo["id"]) == agenda["recepcao"]
@@ -278,15 +280,38 @@ def test_paciente_sem_ficha_recebe_403_no_portal(agenda: dict[str, int], cliente
 
 @pytest.mark.parametrize(
     ("dia_inicio", "dia_fim"),
-    [(SEGUNDA, SEGUNDA + timedelta(days=7)), (SEGUNDA, SEGUNDA - timedelta(days=1))],
-    ids=["oito_dias", "fim_antes_do_inicio"],
+    [(SEGUNDA, SEGUNDA + timedelta(days=31)), (SEGUNDA, SEGUNDA - timedelta(days=1))],
+    ids=["trinta_e_dois_dias", "fim_antes_do_inicio"],
 )
 def test_periodo_invalido_responde_400(
     agenda: dict[str, int], cliente_recepcionista: TestClient, dia_inicio: date, dia_fim: date
 ) -> None:
     resposta = cliente_recepcionista.get("/appointments", params=periodo(dia_inicio, dia_fim))
 
-    assert resposta.status_code == 400
+    assert (resposta.status_code, resposta.json()) == (400, {"detail": MENSAGEM_PERIODO_INVALIDO})
+
+def test_portal_recusa_periodo_de_trinta_e_dois_dias(agenda: dict[str, int], cliente_paciente: TestClient) -> None:
+    vincular_conta_do_paciente(agenda["paciente"])
+
+    resposta = cliente_paciente.get("/me/appointments", params=periodo(SEGUNDA, SEGUNDA + timedelta(days=31)))
+
+    assert (resposta.status_code, resposta.json()) == (400, {"detail": MENSAGEM_PERIODO_INVALIDO})
+
+def test_periodo_de_trinta_e_um_dias_cobre_o_mes_ate_o_ultimo_dia(
+    agenda: dict[str, int], cliente_recepcionista: TestClient, cliente_paciente: TestClient
+) -> None:
+    vincular_conta_do_paciente(agenda["paciente"])
+    primeiro_dia, ultimo_dia = SEGUNDA - timedelta(days=2), SEGUNDA + timedelta(days=28)
+    agendar(cliente_recepcionista, agenda["medico"], agenda["paciente"], local(10, 0))
+    agendar(cliente_recepcionista, agenda["medico"], agenda["paciente"], local(8, 0, ultimo_dia))
+    esperado = [local(10, 0), local(8, 0, ultimo_dia)]
+
+    equipe = cliente_recepcionista.get("/appointments", params=periodo(primeiro_dia, ultimo_dia))
+    portal = cliente_paciente.get("/me/appointments", params=periodo(primeiro_dia, ultimo_dia))
+
+    assert equipe.status_code == portal.status_code == 200
+    assert [datetime.fromisoformat(item["inicio"]) for item in equipe.json()] == esperado
+    assert [datetime.fromisoformat(item["inicio"]) for item in portal.json()] == esperado
 
 def test_periodo_de_sete_dias_inclui_o_ultimo_dia_local(
     agenda: dict[str, int], cliente_recepcionista: TestClient

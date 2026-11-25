@@ -90,7 +90,7 @@ describe('ConsultationCardComponent', () => {
       const badge = tela.querySelector('.badge-importado')!;
 
       expect(badge.textContent?.trim()).toBe('IMPORTADO');
-      expect(getComputedStyle(badge).backgroundColor).toBe('rgb(254, 243, 199)');
+      expect(getComputedStyle(badge).backgroundColor).toBe('var(--mv-cor-alerta-suave)');
       expect(tela.querySelector('.clinica-origem')?.textContent?.trim()).toBe('Clínica São Lucas');
       expect(tela.querySelector('.titulo-externo')?.textContent?.trim()).toBe('Avaliação cardiológica');
       expect(tela.querySelector('.laudo-preview')).toBeNull();
@@ -105,15 +105,58 @@ describe('ConsultationCardComponent', () => {
       expect((await card(LAUDO_IMPORTADO)).querySelector('.content-actions button')?.textContent).toContain('Abrir Detalhes do Laudo');
     });
 
-    it('o laudo de IA segue roxo, com o resumo, a data e a hora, e sem o badge', async () => {
+    it('o laudo de IA leva o selo na cor primária, sem roxo, com o resumo, a data e a hora, e sem o badge', async () => {
       const tela = await card(LAUDO_DE_IA);
       const selo = tela.querySelector('.laudo-preview')!;
 
       expect(selo.textContent).toContain('Laudo Estruturado por IA Disponível');
-      expect(getComputedStyle(selo).color).toBe('rgb(109, 40, 217)');
+      expect(getComputedStyle(selo).color).toBe('var(--mv-cor-primaria)');
       expect(tela.querySelector('.summary')?.textContent).toContain('Paciente relata dor de cabeça.');
       expect(tela.querySelector('.date')?.textContent?.trim()).toMatch(/^15\/10\/2026 \d{2}:\d{2}$/);
       expect(tela.querySelector('.badge-importado')).toBeNull();
+    });
+
+    it('o laudo de IA mostra o título que veio do servidor, em texto', async () => {
+      const tela = await card({ ...LAUDO_DE_IA, titulo: '<b>Retorno</b> de cefaleia' });
+
+      expect(tela.querySelector('.titulo-do-laudo')?.textContent?.trim()).toBe('<b>Retorno</b> de cefaleia');
+      expect(tela.querySelector('.titulo-do-laudo b')).toBeNull();
+    });
+
+    it('o laudo de IA sem título não mostra a linha do título', async () => {
+      const tela = await card({ ...LAUDO_DE_IA, titulo: null });
+
+      expect(tela.querySelector('.titulo-do-laudo')).toBeNull();
+    });
+
+    it('o importado não repete o título na linha da IA', async () => {
+      const tela = await card({ ...LAUDO_DE_IA, origem: 'importado', titulo: 'Avaliação cardiológica', clinica_origem: 'Clínica São Lucas', data_documento: '2019-05-20' });
+
+      expect(tela.querySelector('.titulo-do-laudo')).toBeNull();
+      expect(tela.querySelector('.titulo-externo')?.textContent?.trim()).toBe('Avaliação cardiológica');
+    });
+
+    it('o laudo escrito à mão diz isso, sem o selo de IA', async () => {
+      const tela = await card({ ...LAUDO_DE_IA, laudo_a_mao: true, titulo: 'Laudo Médico' });
+      const selo = tela.querySelector('.laudo-preview--medico')!;
+
+      expect(selo.textContent?.trim()).toBe('Escrito pelo médico');
+      expect(getComputedStyle(selo).color).toBe('var(--mv-cor-info)');
+      expect(tela.querySelectorAll('.laudo-preview')).toHaveLength(1);
+      expect(tela.textContent).not.toContain('IA');
+    });
+
+    it('o laudo da IA, com laudo_a_mao falso, segue com o selo de IA e sem a marca do médico', async () => {
+      const tela = await card({ ...LAUDO_DE_IA, laudo_a_mao: false });
+
+      expect(tela.querySelector('.laudo-preview')?.textContent).toContain('Laudo Estruturado por IA Disponível');
+      expect(tela.querySelector('.laudo-preview--medico')).toBeNull();
+    });
+
+    it('sem laudo, nem a consulta à mão mostra selo', async () => {
+      const tela = await card({ ...LAUDO_DE_IA, laudo_a_mao: true, laudo: null });
+
+      expect(tela.querySelector('.laudo-preview')).toBeNull();
     });
 
     it('a consulta de IA sem transcrição segue dizendo que nada foi capturado', async () => {

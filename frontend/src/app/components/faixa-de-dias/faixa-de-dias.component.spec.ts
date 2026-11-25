@@ -46,4 +46,22 @@ describe('FaixaDeDiasComponent', () => {
 
     expect(escolhido).toBe('2026-11-03');
   });
+
+  it('sem mínimo, nenhum dia fica desabilitado', () => {
+    expect(dias().some(dia => dia.disabled)).toBe(false);
+  });
+
+  it('com mínimo, os dias anteriores ficam desabilitados, avisam que já passaram e não são escolhidos', () => {
+    fixture.componentRef.setInput('minimo', '2026-11-04');
+    fixture.detectChanges();
+    let escolhido: string | undefined;
+    fixture.componentInstance.escolher.subscribe(dia => (escolhido = dia));
+
+    expect(dias().map(dia => dia.disabled)).toEqual([true, true, false, false, false, false, false]);
+    expect(dias()[1].getAttribute('aria-label')).toBe('ter, 03/11: 0 agendamentos: já passou');
+    expect(dias()[2].getAttribute('aria-label')).toBe('qua, 04/11: 1 agendamento');
+
+    dias()[1].click();
+    expect(escolhido).toBeUndefined();
+  });
 });

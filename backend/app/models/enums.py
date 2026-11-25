@@ -4,16 +4,7 @@ class Papel(str, Enum):
     MEDICO = "medico"
     RECEPCIONISTA = "recepcionista"
     PACIENTE = "paciente"
-
-class Especialidade(str, Enum):
-    CLINICA_GERAL = "clinica_geral"
-    CARDIOLOGIA = "cardiologia"
-    DERMATOLOGIA = "dermatologia"
-    GINECOLOGIA = "ginecologia"
-    NEUROLOGIA = "neurologia"
-    ORTOPEDIA = "ortopedia"
-    PEDIATRIA = "pediatria"
-    PSIQUIATRIA = "psiquiatria"
+    ADMINISTRADOR = "administrador"
 
 class TipoToken(str, Enum):
     PRIMEIRO_ACESSO = "primeiro_acesso"
@@ -37,6 +28,10 @@ class StatusConsulta(str, Enum):
 class OrigemConsulta(str, Enum):
     IA_LOCAL = "ia_local"
     IMPORTADO = "importado"
+
+class OrigemResultado(str, Enum):
+    MEDICO = "medico"
+    PACIENTE = "paciente"
 
 class StatusAgendamento(str, Enum):
     AGENDADO = "agendado"

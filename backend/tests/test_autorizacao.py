@@ -10,8 +10,12 @@ from sqlalchemy import text
 from app.config import settings
 from app.database import SessionLocal, engine
 from app.dependencies.auth import (
-    logado_required,
+    atendimento_required,
+    qualquer_papel,
+    require_admin,
+    require_cadastro,
     require_clinico,
+    require_exclusao_de_ficha,
     require_medico,
     require_paciente,
     require_recepcionista,
@@ -19,7 +23,7 @@ from app.dependencies.auth import (
 )
 from app.exceptions import AuthenticationError, BusinessRuleError, ForbiddenError, InvalidDataError, NotFoundError
 from app.main import app, registrar_handlers_de_dominio
-from app.models.enums import EscopoJwt, Especialidade, Papel
+from app.models.enums import EscopoJwt, Papel
 from app.models.user import User
 from app.repositories.user import UserRepository
 from app.schemas.auth import CurrentUser
@@ -30,7 +34,11 @@ CORPO_401 = {"detail": str(AuthenticationError())}
 CORPO_403 = {"detail": str(ForbiddenError())}
 
 ALIASES: dict[str, Callable[..., CurrentUser]] = {
-    "logado": logado_required,
+    "qualquer": qualquer_papel,
+    "atendimento": atendimento_required,
+    "admin": require_admin,
+    "cadastro": require_cadastro,
+    "exclusao-de-ficha": require_exclusao_de_ficha,
     "medico": require_medico,
     "recepcionista": require_recepcionista,
     "paciente": require_paciente,
@@ -39,7 +47,11 @@ ALIASES: dict[str, Callable[..., CurrentUser]] = {
 }
 
 PAPEIS_LIBERADOS = {
-    "logado": {Papel.MEDICO, Papel.RECEPCIONISTA, Papel.PACIENTE},
+    "qualquer": {Papel.MEDICO, Papel.RECEPCIONISTA, Papel.PACIENTE, Papel.ADMINISTRADOR},
+    "atendimento": {Papel.MEDICO, Papel.RECEPCIONISTA, Papel.PACIENTE},
+    "admin": {Papel.ADMINISTRADOR},
+    "cadastro": {Papel.MEDICO, Papel.RECEPCIONISTA, Papel.ADMINISTRADOR},
+    "exclusao-de-ficha": {Papel.MEDICO, Papel.ADMINISTRADOR},
     "medico": {Papel.MEDICO},
     "recepcionista": {Papel.RECEPCIONISTA},
     "paciente": {Papel.PACIENTE},
@@ -76,7 +88,7 @@ def cliente() -> Iterator[TestClient]:
         yield test_client
 
 def criar_usuario(papel: Papel) -> User:
-    dados_de_medico = {"crm": f"{secrets.randbelow(10**6):06d}-SP", "specialty": Especialidade.CLINICA_GERAL}
+    dados_de_medico = {"crm": f"{secrets.randbelow(10**6):06d}-SP", "specialty": "clinica_geral"}
     with SessionLocal() as db:
         return UserRepository(db).create(
             User(
@@ -150,7 +162,7 @@ def test_todo_token_recusado_devolve_o_mesmo_401(cliente: TestClient) -> None:
     }
 
     respostas = {
-        caso: cliente.get("/logado", headers=bearer(token) if token else {})
+        caso: cliente.get("/qualquer", headers=bearer(token) if token else {})
         for caso, token in tokens_recusados.items()
     }
 
@@ -173,11 +185,11 @@ def test_mudanca_no_banco_derruba_o_token_ja_emitido_no_request_seguinte(
 ) -> None:
     medico = criar_usuario(Papel.MEDICO)
     sessao = sessao_de(medico)
-    antes = cliente.get("/logado", headers=sessao)
+    antes = cliente.get("/qualquer", headers=sessao)
 
     with engine.begin() as connection:
         connection.execute(text(comando_sql), {"id": medico.id})
-    depois = cliente.get("/logado", headers=sessao)
+    depois = cliente.get("/qualquer", headers=sessao)
 
     assert antes.status_code == 200
     assert depois.status_code == 401
@@ -211,7 +223,7 @@ def onboarding_de(usuario: User) -> dict[str, str]:
     )
 
 def test_token_valido_de_onboarding_em_rota_comum_recebe_403_de_escopo(cliente: TestClient) -> None:
-    resposta = cliente.get("/logado", headers=onboarding_de(criar_usuario(Papel.PACIENTE)))
+    resposta = cliente.get("/qualquer", headers=onboarding_de(criar_usuario(Papel.PACIENTE)))
 
     assert resposta.status_code == 403
     assert resposta.json() == CORPO_403
@@ -225,7 +237,7 @@ def test_token_de_onboarding_revogado_continua_401(cliente: TestClient) -> None:
             text("UPDATE users SET token_version = token_version + 1 WHERE id = :id"), {"id": paciente.id}
         )
 
-    resposta = cliente.get("/logado", headers=sessao)
+    resposta = cliente.get("/qualquer", headers=sessao)
 
     assert resposta.status_code == 401
     assert resposta.json() == CORPO_401

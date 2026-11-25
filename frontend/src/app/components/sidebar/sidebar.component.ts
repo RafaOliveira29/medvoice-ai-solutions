@@ -4,12 +4,13 @@ import { NavigationEnd, Router, RouterModule } from '@angular/router';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { filter, map } from 'rxjs';
 import { AuthService } from '../../services/auth.service';
+import { MarcaComponent } from '../marca/marca.component';
 import { ItemMenu, MENU_POR_PAPEL, ROTULO_PAPEL } from './menu-por-papel';
 
 @Component({
   selector: 'app-sidebar',
   standalone: true,
-  imports: [CommonModule, RouterModule],
+  imports: [CommonModule, RouterModule, MarcaComponent],
   templateUrl: './sidebar.component.html',
   styleUrls: ['./sidebar.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -64,9 +65,6 @@ export class SidebarComponent {
       .reduce<string | null>((maisLonga, rota) => (maisLonga === null || rota.length > maisLonga.length ? rota : maisLonga), null);
   });
 
-  // Dois itens na mesma tela (Início e Meus dados, no portal) se separam pelo fragmento da URL.
-  private readonly fragmentoAtivo = computed(() => this.url().split('#')[1] ?? null);
-
   constructor() {
     if (typeof window.matchMedia !== 'function') return;
     const gaveta = window.matchMedia(SidebarComponent.LARGURA_DA_GAVETA);
@@ -77,7 +75,7 @@ export class SidebarComponent {
   }
 
   ativo(item: ItemMenu): boolean {
-    return item.rota === this.rotaAtiva() && (item.fragmento ?? null) === this.fragmentoAtivo();
+    return item.rota === this.rotaAtiva();
   }
 
   toggle(): void {

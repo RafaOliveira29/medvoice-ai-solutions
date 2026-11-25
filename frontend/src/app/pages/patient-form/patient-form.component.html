@@ -1,29 +1,57 @@
 <div class="form-dashboard">
 
-  <header class="dashboard-header">
-    <div class="header-titles">
-      <a routerLink="/patients" class="back-link">
-        <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
-        Voltar para pacientes
-      </a>
+  <a routerLink="/patients" class="mv-voltar form-voltar">
+    <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+    Voltar para pacientes
+  </a>
+
+  <header class="mv-cabecalho-pagina">
+    <div>
       <h1>{{ isEditMode() ? 'Editar Paciente' : 'Novo Paciente' }}</h1>
-      <p>{{ isEditMode() ? 'Atualize as informações do paciente selecionado.' : 'Preencha as informações para cadastrar um novo paciente no sistema.' }}</p>
+      <p class="mv-cabecalho-pagina__subtitulo">{{ isEditMode() ? 'Atualize as informações do paciente selecionado.' : 'Preencha as informações para cadastrar um novo paciente no sistema.' }}</p>
     </div>
     <div class="header-acesso" *ngIf="isEditMode() && pacienteSalvo()">
-      <button type="button" class="btn-acesso" (click)="mostrarAcesso.set(true)" [disabled]="!pacienteSalvo()?.email">
-        <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path></svg>
-        Gerar acesso
-      </button>
-      <p class="acesso-dica" *ngIf="!pacienteSalvo()?.email">Cadastre e salve o e-mail para gerar o acesso.</p>
+      @if (administrador) {
+        @if (pacienteSalvo()?.acesso_ativo) {
+          <span class="selo-acesso-ativo">
+            <svg class="icon" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+            Acesso ativo
+          </span>
+          <p class="acesso-dica">O paciente já criou a senha e entra pelo portal.</p>
+        } @else {
+          <span class="selo-sem-acesso">
+            <svg class="icon" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"></path></svg>
+            Sem acesso ao portal
+          </span>
+          <p class="acesso-dica">O acesso ao portal é liberado pela recepção ou pelo médico.</p>
+        }
+        <button type="button" class="mv-botao mv-botao--perigo excluir-ficha" (click)="abrirExclusao()">Excluir ficha</button>
+      } @else if (pacienteSalvo()?.acesso_ativo) {
+        <span class="selo-acesso-ativo">
+          <svg class="icon" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+          Acesso ativo
+        </span>
+        <p class="acesso-dica">O paciente já criou a senha e entra pelo login.</p>
+      } @else {
+        <button type="button" class="mv-botao mv-botao--primario gerar-acesso" (click)="mostrarAcesso.set(true)" [disabled]="!pacienteSalvo()?.email">
+          <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path></svg>
+          Gerar acesso
+        </button>
+        <p class="acesso-dica" *ngIf="!pacienteSalvo()?.email">Cadastre e salve o e-mail para gerar o acesso.</p>
+      }
     </div>
   </header>
 
-  <div class="state-container" *ngIf="isLoading()">
-    <div class="spinner"></div>
+  @if (recepcao && pacienteSalvo() && patientId; as id) {
+    <app-resumo-da-agenda class="form-resumo" [pacienteId]="id" />
+  }
+
+  <div class="mv-estado" *ngIf="isLoading()">
+    <div class="mv-carregador"></div>
     <p>Carregando dados do paciente...</p>
   </div>
 
-  <div class="form-card" *ngIf="!isLoading()">
+  <div class="mv-cartao form-card" *ngIf="!isLoading()">
     <form [formGroup]="patientForm" (ngSubmit)="onSubmit()">
 
       <div class="form-section">
@@ -91,16 +119,16 @@
         </div>
       </div>
 
-      <div class="form-error-alert" *ngIf="hasError()">
-        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+      <div class="mv-aviso mv-aviso--perigo form-erro" *ngIf="hasError()">
+        <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
         {{ errorMessage() }}
       </div>
 
       <div class="form-actions">
-        <button type="button" class="btn-secondary" routerLink="/patients" [disabled]="isSaving()">
+        <button type="button" class="mv-botao mv-botao--contorno" routerLink="/patients" [disabled]="isSaving()">
           Cancelar
         </button>
-        <button type="submit" class="btn-primary" [disabled]="isSaving() || patientForm.invalid">
+        <button type="submit" class="mv-botao mv-botao--primario botao-salvar" [disabled]="isSaving() || patientForm.invalid">
           <span *ngIf="!isSaving()">Salvar Paciente</span>
           <span *ngIf="isSaving()" class="loading-content">
             <div class="spinner-small"></div> Salvando...
@@ -119,10 +147,39 @@
   (fechar)="mostrarAcesso.set(false)">
 </app-access-link-modal>
 
+@if (confirmarExclusao()) {
+  <div class="modal-overlay" (keydown.escape)="cancelarExclusao()">
+    <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="excluir-ficha-titulo" aria-describedby="excluir-ficha-texto">
+      <div class="modal-header">
+        <div class="modal-icon" aria-hidden="true">
+          <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+        </div>
+        <h3 id="excluir-ficha-titulo">{{ exclusaoRecusada() ? 'Não é possível excluir' : 'Excluir a ficha de ' + (pacienteSalvo()?.name ?? 'paciente') + '?' }}</h3>
+      </div>
+      <div class="modal-body">
+        @if (!exclusaoRecusada()) {
+          <p id="excluir-ficha-texto">A ficha é apagada de vez e não pode ser recuperada. Só é possível excluir quem ainda não tem consulta, receita nem outro histórico.</p>
+        } @else {
+          <p id="excluir-ficha-texto">O histórico clínico continua guardado, e a ficha fica no cadastro.</p>
+        }
+        @if (erroDaExclusao()) {
+          <p class="modal-aviso" role="alert">{{ erroDaExclusao() }}</p>
+        }
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" (click)="cancelarExclusao()" [disabled]="excluindo()">{{ exclusaoRecusada() ? 'Entendi' : 'Cancelar' }}</button>
+        @if (!exclusaoRecusada()) {
+          <button type="button" class="btn-primary danger" (click)="excluirFicha()" [disabled]="excluindo()">{{ excluindo() ? 'Excluindo...' : 'Excluir ficha' }}</button>
+        }
+      </div>
+    </div>
+  </div>
+}
+
 <div class="toast-container" [class.show]="showSuccessToast()">
   <div class="toast-success">
-    <div class="icon-circle">
-      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+    <div class="toast-icone">
+      <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
     </div>
     <div class="toast-text">
       <h4>Sucesso!</h4>

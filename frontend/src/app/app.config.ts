@@ -5,13 +5,14 @@ import { provideEnvironmentNgxMask } from 'ngx-mask';
 
 import { routes } from './app.routes';
 import { authInterceptor } from './interceptors/auth.interceptor';
+import { carregandoInterceptor } from './interceptors/carregando.interceptor';
 import { AuthService } from './services/auth.service';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideRouter(routes),
-    provideHttpClient(withInterceptors([authInterceptor])),
+    provideHttpClient(withInterceptors([carregandoInterceptor, authInterceptor])),
     provideEnvironmentNgxMask(),
     provideAppInitializer(() => inject(AuthService).revalidar())
   ],

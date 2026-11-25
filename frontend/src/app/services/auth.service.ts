@@ -15,7 +15,8 @@ interface Sessao {
 const ROTA_INICIAL_POR_PAPEL: Record<Papel, string> = {
   medico: '/agenda',
   recepcionista: '/agenda',
-  paciente: '/portal'
+  paciente: '/portal',
+  administrador: '/admin'
 };
 
 @Injectable({
@@ -51,6 +52,13 @@ export class AuthService extends BaseService {
     return this.http.post<LoginResponse>(`${this.apiUrl}/auth/login`, body, { headers }).pipe(
       tap(resposta => this.iniciarSessao(resposta)),
       map(resposta => resposta.usuario)
+    );
+  }
+
+  trocarSenha(senhaAtual: string, novaSenha: string): Observable<void> {
+    return this.http.post<LoginResponse>(`${this.apiUrl}/auth/senha`, { senha_atual: senhaAtual, nova_senha: novaSenha }).pipe(
+      tap(resposta => this.iniciarSessao(resposta)),
+      map(() => undefined)
     );
   }
 

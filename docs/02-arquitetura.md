@@ -1,6 +1,6 @@
 # 02 — Arquitetura
 
-**Última atualização:** 2026-11-04
+**Última atualização:** 2026-11-24
 
 ---
 
@@ -46,8 +46,8 @@ A IA pode demorar (transcrever áudio + gerar laudo leva de segundos a minutos).
 
 1. Ao receber o áudio, responde **imediatamente** com `status="processando"`.
 2. Faz o trabalho pesado em **segundo plano** (`BackgroundTask` do FastAPI).
-3. O frontend fica **"perguntando" periodicamente** se já terminou — isso se chama **polling** (a cada 2 segundos, em `consultation-processing`, por no máximo cerca de 3 minutos; depois disso a tela avisa que o laudo está demorando e oferece continuar aguardando).
-4. Quando o status vira `"finalizada"`, o frontend navega para a tela de laudo.
+3. O frontend fica **"perguntando" periodicamente** se já terminou — isso se chama **polling** (a cada 2 segundos, na própria tela do laudo, pelo `andamento-do-laudo`, por no máximo cerca de 3 minutos; depois disso a tela avisa que o laudo está demorando e oferece continuar aguardando).
+4. Quando o status vira `"finalizada"`, o laudo aparece ali mesmo, sem recarregar nem navegar.
 
 ## Camadas do Backend (visão arquitetural)
 
@@ -101,35 +101,44 @@ limpa a sessão e leva a /login?returnUrl
 ```
 
 - **1. Sessão:** o token é conferido **a cada requisição**, e a conta é relida no banco: conta desativada, ou com a versão de token trocada por um logout ou troca de senha, cai na hora — sem tabela de sessões. Toda falha devolve o mesmo 401, sem dizer qual checagem falhou.
-- **2. Papel:** cada rota declara os papéis que passam (`require_medico`, `require_staff`…), e os routers de domínio já nascem exigindo sessão: uma rota nova esquecida fica **fechada**, e um teste de varredura falha se alguma escapar.
+- **2. Papel:** cada rota declara os papéis que passam (`require_medico`, `require_staff`, `require_cadastro`, `require_admin`…), listados um a um: um papel novo, como o administrador, não ganha acesso a nada sozinho, e os routers de domínio já nascem exigindo sessão: uma rota nova esquecida fica **fechada**, e um teste de varredura falha se alguma escapar.
 - **3. Registro:** a política (`services/policies.py`) decide **qual** registro a pessoa abre — e **altera** — dentro da ala dela: o paciente só o próprio prontuário; o médico lê o de qualquer um, mas só altera o que ele mesmo criou. O que não é da pessoa devolve 404 (e não 403), a mesma resposta de um registro que não existe. Ver [Quem vê e quem altera o prontuário](#quem-vê-e-quem-altera-o-prontuário).
 - **No navegador**, os mesmos papéis escolhem as telas (guards de rota) e o menu lateral, mas isso é só conforto: quem garante o acesso é o backend.
 
 ### Quem acessa cada recurso
 
-| Recurso | Médico | Recepcionista | Paciente |
-|---------|:------:|:-------------:|:--------:|
-| Cadastro de pacientes (criar, listar, editar) | ✅ | ✅ | — |
-| Dados cadastrais de um paciente, pelo id | ✅ | ✅ | **403** (o próprio, só pelo portal¹) |
-| Liberar o acesso do paciente ao portal (link de primeiro acesso por e-mail) | ✅ | ✅ | — |
-| Primeiro acesso: abrir o link, completar o cadastro e criar a senha | — | — | quem tem o link³ |
-| Recuperar a senha: pedir o link por e-mail e redefinir | ✅ | ✅ | ✅ (rota pública: a resposta é a mesma para todo e-mail) |
-| Histórico clínico pelo id (consultas, laudos e receitas do paciente) | ✅ | **403** | **403** (os laudos liberados, só pelo portal¹) |
-| Portal do paciente (`/me`): o próprio cadastro e os laudos que o médico liberou | — | — | ✅ só o próprio¹ |
-| Consulta: ler o laudo | ✅ de qualquer médico | — | — |
-| Consulta: gravar, enviar o áudio, editar o laudo, excluir | ✅ só as suas² | — | — |
-| Laudo de outra clínica: importar por texto colado (somente leitura e fora do portal do paciente) | ✅ | **403** | **403** |
-| Receitas: ler | ✅ de qualquer médico | — | — |
-| Receitas: criar, editar, excluir | ✅ só as suas² | — | — |
-| Áudio da consulta | ✅ de qualquer médico | — | — |
-| Excluir paciente (só o cadastro sem histórico clínico: com consulta ou receita, **409**) | ✅ | — | — |
-| Agenda: ler os agendamentos | ✅ só a própria | ✅ de qualquer médico | ✅ só a própria, pelo portal¹ |
-| Agenda: agendar | — | ✅ | ✅ para si, pelo portal¹ |
-| Agenda: listar os médicos e os horários livres | ✅ | ✅ | ✅ |
+| Recurso | Médico | Recepcionista | Paciente | Administrador |
+|---------|:------:|:-------------:|:--------:|:-------------:|
+| Cadastro de pacientes (criar, listar, buscar, editar) | ✅ | ✅ | — | ✅ |
+| Dados cadastrais de um paciente, pelo id | ✅ | ✅ | **403** (o próprio, só pelo portal¹) | ✅ |
+| Liberar o acesso do paciente ao portal (link de primeiro acesso por e-mail) | ✅ | ✅ | — | **403** |
+| Primeiro acesso: abrir o link, completar o cadastro e criar a senha | — | — | quem tem o link³ | — |
+| Recuperar a senha: pedir o link por e-mail e redefinir | ✅ | ✅ | ✅ (rota pública: a resposta é a mesma para todo e-mail) | ✅ |
+| Histórico clínico pelo id (consultas, laudos, receitas, pedidos e resultados de exame do paciente) | ✅ | **403** | **403** (os laudos liberados, os pedidos e os resultados de exame, só pelo portal¹) | **403** |
+| Portal do paciente (`/me`): o próprio cadastro, os laudos que o médico liberou, os pedidos de exame e os resultados de exame (enviar e baixar) | — | — | ✅ só o próprio¹ | **403** |
+| Consulta: ler o laudo e a transcrição | ✅ de qualquer médico | — | — | **403** |
+| Consulta: gravar, enviar o áudio, editar o laudo, excluir | ✅ só as suas² | — | — | **403** |
+| Laudo de outra clínica: importar por PDF (somente leitura e fora do portal do paciente) | ✅ | **403** | **403** | **403** |
+| Laudo de outra clínica: baixar o PDF | ✅ de qualquer médico | **403** | **403** | **403** |
+| Receitas: ler | ✅ de qualquer médico | — | — | **403** |
+| Receitas: criar, editar, excluir | ✅ só as suas² | — | — | **403** |
+| Pedidos de exame: ler | ✅ de qualquer médico | — | ✅ os próprios, pelo portal¹ | **403** |
+| Pedidos de exame: criar, editar, excluir | ✅ só os seus² | — | — | **403** |
+| Resultado de exame em PDF: anexar, ler, baixar, buscar no texto | ✅ anexa e baixa em qualquer ficha; busca nos pacientes que atende | — | ✅ envia e baixa os próprios, pelo portal¹ | **403** |
+| Resultado de exame em PDF: excluir | ✅ só os que enviou² | — | ✅ só o que ele enviou sem ligar a um exame, pelo portal¹ (o anexado pela clínica ou ligado a exame, **409**) | **403** |
+| Áudio da consulta | ✅ de qualquer médico | — | — | **403** |
+| Busca de laudos por palavra-chave | ✅ nos próprios laudos | **403** | **403** | **403** |
+| Excluir paciente (só o cadastro sem histórico clínico: com consulta, receita, pedido ou resultado de exame, **409**) | ✅ | **403** | — | ✅ |
+| Agenda: ler os agendamentos | ✅ só a própria | ✅ de qualquer médico | ✅ só a própria, pelo portal¹ | **403** |
+| Agenda: agendar | — | ✅ | ✅ para si, pelo portal¹ | **403** |
+| Agenda: listar os médicos e os horários livres | ✅ | ✅ | ✅ | **403** |
+| Contas da equipe: listar, criar, editar, inativar e ativar, excluir, gerar o link de senha⁴ | — | — | — | ✅ só ele |
+| Painel com os números do sistema⁴ | — | — | — | ✅ só ele |
 
-- ¹ A conta do paciente é ligada a uma ficha (`patients.user_id`). Ele lê o que é dele **só pelo portal** (`/me`), que acha a ficha pela sessão — nenhuma rota de leitura do portal recebe id, então não há id para trocar e ler o de outra pessoa (a única com id é a de cancelar o próprio agendamento, conferida contra a ficha da sessão: de outro paciente, **404**); conta de paciente sem ficha recebe **403**, nunca uma lista vazia. O portal mostra o cadastro (o paciente altera telefone, idade, gênero e observações, nunca o nome nem o e-mail, que é o login) e só os laudos que o médico **liberou** — sem a transcrição e sem o áudio, que são a conversa literal da sala. A conta do paciente nasce quando a equipe gera o link de primeiro acesso, e nunca é ligada a um e-mail que já pertence a outra conta.
-- ² Toda consulta e toda receita registram o médico que as criou (`medico_id`), tirado da **sessão**, nunca do corpo da requisição — e só ele as altera.
+- ¹ A conta do paciente é ligada a uma ficha (`patients.user_id`). Ele lê o que é dele **só pelo portal** (`/me`), que acha a ficha pela sessão — nenhuma lista do portal recebe id, então não há id para trocar e ler o de outra pessoa (só três rotas têm id: cancelar o próprio agendamento e baixar e excluir o próprio resultado de exame, todas conferidas contra a ficha da sessão: de outro paciente, **404**); conta de paciente sem ficha recebe **403**, nunca uma lista vazia. O portal mostra o cadastro (o paciente altera telefone, idade, gênero e observações, nunca o nome nem o e-mail, que é o login) só os laudos que o médico **liberou** — sem a transcrição e sem o áudio, que são a conversa literal da sala — e os pedidos de exame, que aparecem assim que o médico os cria, porque o paciente precisa deles para marcar o exame. Feito o exame, o paciente envia o PDF do resultado pelo portal, e ele aparece na hora para os médicos, com o selo "enviado pelo paciente". A receita continua fora do portal. A conta do paciente nasce quando a equipe gera o link de primeiro acesso, e nunca é ligada a um e-mail que já pertence a outra conta.
+- ² Toda consulta, receita e pedido de exame registra o médico que o criou (`medico_id`), tirado da **sessão**, nunca do corpo da requisição — e só ele o altera. O resultado de exame registra quem o enviou (`enviado_por_user_id`), e só o médico que enviou o exclui; a resposta da equipe traz `enviado_por_mim` para a tela mostrar o botão só a ele.
 - ³ O link abre uma **sessão de primeiro acesso** de 30 minutos, que só completa o cadastro do próprio paciente e cria a senha: qualquer outra rota recusa essa sessão com 403, e um link substituído pela recepção derruba a sessão aberta por ele. Criada a senha, o link queima e o paciente passa a entrar pelo login.
+- ⁴ O **administrador** cuida das contas e do cadastro, nunca do prontuário: ele cria as contas de médico e de recepção (sem senha; a pessoa cria a dela pelo link do e-mail), edita, inativa e ativa qualquer conta que não seja de administrador (inclusive a do paciente), exclui só a conta de equipe sem nenhum registro (com o e-mail da conta digitado como confirmação; com registro, **409**, e a saída é inativar) e vê um painel **só com contagens** — nenhum nome, e-mail ou texto clínico. Nenhuma ação alcança uma conta de administrador, nem a própria (**409**). Em toda rota clínica, da agenda, do portal e das buscas, ele recebe **403**. A recepcionista continua sem excluir ficha.
 - A tabela rota a rota (com os códigos de resposta) e a de telas e menu do frontend estão no [04-fluxo-ponta-a-ponta.md](04-fluxo-ponta-a-ponta.md); os padrões por trás, no [05-padroes-de-projeto.md](05-padroes-de-projeto.md).
 - **A exceção nomeada:** o processamento da IA roda em segundo plano, fora de qualquer requisição — portanto **sem usuário**. A autorização é conferida uma vez, na rota que o dispara (`POST /consultations/{id}/audio`, só o médico dono da consulta); a tarefa recebe só o id da consulta e grava só o que a IA produz (status, transcrição e laudo), por um caminho próprio, fora das checagens de dono. Detalhe no [05-padroes-de-projeto.md](05-padroes-de-projeto.md).
 
@@ -154,10 +163,11 @@ Decisão de produto: **o prontuário é da clínica, e a autoria é de quem aten
 
 | Perfil | Lê | Altera |
 |--------|----|--------|
-| **Médico** | o cadastro e o histórico clínico (consultas, laudos, receitas, áudio) de **qualquer** paciente, inclusive o que outro médico registrou | só as consultas e as receitas que **ele** criou (editar o laudo, excluir, enviar o áudio, editar ou excluir a receita) |
+| **Médico** | o cadastro e o histórico clínico (consultas, laudos, receitas, pedidos e resultados de exame, áudio) de **qualquer** paciente, inclusive o que outro médico registrou | só as consultas, as receitas, os pedidos e os resultados de exame que **ele** criou ou enviou (editar o laudo, excluir, enviar o áudio, editar ou excluir a receita e o pedido, excluir o resultado); anexa resultado em qualquer ficha |
 | **Recepcionista** | o cadastro de qualquer paciente — **nunca** o conteúdo clínico (403) | o cadastro (cadastrar e editar) |
-| **Paciente** | pelo portal, o próprio cadastro e os laudos que o médico liberou (sem transcrição nem áudio) | telefone, idade, gênero e observações do próprio cadastro |
+| **Paciente** | pelo portal, o próprio cadastro, os laudos que o médico liberou (sem transcrição nem áudio), os pedidos e os resultados de exame | telefone, idade, gênero e observações do próprio cadastro; envia o PDF do resultado de exame e exclui o que enviou sem ligar a um exame |
+| **Administrador** | o cadastro de qualquer paciente e as contas — **nunca** o conteúdo clínico, a agenda nem o portal (403) | o cadastro (cadastrar, editar e excluir a ficha sem histórico) e as contas da equipe |
 
-- **Por que todo médico lê tudo:** se cada médico visse só o que é seu, o paciente atendido por outro médico da clínica — e o recém-cadastrado pela recepção, que ainda não tem consulta — ficaria invisível para quem o atende hoje, e a importação de laudos externos perderia o sentido. A **autoria** (`medico_id`, gravado da sessão de quem criou o registro) é o que restringe: a escrita, as listagens gerais (`GET /consultations/` e `/prescriptions/` trazem só os registros do médico logado) e o escopo da busca por palavra-chave: `GET /consultations/busca` só procura nos laudos do médico logado, embora outro médico continue podendo abrir o mesmo laudo pelo prontuário.
+- **Por que todo médico lê tudo:** se cada médico visse só o que é seu, o paciente atendido por outro médico da clínica — e o recém-cadastrado pela recepção, que ainda não tem consulta — ficaria invisível para quem o atende hoje, e a importação de laudos externos perderia o sentido. A **autoria** (`medico_id`, gravado da sessão de quem criou o registro) é o que restringe: a escrita, as listagens gerais (`GET /consultations/` e `/prescriptions/` trazem só os registros do médico logado) e o escopo da busca por palavra-chave: `GET /consultations/busca` só procura nos laudos do médico logado, embora outro médico continue podendo abrir o mesmo laudo pelo prontuário; `GET /exam-results/busca` procura no texto dos resultados de exame dos pacientes que ele atende (com consulta ou pedido dele).
 - **"Não é seu" é igual a "não existe":** o médico que tenta alterar o registro de outro médico, e o paciente que tenta abrir o prontuário de outro, recebem **404** — a mesma resposta de um id que não existe. Um 403 confirmaria que o registro está lá.
-- **Onde a regra mora:** o **papel** é conferido na rota (`require_medico`, `require_staff`…); o **dono**, nos services, por políticas puras (`backend/app/services/policies.py`) chamadas dentro dos guards que carregam cada registro. O processamento da IA, que roda em segundo plano e sem usuário, grava por um caminho próprio, fora dessas checagens — ver [05-padroes-de-projeto.md](05-padroes-de-projeto.md).
+- **Onde a regra mora:** o **papel** é conferido na rota (`require_medico`, `require_staff`, `require_cadastro`…); o **dono**, nos services, por políticas puras (`backend/app/services/policies.py`) chamadas dentro dos guards que carregam cada registro. O processamento da IA, que roda em segundo plano e sem usuário, grava por um caminho próprio, fora dessas checagens — ver [05-padroes-de-projeto.md](05-padroes-de-projeto.md).

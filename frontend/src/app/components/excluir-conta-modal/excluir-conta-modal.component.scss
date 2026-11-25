@@ -1,0 +1,67 @@
+.modal-overlay .modal-card .modal-body.excluir {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mv-esp-3);
+  margin-bottom: var(--mv-esp-5);
+  text-align: left;
+}
+
+.modal-overlay .modal-card .modal-body .excluir__texto,
+.modal-overlay .modal-card .modal-body .excluir__erro {
+  margin: 0;
+}
+
+.modal-overlay .modal-card .modal-body .excluir__erro {
+  padding: var(--mv-esp-3) var(--mv-esp-4);
+  border-radius: var(--mv-raio-md);
+  background: var(--mv-cor-perigo-suave);
+  color: var(--mv-cor-perigo);
+  font-size: var(--mv-texto-sm);
+  font-weight: var(--mv-peso-medio);
+}
+
+.excluir__email {
+  display: block;
+  margin-top: var(--mv-esp-1);
+  overflow-wrap: anywhere;
+}
+
+.excluir__rotulo {
+  display: block;
+  margin-bottom: -0.375rem;
+  color: var(--mv-cor-texto);
+  font-size: var(--mv-texto-sm);
+  font-weight: var(--mv-peso-medio);
+}
+
+.excluir__campo {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid var(--mv-cor-borda-campo);
+  border-radius: var(--mv-raio-md);
+  background: var(--mv-cor-superficie);
+  color: var(--mv-cor-texto);
+  font: inherit;
+  font-size: var(--mv-texto-sm);
+  outline: none;
+
+  &:focus {
+    border-color: var(--mv-cor-primaria);
+    box-shadow: var(--mv-foco);
+  }
+
+  &:disabled {
+    background: var(--mv-cor-neutro-suave);
+  }
+}
+
+.modal-overlay .modal-card .modal-actions.excluir__acoes {
+  flex-wrap: wrap;
+  gap: var(--mv-esp-3);
+
+  button {
+    flex: 1 1 8rem;
+    min-height: 2.75rem;
+  }
+}

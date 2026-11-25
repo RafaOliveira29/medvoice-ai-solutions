@@ -1,16 +1,6 @@
-export const PAPEIS = ['medico', 'recepcionista', 'paciente'] as const;
+export const PAPEIS = ['medico', 'recepcionista', 'paciente', 'administrador'] as const;
 
 export type Papel = (typeof PAPEIS)[number];
-
-export type Especialidade =
-  | 'clinica_geral'
-  | 'cardiologia'
-  | 'dermatologia'
-  | 'ginecologia'
-  | 'neurologia'
-  | 'ortopedia'
-  | 'pediatria'
-  | 'psiquiatria';
 
 export const STATUS_CONSULTA = ['pendente', 'processando', 'finalizada', 'erro_processamento'] as const;
 

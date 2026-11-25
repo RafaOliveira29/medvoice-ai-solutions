@@ -1,11 +1,17 @@
 from typing import Optional
-from sqlalchemy import exists, or_, select
+from sqlalchemy import exists, func, or_, select, true
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 from app.models.consultation import Consultation
+from app.models.exam_request import ExamRequest
+from app.models.exam_result import ExamResult
 from app.models.patient import Patient
 from app.models.prescription import Prescription
 from app.schemas.patient import PatientCreate
+
+# o nome digitado é texto literal: % e _ soltos virariam curinga e a busca traria quem não tem aquilo no nome
+def _literal_no_like(texto: str) -> str:
+    return texto.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 class PatientRepository:
     def __init__(self, db: Session):
@@ -13,6 +19,20 @@ class PatientRepository:
         
     def get_all(self):
         return self.db.query(Patient).all()
+
+    def buscar_por_nome(self, nome: Optional[str], limit: int, offset: int) -> tuple[int, list[Patient]]:
+        filtro = Patient.name.ilike(f"%{_literal_no_like(nome)}%", escape="\\") if nome else true()
+        total = self.db.scalar(select(func.count()).select_from(Patient).where(filtro))
+        pacientes = self.db.scalars(
+            select(Patient)
+            .where(filtro)
+            .order_by(Patient.name, Patient.id)
+            .limit(limit)
+            .offset(offset)
+            # a contagem e a última consulta da linha leem as consultas: sem isso seria uma consulta por paciente, com o laudo junto
+            .options(selectinload(Patient.consultas).load_only(Consultation.id, Consultation.data, Consultation.origem))
+        ).all()
+        return total, list(pacientes)
         
     def get_by_id(self, patient_id: int):
         return self.db.query(Patient).filter(Patient.id == patient_id).first()
@@ -54,6 +74,8 @@ class PatientRepository:
                 or_(
                     exists().where(Consultation.paciente_id == patient_id),
                     exists().where(Prescription.paciente_id == patient_id),
+                    exists().where(ExamRequest.paciente_id == patient_id),
+                    exists().where(ExamResult.paciente_id == patient_id),
                 )
             )
         ).scalar_one()

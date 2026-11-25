@@ -1,0 +1,26 @@
+<div class="modal-overlay" (keydown.escape)="aoApertarEsc()">
+  <div class="modal-card" role="dialog" aria-modal="true" [attr.aria-labelledby]="idDoTitulo">
+    <div class="modal-header">
+      <div class="modal-icon info" aria-hidden="true">
+        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path></svg>
+      </div>
+      <h3 [id]="idDoTitulo">{{ titulo() }}</h3>
+    </div>
+
+    <div class="modal-body confirmacao">
+      <dl class="confirmacao__resumo">
+        @for (linha of linhas(); track linha.rotulo) {
+          <div class="confirmacao__linha">
+            <dt>{{ linha.rotulo }}</dt>
+            <dd>{{ linha.valor }}</dd>
+          </div>
+        }
+      </dl>
+    </div>
+
+    <div class="modal-actions">
+      <button #botaoCancelar type="button" class="btn-secondary" [disabled]="ocupado()" (click)="cancelar.emit()">{{ rotuloCancelar() }}</button>
+      <button type="button" class="btn-primary" [disabled]="ocupado()" (click)="confirmar.emit()">{{ ocupado() ? rotuloOcupado() : rotuloConfirmar() }}</button>
+    </div>
+  </div>
+</div>

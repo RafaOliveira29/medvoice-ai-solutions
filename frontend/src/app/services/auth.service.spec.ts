@@ -98,6 +98,19 @@ describe('AuthService', () => {
     expect(recarregado.rotaInicial()).toBe('/portal');
   });
 
+  it('a sessão do administrador sobrevive ao F5 e abre no painel', () => {
+    const token = crypto.randomUUID();
+    const { auth } = configurar();
+
+    auth.iniciarSessao({ access_token: token, token_type: 'bearer', usuario: { ...USUARIO, role: 'administrador', specialty: null } });
+    TestBed.resetTestingModule();
+    const recarregado = configurar().auth;
+
+    expect(recarregado.logado()).toBe(true);
+    expect(recarregado.papel()).toBe('administrador');
+    expect(recarregado.rotaInicial()).toBe('/admin');
+  });
+
   it('preserva o nome com acento depois do F5, sem decodificar o JWT', () => {
     const decodificar = vi.spyOn(window, 'atob');
     const { auth, controle } = configurar();
@@ -109,6 +122,44 @@ describe('AuthService', () => {
 
     expect(recarregado.usuario()?.name).toBe('José Conceição');
     expect(decodificar).not.toHaveBeenCalled();
+  });
+
+  it('trocarSenha manda a senha atual e a nova e guarda o token novo como a sessão', () => {
+    const tokenAntigo = crypto.randomUUID();
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ access_token: tokenAntigo, usuario: USUARIO }));
+    const { auth, controle } = configurar();
+    const senhaAtual = crypto.randomUUID();
+    const novaSenha = crypto.randomUUID();
+    const tokenNovo = crypto.randomUUID();
+    let concluiu = false;
+
+    auth.trocarSenha(senhaAtual, novaSenha).subscribe(() => (concluiu = true));
+    const pedido = controle.expectOne(`${API}/auth/senha`);
+    const corpo = pedido.request.body as Record<string, unknown>;
+    const corpoCerto = corpo['senha_atual'] === senhaAtual && corpo['nova_senha'] === novaSenha && Object.keys(corpo).length === 2;
+    expect(pedido.request.method).toBe('POST');
+    expect(corpoCerto).toBe(true);
+    pedido.flush({ access_token: tokenNovo, token_type: 'bearer', usuario: USUARIO });
+
+    const guardada = JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? '{}') as { access_token?: string };
+    const tokenGuardadoEhONovo = auth.token() === tokenNovo && guardada.access_token === tokenNovo;
+    expect(concluiu).toBe(true);
+    expect(tokenGuardadoEhONovo).toBe(true);
+    expect(auth.usuario()).toEqual(USUARIO);
+  });
+
+  it('trocarSenha com erro não mexe na sessão', () => {
+    const tokenAntigo = crypto.randomUUID();
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ access_token: tokenAntigo, usuario: USUARIO }));
+    const { auth, controle } = configurar();
+    let falhou = false;
+
+    auth.trocarSenha(crypto.randomUUID(), crypto.randomUUID()).subscribe({ error: () => (falhou = true) });
+    controle.expectOne(`${API}/auth/senha`).flush({ detail: 'A senha atual não confere.' }, { status: 409, statusText: 'Conflict' });
+
+    const tokenMantido = auth.token() === tokenAntigo;
+    expect(falhou).toBe(true);
+    expect(tokenMantido).toBe(true);
   });
 
   it('revalidar sem sessão guardada não chama o /auth/me', () => {
@@ -135,7 +186,8 @@ describe('AuthService', () => {
   it.each([
     ['medico', '/agenda'],
     ['recepcionista', '/agenda'],
-    ['paciente', '/portal']
+    ['paciente', '/portal'],
+    ['administrador', '/admin']
   ] as const)('rotaInicial do %s é %s', (role, destino) => {
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ access_token: crypto.randomUUID(), usuario: { ...USUARIO, role } }));
     const { auth } = configurar();

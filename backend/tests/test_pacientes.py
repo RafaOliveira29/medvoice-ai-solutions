@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from datetime import date, time
+from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
@@ -8,6 +9,7 @@ from app.models.consultation import Consultation
 from app.models.enums import OrigemConsulta, StatusConsulta
 from app.utils.datetime import combinar
 from tests.conftest import vincular_conta_do_paciente
+from tests.laudo_importado import importar_laudo_pdf
 
 def count_rows(table: str) -> int:
     with engine.connect() as connection:
@@ -139,19 +141,12 @@ def test_paciente_sem_historico_e_excluido_e_a_conta_ligada_continua(cliente_med
     assert conta_continua == 1
 
 def importar_laudo(cliente: TestClient, patient_id: int, data_documento: str) -> None:
-    corpo = {
-        "titulo": "Laudo externo",
-        "clinica_origem": "Clínica Externa",
-        "data_documento": data_documento,
-        "laudo": "Laudo emitido por outra clínica.",
-    }
-    resposta = cliente.post(f"/patients/{patient_id}/consultations/import", json=corpo)
-    assert resposta.status_code == 201
+    importar_laudo_pdf(cliente, patient_id, titulo="Laudo externo", data_documento=data_documento)
 
 def linha_da_lista(cliente: TestClient, patient_id: int) -> dict:
     return next(linha for linha in cliente.get("/patients/").json() if linha["id"] == patient_id)
 
-def test_lista_de_pacientes_nao_conta_o_laudo_importado(cliente_medico: TestClient) -> None:
+def test_lista_de_pacientes_nao_conta_o_laudo_importado(cliente_medico: TestClient, pasta_de_documentos: Path) -> None:
     patient_id = create_patient(cliente_medico, "Paciente Contagem", "contagem@teste.com")
     medico_id = cliente_medico.get("/auth/me").json()["id"]
     with SessionLocal() as db:
@@ -165,7 +160,9 @@ def test_lista_de_pacientes_nao_conta_o_laudo_importado(cliente_medico: TestClie
     assert linha["last_consultation_date"].startswith("2024-05-10")
     assert len(cliente_medico.get(f"/patients/{patient_id}/consultations").json()) == 2
 
-def test_ficha_so_com_laudo_importado_nao_conta_consulta_e_nao_pode_ser_excluida(cliente_medico: TestClient) -> None:
+def test_ficha_so_com_laudo_importado_nao_conta_consulta_e_nao_pode_ser_excluida(
+    cliente_medico: TestClient, pasta_de_documentos: Path
+) -> None:
     patient_id = create_patient(cliente_medico, "Paciente Importado", "importado@teste.com")
     importar_laudo(cliente_medico, patient_id, "2019-03-15")
 
@@ -177,3 +174,37 @@ def test_ficha_so_com_laudo_importado_nao_conta_consulta_e_nao_pode_ser_excluida
     assert exclusao.status_code == 409
     assert exclusao.json() == CORPO_PACIENTE_COM_HISTORICO
     assert count_rows("patients") == 1
+
+CHAVES_DA_FICHA = {"id", "name", "age", "gender", "email", "phone", "observations", "created_at", "acesso_ativo"}
+
+def test_ficha_indica_acesso_ativo_so_com_a_senha_criada(
+    cliente_recepcionista: TestClient, cliente_paciente: TestClient
+) -> None:
+    cadastro = cliente_recepcionista.post("/patients/", json={"name": "Sem Conta"})
+    sem_conta = cadastro.json()["id"]
+    com_link = create_patient(cliente_recepcionista, "Link Pendente", "pendente@teste.com")
+    com_senha = create_patient(cliente_recepcionista, "Senha Criada", "senha@teste.com")
+    vincular_conta_do_paciente(com_senha)
+    link = cliente_recepcionista.post(f"/patients/{com_link}/access-link")
+
+    edicao = cliente_recepcionista.put(f"/patients/{com_senha}", json={"phone": "11999990000"})
+    detalhes = {pid: cliente_recepcionista.get(f"/patients/{pid}").json() for pid in (sem_conta, com_link, com_senha)}
+
+    assert link.status_code == 201
+    assert cadastro.json()["acesso_ativo"] is False
+    assert edicao.json()["acesso_ativo"] is True
+    assert [detalhes[pid]["acesso_ativo"] for pid in (sem_conta, com_link, com_senha)] == [False, False, True]
+    assert [linha_da_lista(cliente_recepcionista, pid)["acesso_ativo"] for pid in (sem_conta, com_link, com_senha)] == [
+        False, False, True,
+    ]
+
+def test_ficha_com_conta_nao_expoe_dado_da_conta(cliente_medico: TestClient, cliente_paciente: TestClient) -> None:
+    patient_id = create_patient(cliente_medico, "Paciente Com Conta", "comconta@teste.com")
+    vincular_conta_do_paciente(patient_id)
+
+    ficha = cliente_medico.get(f"/patients/{patient_id}").json()
+    linha = linha_da_lista(cliente_medico, patient_id)
+
+    assert set(ficha) == CHAVES_DA_FICHA
+    assert set(linha) == CHAVES_DA_FICHA | {"consultation_count", "last_consultation_date"}
+    assert ficha["email"] == "comconta@teste.com"

@@ -1,25 +1,22 @@
-from pydantic import AfterValidator, BaseModel, StringConstraints
+from pydantic import AfterValidator, BaseModel, StringConstraints, model_validator
 from pydantic_core import PydanticCustomError
 from datetime import date, datetime
-from typing import Annotated, Optional, List
-from app.models.consultation import LAUDO_MAXIMO
+from typing import Annotated, Literal, Optional, List
+from app.models.consultation import LAUDO_MAXIMO, TITULO_MAXIMO, TITULO_MINIMO, titulo_do_laudo
 from app.models.enums import CausaErroProcessamento, OrigemConsulta, StatusConsulta
 from app.utils.datetime import agora, fuso_local
-
-LAUDO_IMPORTADO_MINIMO = 20
-
-def _laudo_colado(laudo: str) -> str:
-    texto = laudo.strip()
-    if not LAUDO_IMPORTADO_MINIMO <= len(texto) <= LAUDO_MAXIMO:
-        raise PydanticCustomError(
-            "laudo_importado", "Cole o texto do laudo, com pelo menos 20 e no máximo 100.000 caracteres."
-        )
-    return texto
 
 def _laudo_ate_o_teto(laudo: str) -> str:
     if len(laudo) > LAUDO_MAXIMO:
         raise PydanticCustomError("laudo_longo", "O laudo passa do limite de 100.000 caracteres e não foi salvo.")
     return laudo
+
+def _titulo_no_tamanho(titulo: str) -> str:
+    if not TITULO_MINIMO <= len(titulo) <= TITULO_MAXIMO:
+        raise PydanticCustomError(
+            "titulo_tamanho", f"O título do laudo precisa ter de {TITULO_MINIMO} a {TITULO_MAXIMO} caracteres."
+        )
+    return titulo
 
 def _ate_o_dia_local_de_hoje(dia: date) -> date:
     if dia > agora().astimezone(fuso_local()).date():
@@ -32,6 +29,15 @@ def _vazio_vira_nulo(texto: str) -> Optional[str]:
 TextoDoDocumento = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=120)]
 # o limite fica no str, dentro do Optional: aplicado ao Optional, um null enviado viraria TypeError em vez de valer
 MedicoExterno = Annotated[str, StringConstraints(strip_whitespace=True, max_length=120), AfterValidator(_vazio_vira_nulo)]
+DataDoDocumento = Annotated[date, AfterValidator(_ate_o_dia_local_de_hoje)]
+TituloDoLaudo = Annotated[str, StringConstraints(strip_whitespace=True), AfterValidator(_titulo_no_tamanho)]
+
+SecaoDoLaudo = Literal["identificacao", "queixa_principal", "historia", "conduta"]
+
+class VerificacaoLaudo(BaseModel):
+    apoiado: bool
+    secoes_sem_apoio: List[SecaoDoLaudo]
+    numeros_sem_apoio: List[str]
 
 class ConsultationBase(BaseModel):
     paciente_id: int
@@ -48,10 +54,10 @@ class ConsultationImport(BaseModel):
     titulo: TextoDoDocumento
     clinica_origem: TextoDoDocumento
     medico_externo: Optional[MedicoExterno] = None
-    data_documento: Annotated[date, AfterValidator(_ate_o_dia_local_de_hoje)]
-    laudo: Annotated[str, AfterValidator(_laudo_colado)]
+    data_documento: DataDoDocumento
 
 class ConsultationUpdate(BaseModel):
+    titulo: Optional[TituloDoLaudo] = None
     laudo: Optional[Annotated[str, AfterValidator(_laudo_ate_o_teto)]] = None
     prescription_ids: Optional[List[int]] = None
 
@@ -62,6 +68,7 @@ class ConsultationInternalUpdate(BaseModel):
     transcricao: Optional[str] = None
     laudo: Optional[str] = None
     erro_detalhe: Optional[CausaErroProcessamento] = None
+    verificacao_laudo: Optional[VerificacaoLaudo] = None
 
 
 class ConsultationResponse(ConsultationBase):
@@ -70,14 +77,23 @@ class ConsultationResponse(ConsultationBase):
     data: datetime
     liberado_em: Optional[datetime] = None
     erro_detalhe: Optional[CausaErroProcessamento] = None
+    verificacao_laudo: Optional[VerificacaoLaudo] = None
     origem: OrigemConsulta
+    laudo_a_mao: bool = False
     titulo: Optional[str] = None
     clinica_origem: Optional[str] = None
     medico_externo: Optional[str] = None
     data_documento: Optional[date] = None
+    tem_arquivo: bool = False
+    nome_original: Optional[str] = None
 
     class Config:
         from_attributes = True
+
+    @model_validator(mode="after")
+    def _titulo_padrao(self) -> "ConsultationResponse":
+        self.titulo = titulo_do_laudo(self.titulo, self.origem, self.laudo_a_mao, self.laudo is not None)
+        return self
 
 # o NUL recusado aqui chegaria ao driver do banco como erro 500
 TermoDaBusca = Annotated[
@@ -90,8 +106,16 @@ class BuscaResultadoResponse(BaseModel):
     paciente_nome: str
     data: datetime
     origem: OrigemConsulta
+    laudo_a_mao: bool
+    titulo: Optional[str] = None
     clinica_origem: Optional[str] = None
     trecho: str
+
+    @model_validator(mode="after")
+    def _titulo_padrao(self) -> "BuscaResultadoResponse":
+        # sem título gravado, a consulta da IA só casa com a busca pelo texto do laudo: ele existe
+        self.titulo = titulo_do_laudo(self.titulo, self.origem, self.laudo_a_mao, True)
+        return self
 
 class BuscaLaudosResponse(BaseModel):
     total: int

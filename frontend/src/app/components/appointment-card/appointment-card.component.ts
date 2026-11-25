@@ -1,8 +1,7 @@
 import { Component, ChangeDetectionStrategy, computed, input, output, signal } from '@angular/core';
 import { DatePipe, NgClass } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { Appointment, ROTULO_ORIGEM_AGENDAMENTO, ROTULO_STATUS_AGENDAMENTO } from '../../models/appointment.model';
-import { ROTULO_ESPECIALIDADE } from '../../models/doctor.model';
+import { Appointment, ROTULO_ORIGEM_AGENDAMENTO, ROTULO_STATUS_AGENDAMENTO, podeReagendar } from '../../models/appointment.model';
 import { Papel } from '../../models/enums';
 import { ORIGEM_AGENDA } from '../../utils/atendimento';
 import { dataLocal, mesmoDiaLocal } from '../../utils/data-local';
@@ -30,10 +29,7 @@ export class AppointmentCardComponent {
 
   readonly rotuloStatus = computed(() => ROTULO_STATUS_AGENDAMENTO[this.agendamento().status]);
   readonly rotuloOrigem = computed(() => ROTULO_ORIGEM_AGENDAMENTO[this.agendamento().origem]);
-  readonly especialidade = computed(() => {
-    const especialidade = this.agendamento().medico_especialidade;
-    return especialidade === null ? null : ROTULO_ESPECIALIDADE[especialidade];
-  });
+  readonly especialidade = computed(() => this.agendamento().medico_especialidade_nome);
   readonly encerrado = computed(() => ['cancelado', 'faltou'].includes(this.agendamento().status));
 
   private readonly ativo = computed(() => ['agendado', 'confirmado'].includes(this.agendamento().status));
@@ -58,8 +54,11 @@ export class AppointmentCardComponent {
     return this.papel() === 'paciente' && agendamento.status === 'agendado' && this.agora().getTime() < new Date(agendamento.inicio).getTime();
   });
 
+  readonly podeReagendar = computed(() => this.papel() === 'recepcionista' && podeReagendar(this.agendamento(), this.agora()));
+
   readonly temAcoes = computed(
-    () => this.podeAtender() || this.podeVerLaudo() || this.podeConfirmar() || this.mostraFalta() || this.podeCancelar()
+    () =>
+      this.podeAtender() || this.podeVerLaudo() || this.podeConfirmar() || this.mostraFalta() || this.podeReagendar() || this.podeCancelar()
   );
 
   confirmarCancelamento(): void {

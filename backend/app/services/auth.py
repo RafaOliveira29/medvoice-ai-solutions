@@ -82,13 +82,16 @@ class AuthService:
         user = self.repository.get_by_id(user_id)
         if user is None:
             raise AuthenticationError()
+        self.conferir_senha_atual(user, senha_atual)
+        token_version = self.repository.definir_senha(user.id, hash_senha(nova_senha), agora())
+        return self._emitir_sessao(user, token_version)
+
+    def conferir_senha_atual(self, user: User, senha_atual: str) -> None:
         self._barrar_conta_travada(user)
         # 409, e não 401: o front trata 401 como sessão vencida; a falha conta no mesmo bloqueio do login
         if user.password_hash is None or not verificar_senha(senha_atual, user.password_hash):
             self.repository.registrar_falha(user.id, LIMITE_TENTATIVAS, agora() + DURACAO_BLOQUEIO)
             raise BusinessRuleError(MENSAGEM_SENHA_ATUAL_INVALIDA)
-        token_version = self.repository.definir_senha(user.id, hash_senha(nova_senha), agora())
-        return self._emitir_sessao(user, token_version)
 
     def _barrar_conta_travada(self, user: User) -> None:
         if user.locked_until is None:

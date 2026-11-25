@@ -18,9 +18,30 @@
     <dd>{{ laudo().data_documento | date:'dd/MM/yyyy' }}</dd>
   </div>
 </dl>
+
+@if (laudo().tem_arquivo) {
+  <div class="arquivo-original">
+    <p class="arquivo-original__nome">
+      <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+      <span>{{ laudo().nome_original }}</span>
+    </p>
+    <button type="button" class="mv-botao mv-botao--contorno arquivo-original__baixar" [disabled]="baixando()" (click)="baixarPdf()">
+      <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+      {{ baixando() ? 'Baixando...' : 'Baixar PDF' }}
+    </button>
+  </div>
+  @if (erroDoDownload(); as erro) {
+    <p class="mv-aviso mv-aviso--perigo erro-download" role="alert">{{ erro }}</p>
+  }
+}
+
 <p class="aviso-externo">Documento de outra clínica, importado para o prontuário. Somente leitura.</p>
 
 <section class="texto-do-laudo">
   <h3>Texto do Laudo</h3>
-  <p class="texto-externo">{{ laudo().laudo }}</p>
+  @if (laudo().laudo; as texto) {
+    <p class="texto-externo">{{ texto }}</p>
+  } @else if (laudo().tem_arquivo) {
+    <p class="mv-aviso mv-aviso--info sem-texto">{{ mensagemSemTexto }}</p>
+  }
 </section>

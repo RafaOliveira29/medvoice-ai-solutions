@@ -8,7 +8,7 @@ from typing import Optional
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.database import SessionLocal
-from app.models.enums import Especialidade, Papel
+from app.models.enums import Papel
 from app.models.user import User
 from app.repositories.user import UserRepository
 from app.utils.datetime import agora
@@ -19,7 +19,7 @@ class UsuarioDaDemo:
     name: str
     email: str
     role: Papel
-    specialty: Optional[Especialidade] = None
+    specialty: Optional[str] = None
     crm: Optional[str] = None
 
 EMAIL_DA_CLINICA = "medica@medvoice.local"
@@ -31,14 +31,14 @@ USUARIOS_DA_DEMO = (
         name="Dra. Helena Martins",
         email=EMAIL_DA_CLINICA,
         role=Papel.MEDICO,
-        specialty=Especialidade.CLINICA_GERAL,
+        specialty="clinica_geral",
         crm="123456-SP",
     ),
     UsuarioDaDemo(
         name="Dra. Renata Vasconcelos",
         email=EMAIL_DA_CARDIOLOGISTA,
         role=Papel.MEDICO,
-        specialty=Especialidade.CARDIOLOGIA,
+        specialty="cardiologia",
         crm="234567-SP",
     ),
     UsuarioDaDemo(name="Carla Souza", email=EMAIL_DA_RECEPCAO, role=Papel.RECEPCIONISTA),

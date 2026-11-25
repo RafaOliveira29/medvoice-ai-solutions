@@ -3,7 +3,7 @@ import { By } from '@angular/platform-browser';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
-import { ConsultationReportComponent } from './consultation-report.component';
+import { ConsultationReportComponent, MENSAGEM_DO_LAUDO_VAZIO, MENSAGEM_DO_TITULO } from './consultation-report.component';
 import { LoginFormComponent } from '../../components/login-form/login-form.component';
 import { AuthService } from '../../services/auth.service';
 import { authInterceptor } from '../../interceptors/auth.interceptor';
@@ -118,6 +118,23 @@ describe('ConsultationReportComponent — sessão expirada ao salvar', () => {
     expect(router.navigate).not.toHaveBeenCalled();
   });
 
+  it('entrando de novo com a mesma conta, o PUT único leva também o título editado', async () => {
+    await editarQueixa('Dor de cabeça há três dias');
+    const titulo = tela().querySelector<HTMLInputElement>('#titulo-do-laudo')!;
+    titulo.value = 'Retorno de cefaleia';
+    titulo.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    await salvarComSessaoVencida();
+
+    await entrarDeNovo(MEDICA);
+
+    const pedido = pedidoDeSalvar();
+    expect(pedido.request.body.titulo).toBe('Retorno de cefaleia');
+    pedido.flush({ id: 9, paciente_id: 3, medico_id: 7, data: '2026-10-15T10:00:00Z', status: 'finalizada', titulo: 'Retorno de cefaleia' });
+    await fixture.whenStable();
+    expect(tela().querySelector('.brand')?.textContent?.trim()).toBe('Retorno de cefaleia');
+  });
+
   it('entrando com outra conta, não salva sozinho: o texto fica e o Salvar volta a valer', async () => {
     await editarQueixa('Texto da Dra. Helena');
     await salvarComSessaoVencida();
@@ -155,7 +172,7 @@ describe('ConsultationReportComponent — por origem do laudo', () => {
     id: 9, paciente_id: 3, medico_id: 7, data: '2019-05-20T15:00:00Z', status: 'finalizada', origem: 'importado',
     titulo: 'Avaliação cardiológica', clinica_origem: 'Clínica São Lucas', medico_externo: 'Dr. Souza', data_documento: '2019-05-20', laudo: TEXTO_EXTERNO
   };
-  const DE_IA = { id: 9, paciente_id: 3, medico_id: 7, data: '2026-10-15T10:00:00Z', status: 'finalizada', origem: 'ia_local', laudo: LAUDO };
+  const DE_IA = { id: 9, paciente_id: 3, medico_id: 7, data: '2026-10-15T10:00:00Z', status: 'finalizada', origem: 'ia_local', titulo: 'Laudo Médico Gerado por IA', laudo: LAUDO };
   const RECEITA = { id: 4, paciente_id: 3, medico_id: 7, titulo: 'Receita de losartana', conteudo: 'Losartana 50 mg' };
 
   let fixture: ComponentFixture<ConsultationReportComponent>;
@@ -201,6 +218,71 @@ describe('ConsultationReportComponent — por origem do laudo', () => {
     controle.expectOne(`${API}/consultations/9/prescriptions`).flush(vinculadas);
     await fixture.whenStable();
   }
+
+  describe('importado por PDF', () => {
+    const COM_PDF = { ...IMPORTADO, tem_arquivo: true, nome_original: 'eco-2019.pdf' };
+
+    function botaoBaixar(): HTMLButtonElement | null {
+      return tela().querySelector<HTMLButtonElement>('.arquivo-original__baixar');
+    }
+
+    it('mostra o nome do arquivo e o botão de baixar', async () => {
+      await abrir(COM_PDF);
+
+      expect(tela().querySelector('.arquivo-original__nome')?.textContent).toContain('eco-2019.pdf');
+      expect(botaoBaixar()?.textContent).toContain('Baixar PDF');
+    });
+
+    it('PDF sem texto: diz para baixar o arquivo, sem a folha vazia nem o aviso da IA', async () => {
+      await abrir({ ...COM_PDF, laudo: null });
+
+      expect(tela().querySelector('.sem-texto')?.textContent).toContain('Este PDF não tem texto pesquisável; baixe o arquivo para ler.');
+      expect(tela().querySelector('.texto-externo')).toBeNull();
+      expect(tela().textContent).not.toContain('Laudo não disponível');
+    });
+
+    it('o importado como texto, sem arquivo, não mostra o botão nem o aviso de PDF sem texto', async () => {
+      await abrir(IMPORTADO);
+
+      expect(botaoBaixar()).toBeNull();
+      expect(tela().querySelector('.sem-texto')).toBeNull();
+    });
+
+    it('baixar pede o PDF com a sessão e o salva com o nome do laudo', async () => {
+      const criar = vi.fn(() => 'blob:laudo');
+      Object.assign(URL, { createObjectURL: criar, revokeObjectURL: vi.fn() });
+      const nomes: string[] = [];
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+        nomes.push(this.download);
+      });
+      await abrir(COM_PDF);
+
+      botaoBaixar()!.click();
+      await fixture.whenStable();
+      const pedido = controle.expectOne(`${API}/consultations/9/arquivo`);
+      expect(pedido.request.responseType).toBe('blob');
+      expect(pedido.request.headers.get('Authorization')).toMatch(/^Bearer /);
+      expect(botaoBaixar()?.disabled).toBe(true);
+      pedido.flush(new Blob(['%PDF-1.4']));
+      await fixture.whenStable();
+
+      expect(nomes).toEqual(['laudo-importado-9.pdf']);
+      expect(botaoBaixar()?.disabled).toBe(false);
+    });
+
+    it('404 no download avisa na tela e deixa tentar de novo', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      await abrir(COM_PDF);
+
+      botaoBaixar()!.click();
+      await fixture.whenStable();
+      controle.expectOne(`${API}/consultations/9/arquivo`).flush(new Blob([]), { status: 404, statusText: 'Not Found' });
+      await fixture.whenStable();
+
+      expect(tela().querySelector('.erro-download')?.textContent).toContain('O PDF deste laudo não foi encontrado.');
+      expect(botaoBaixar()?.disabled).toBe(false);
+    });
+  });
 
   describe('importado', () => {
     it('abre com o texto inteiro visível, com as quebras de linha e os títulos do próprio documento', async () => {
@@ -359,6 +441,247 @@ describe('ConsultationReportComponent — por origem do laudo', () => {
       expect(rotulos()).toEqual(['Editar Documento']);
     });
   });
+
+  describe('título do laudo', () => {
+    function campoDoTitulo(): HTMLInputElement {
+      return tela().querySelector<HTMLInputElement>('#titulo-do-laudo')!;
+    }
+
+    function erroDoTitulo(): string | undefined {
+      return tela().querySelector('.campo-titulo__erro')?.textContent?.trim();
+    }
+
+    function pedidoDeSalvar(): TestRequest {
+      return controle.expectOne(requisicao => requisicao.method === 'PUT' && requisicao.url === URL_DA_CONSULTA);
+    }
+
+    async function editarTitulo(valor: string): Promise<void> {
+      if (!campoDoTitulo()) {
+        (Array.from(tela().querySelectorAll('.header-actions button')).find(b => b.textContent?.includes('Editar Documento')) as HTMLButtonElement).click();
+        await fixture.whenStable();
+      }
+      campoDoTitulo().value = valor;
+      campoDoTitulo().dispatchEvent(new Event('input'));
+      await fixture.whenStable();
+    }
+
+    async function salvar(): Promise<void> {
+      (Array.from(tela().querySelectorAll('.header-actions button')).find(b => b.textContent?.includes('Salvar Alterações')) as HTMLButtonElement).click();
+      await fixture.whenStable();
+    }
+
+    it('o topo mostra o título que veio do servidor', async () => {
+      await abrir({ ...DE_IA, titulo: 'Retorno de hipertensão' });
+
+      expect(marca()).toBe('Retorno de hipertensão');
+      expect(tela().textContent).not.toContain('Gerado por IA');
+    });
+
+    it('sem título na resposta, o topo usa o título neutro, nunca o da IA', async () => {
+      await abrir({ ...DE_IA, titulo: null });
+
+      expect(marca()).toBe('Laudo Médico');
+      expect(tela().textContent).not.toContain('Gerado por IA');
+    });
+
+    it('o título é mostrado como texto, sem interpretar marcação', async () => {
+      await abrir({ ...DE_IA, titulo: '<b>Retorno</b>' });
+
+      expect(marca()).toBe('<b>Retorno</b>');
+      expect(tela().querySelector('.brand b')).toBeNull();
+    });
+
+    it('a edição abre com o título atual, o limite de 120 e o contador', async () => {
+      await abrir(DE_IA);
+
+      await editarTitulo('Laudo Médico Gerado por IA');
+
+      expect(campoDoTitulo().maxLength).toBe(120);
+      expect(tela().querySelector('.campo-titulo__contador')?.textContent?.trim()).toBe('26/120');
+      expect(campoDoTitulo().getAttribute('aria-describedby')).toBe('titulo-do-laudo-contador');
+      expect(campoDoTitulo().hasAttribute('aria-invalid')).toBe(false);
+    });
+
+    it('o título mudado vai no PUT sem os espaços das pontas, e o topo passa a mostrar o da resposta', async () => {
+      await abrir(DE_IA);
+
+      await editarTitulo('  Retorno de hipertensão  ');
+      expect(tela().querySelector('.campo-titulo__contador')?.textContent?.trim()).toBe('26/120');
+      await salvar();
+
+      const pedido = pedidoDeSalvar();
+      expect(pedido.request.body).toEqual({ titulo: 'Retorno de hipertensão', laudo: LAUDO, prescription_ids: [] });
+      pedido.flush({ ...DE_IA, titulo: 'Retorno de hipertensão' });
+      await fixture.whenStable();
+
+      expect(campoDoTitulo()).toBeNull();
+      expect(marca()).toBe('Retorno de hipertensão');
+    });
+
+    it.each([
+      ['2 caracteres', 'AB'],
+      ['120 caracteres', 'x'.repeat(120)]
+    ])('o título com %s é aceito', async (_caso, valor) => {
+      await abrir(DE_IA);
+
+      await editarTitulo(valor);
+      await salvar();
+
+      expect(pedidoDeSalvar().request.body.titulo).toBe(valor);
+      expect(erroDoTitulo()).toBeUndefined();
+    });
+
+    it.each([
+      ['1 caractere', 'A'],
+      ['121 caracteres', 'x'.repeat(121)],
+      ['só espaços', '   '],
+      ['vazio', '']
+    ])('título com %s: nada sai e a mensagem aparece no campo; digitar de novo a apaga', async (_caso, valor) => {
+      await abrir(DE_IA);
+
+      await editarTitulo(valor);
+      await salvar();
+
+      controle.expectNone(requisicao => requisicao.method === 'PUT');
+      expect(erroDoTitulo()).toBe(MENSAGEM_DO_TITULO);
+      expect(campoDoTitulo().getAttribute('aria-invalid')).toBe('true');
+      expect(campoDoTitulo().getAttribute('aria-describedby')).toBe('titulo-do-laudo-erro titulo-do-laudo-contador');
+
+      await editarTitulo('Retorno');
+      expect(erroDoTitulo()).toBeUndefined();
+    });
+
+    it('o 422 do servidor no título mostra a mensagem no campo e mantém o texto, sem o aviso genérico', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      await abrir(DE_IA);
+
+      await editarTitulo('Retorno de hipertensão');
+      await salvar();
+      pedidoDeSalvar().flush({ detail: [{ loc: ['body', 'titulo'], msg: 'String should have at most 120 characters', type: 'string_too_long' }] }, { status: 422, statusText: 'Unprocessable Entity' });
+      await fixture.whenStable();
+
+      expect(erroDoTitulo()).toBe(MENSAGEM_DO_TITULO);
+      expect(campoDoTitulo().value).toBe('Retorno de hipertensão');
+      expect(tela().querySelector('.save-notice')).toBeNull();
+      expect(marca()).toBe('Laudo Médico Gerado por IA');
+    });
+
+    it('o 422 de outro campo segue o aviso genérico, sem marcar o título', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      await abrir(DE_IA);
+
+      await editarTitulo('Retorno de hipertensão');
+      await salvar();
+      pedidoDeSalvar().flush({ detail: [{ loc: ['body', 'laudo'], msg: 'Too long', type: 'string_too_long' }] }, { status: 422, statusText: 'Unprocessable Entity' });
+      await fixture.whenStable();
+
+      expect(erroDoTitulo()).toBeUndefined();
+      expect(tela().querySelector('.save-notice')?.textContent).toContain('Não foi possível salvar o laudo.');
+    });
+
+    it('numa consulta antiga sem título, salvar o laudo com o campo vazio não exige título nem o manda', async () => {
+      await abrir({ ...DE_IA, titulo: null });
+
+      await editarTitulo('');
+      await salvar();
+
+      expect(pedidoDeSalvar().request.body).toEqual({ laudo: LAUDO, prescription_ids: [] });
+    });
+
+    it('o laudo importado não tem campo de título', async () => {
+      await abrir(IMPORTADO);
+
+      fixture.componentInstance.toggleEdit();
+      await fixture.whenStable();
+
+      expect(campoDoTitulo()).toBeNull();
+    });
+  });
+
+  describe('aviso de verificação do laudo', () => {
+    const NAO_APOIADO = { apoiado: false, secoes_sem_apoio: ['conduta'], numeros_sem_apoio: ['500'] };
+
+    function aviso(): HTMLElement | null {
+      return tela().querySelector<HTMLElement>('.aviso-verificacao');
+    }
+
+    function texto(elemento: HTMLElement | null): string {
+      return (elemento?.textContent ?? '').replace(/\s+/g, ' ').trim();
+    }
+
+    it('sem apoio na transcrição: aviso de alerta dentro da folha, acima da Identificação, com a seção e o número', async () => {
+      await abrir({ ...DE_IA, verificacao_laudo: NAO_APOIADO });
+
+      const elemento = aviso();
+      expect(elemento).not.toBeNull();
+      expect(elemento!.getAttribute('role')).toBe('status');
+      expect(elemento!.classList).toContain('mv-aviso');
+      expect(elemento!.className).not.toMatch(/perigo/);
+      expect(elemento!.querySelector('svg')).not.toBeNull();
+      expect(texto(elemento)).toContain('Confira na transcrição: Conduta; número 500');
+      expect(elemento!.closest('.document-paper')).not.toBeNull();
+      const identificacao = tela().querySelector('.doc-section')!;
+      expect(elemento!.compareDocumentPosition(identificacao) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('nomeia as quatro seções e usa "números" no plural', async () => {
+      await abrir({ ...DE_IA, verificacao_laudo: { apoiado: false, secoes_sem_apoio: ['identificacao', 'queixa_principal', 'historia', 'conduta'], numeros_sem_apoio: ['500', '40'] } });
+
+      expect(texto(aviso())).toContain('Confira na transcrição: Identificação, Queixa principal, História, Conduta; números 500, 40');
+    });
+
+    it('só números sem apoio: o aviso fala só deles', async () => {
+      await abrir({ ...DE_IA, verificacao_laudo: { apoiado: false, secoes_sem_apoio: [], numeros_sem_apoio: ['38'] } });
+
+      expect(texto(aviso())).toContain('Confira na transcrição: número 38');
+    });
+
+    it.each([
+      ['apoiado', { apoiado: true, secoes_sem_apoio: [], numeros_sem_apoio: [] }],
+      ['sem verificação (null)', null],
+      ['sem o campo na resposta', undefined]
+    ])('%s: sem aviso', async (_caso, verificacao) => {
+      await abrir({ ...DE_IA, verificacao_laudo: verificacao });
+
+      expect(aviso()).toBeNull();
+      expect(tela().querySelector('.doc-section h3')?.textContent).toBe('Identificação');
+    });
+
+    it('laudo importado nunca mostra o aviso', async () => {
+      await abrir({ ...IMPORTADO, verificacao_laudo: NAO_APOIADO });
+
+      expect(aviso()).toBeNull();
+    });
+
+    it('continua na edição e some quando o PUT devolve a verificação nula', async () => {
+      await abrir({ ...DE_IA, verificacao_laudo: NAO_APOIADO });
+
+      fixture.componentInstance.toggleEdit();
+      await fixture.whenStable();
+      expect(tela().querySelector('textarea')).not.toBeNull();
+      expect(aviso()).not.toBeNull();
+
+      fixture.componentInstance.saveReport();
+      controle.expectOne(requisicao => requisicao.method === 'PUT' && requisicao.url === URL_DA_CONSULTA).flush({ ...DE_IA, verificacao_laudo: null });
+      await fixture.whenStable();
+
+      expect(tela().querySelector('textarea')).toBeNull();
+      expect(aviso()).toBeNull();
+    });
+
+    it('PUT que falha mantém o aviso', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      await abrir({ ...DE_IA, verificacao_laudo: NAO_APOIADO });
+
+      fixture.componentInstance.toggleEdit();
+      await fixture.whenStable();
+      fixture.componentInstance.saveReport();
+      controle.expectOne(requisicao => requisicao.method === 'PUT' && requisicao.url === URL_DA_CONSULTA).flush({ detail: 'Erro interno' }, { status: 500, statusText: 'Internal Server Error' });
+      await fixture.whenStable();
+
+      expect(aviso()).not.toBeNull();
+    });
+  });
 });
 
 describe('ConsultationReportComponent — voltar', () => {
@@ -386,6 +709,7 @@ describe('ConsultationReportComponent — voltar', () => {
 
   it.each([
     [{ origem: 'agenda' }, 'Voltar à Agenda', ['/agenda']],
+    [{ origem: 'busca' }, 'Voltar à Busca', ['/buscar-laudos']],
     [{}, 'Voltar para Prontuário', ['/patients', 3]],
     [{ origem: 'https://exemplo.invalid' }, 'Voltar para Prontuário', ['/patients', 3]],
     [{ origem: '/login' }, 'Voltar para Prontuário', ['/patients', 3]]
@@ -396,5 +720,492 @@ describe('ConsultationReportComponent — voltar', () => {
     botao.click();
 
     expect(router.navigate).toHaveBeenCalledWith(destino);
+  });
+});
+
+describe('ConsultationReportComponent — enquanto a consulta processa', () => {
+  const PROCESSANDO = { id: 9, paciente_id: 3, medico_id: 7, data: '2026-10-15T10:00:00Z', status: 'processando', origem: 'ia_local' };
+
+  let fixture: ComponentFixture<ConsultationReportComponent>;
+  let controle: HttpTestingController;
+  let router: Router;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    sessionStorage.setItem('medvoice-sessao', JSON.stringify({ access_token: crypto.randomUUID(), usuario: MEDICA }));
+    TestBed.configureTestingModule({
+      imports: [ConsultationReportComponent],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(withInterceptors([authInterceptor])),
+        provideHttpClientTesting(),
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: '3', consultationId: '9' }), queryParamMap: convertToParamMap({}) } } }
+      ]
+    });
+    controle = TestBed.inject(HttpTestingController);
+    router = TestBed.inject(Router);
+    vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    fixture = TestBed.createComponent(ConsultationReportComponent);
+  });
+
+  afterEach(() => {
+    controle.verify();
+    fixture.destroy();
+    sessionStorage.clear();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  function tela(): HTMLElement {
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  function rotulos(): string[] {
+    return Array.from(tela().querySelectorAll('.header-actions button')).map(b => b.textContent?.trim() ?? '');
+  }
+
+  async function abrir(consulta: object): Promise<void> {
+    await fixture.whenStable();
+    controle.expectOne(URL_DA_CONSULTA).flush(consulta);
+    controle.expectOne(`${API}/patients/3/prescriptions`).flush([]);
+    controle.expectOne(`${API}/consultations/9/prescriptions`).flush([]);
+    await fixture.whenStable();
+  }
+
+  async function perguntar(resposta: object): Promise<void> {
+    vi.advanceTimersByTime(2000);
+    controle.expectOne(URL_DA_CONSULTA).flush(resposta);
+    await fixture.whenStable();
+  }
+
+  it('abre com o esqueleto e as etapas, sem Editar, sem Imprimir e sem dizer que não há laudo', async () => {
+    await abrir(PROCESSANDO);
+
+    expect(tela().querySelectorAll('.andamento__esqueleto .andamento__secao')).toHaveLength(4);
+    expect(tela().querySelector('.andamento__etapa--ativa')?.textContent).toContain('Transcrevendo o áudio');
+    expect(rotulos()).toEqual([]);
+    expect(tela().querySelector('.laudo-indisponivel')).toBeNull();
+    expect(Array.from(tela().querySelectorAll('.doc-section h3')).map(titulo => titulo.textContent)).toEqual(['Receituário']);
+  });
+
+  it('o laudo aparece no lugar quando termina, sem navegar, com o aviso e o Editar', async () => {
+    await abrir(PROCESSANDO);
+    await perguntar({ ...PROCESSANDO, transcricao: 'Paciente relata dor de cabeça.' });
+    expect(tela().querySelector('.andamento__etapa--ativa')?.textContent).toContain('Gerando o laudo');
+    expect(tela().querySelector('.anuncio-do-laudo')?.textContent).toBe('');
+
+    await perguntar({ ...PROCESSANDO, status: 'finalizada', laudo: LAUDO });
+
+    expect(tela().querySelector('app-andamento-do-laudo')).toBeNull();
+    expect(Array.from(tela().querySelectorAll('.doc-section p')).map(p => p.textContent?.trim())).toEqual(['Paciente adulto', 'Dor de cabeça', 'Há dois dias', 'Repouso']);
+    expect(tela().querySelector('.anuncio-do-laudo')?.textContent).toBe('Laudo pronto.');
+    expect(rotulos()).toEqual(['Imprimir', 'Editar Documento']);
+    expect(router.navigate).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(2000 * 5);
+    controle.expectNone(URL_DA_CONSULTA);
+  });
+
+  it('a falha no meio mostra o cartão de hoje com o motivo', async () => {
+    await abrir(PROCESSANDO);
+    await perguntar({ ...PROCESSANDO, status: 'erro_processamento', erro_detalhe: 'laudo_cota' });
+
+    expect(tela().querySelector('[role="alert"] h2')?.textContent).toBe('Falha no Processamento');
+    expect(tela().querySelector('.erro-causa')?.textContent?.trim()).toBe('Cota do Gemini esgotada. Tente mais tarde.');
+    expect(tela().querySelector('.andamento__esqueleto')).toBeNull();
+    expect(tela().querySelector('.laudo-indisponivel')).toBeNull();
+  });
+
+  it('quem chega pelo histórico numa consulta que falhou vê o mesmo cartão, sem perguntar de novo sozinho', async () => {
+    await abrir({ ...PROCESSANDO, status: 'erro_processamento', erro_detalhe: 'audio_ilegivel' });
+
+    expect(tela().querySelector('.erro-causa')?.textContent?.trim()).toBe('O áudio não pôde ser lido. Grave novamente.');
+    expect(tela().querySelector('.laudo-indisponivel')).toBeNull();
+    vi.advanceTimersByTime(2000 * 3);
+    controle.expectNone(URL_DA_CONSULTA);
+  });
+
+  it('a consulta finalizada abre como hoje, sem esqueleto e sem perguntar o andamento', async () => {
+    await abrir({ ...PROCESSANDO, status: 'finalizada', laudo: LAUDO });
+
+    expect(tela().querySelector('app-andamento-do-laudo')).toBeNull();
+    expect(tela().querySelector('.anuncio-do-laudo')?.textContent).toBe('');
+    expect(Array.from(tela().querySelectorAll('.doc-section h3')).map(titulo => titulo.textContent)).toEqual(['Identificação', 'Queixa Principal', 'História da Moléstia Atual (HMA)', 'Conduta Clínica', 'Receituário']);
+    vi.advanceTimersByTime(2000 * 3);
+    controle.expectNone(URL_DA_CONSULTA);
+  });
+
+  it('durante o andamento o topo mostra o título da consulta, e o do laudo pronto depois', async () => {
+    await abrir({ ...PROCESSANDO, titulo: 'Consulta de retorno' });
+    expect(tela().querySelector('.brand')?.textContent?.trim()).toBe('Consulta de retorno');
+
+    await perguntar({ ...PROCESSANDO, status: 'finalizada', laudo: LAUDO, titulo: 'Retorno de hipertensão' });
+
+    expect(tela().querySelector('.brand')?.textContent?.trim()).toBe('Retorno de hipertensão');
+  });
+
+  it('durante o andamento, sem título na resposta, o topo usa o neutro, nunca o da IA', async () => {
+    await abrir(PROCESSANDO);
+
+    expect(tela().querySelector('.brand')?.textContent?.trim()).toBe('Laudo Médico');
+    expect(tela().textContent).not.toContain('Gerado por IA');
+  });
+
+  it('o laudo importado nunca mostra o esqueleto nem pergunta o andamento', async () => {
+    await abrir({ ...PROCESSANDO, origem: 'importado', clinica_origem: 'Clínica São Lucas', data_documento: '2019-05-20', laudo: 'Texto do documento.' });
+
+    expect(tela().querySelector('app-andamento-do-laudo')).toBeNull();
+    expect(tela().querySelector('app-laudo-externo')).toBeTruthy();
+    vi.advanceTimersByTime(2000 * 3);
+    controle.expectNone(URL_DA_CONSULTA);
+  });
+});
+
+describe('ConsultationReportComponent — laudo escrito à mão', () => {
+  const FALHA = {
+    id: 9, paciente_id: 3, medico_id: 7, data: '2026-10-15T10:00:00Z', status: 'erro_processamento', erro_detalhe: 'laudo_cota',
+    origem: 'ia_local', titulo: 'Laudo Médico Gerado por IA', transcricao: 'Paciente relata dor de cabeça.', laudo_a_mao: false
+  };
+  const SEM_AUDIO = { ...FALHA, status: 'pendente', erro_detalhe: null, transcricao: null, audio_path: null };
+  const A_MAO = { ...FALHA, status: 'finalizada', erro_detalhe: null, titulo: 'Laudo Médico', laudo_a_mao: true };
+
+  let fixture: ComponentFixture<ConsultationReportComponent>;
+  let controle: HttpTestingController;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    sessionStorage.setItem('medvoice-sessao', JSON.stringify({ access_token: crypto.randomUUID(), usuario: MEDICA }));
+    TestBed.configureTestingModule({
+      imports: [ConsultationReportComponent],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(withInterceptors([authInterceptor])),
+        provideHttpClientTesting(),
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: '3', consultationId: '9' }), queryParamMap: convertToParamMap({}) } } }
+      ]
+    });
+    controle = TestBed.inject(HttpTestingController);
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    fixture = TestBed.createComponent(ConsultationReportComponent);
+  });
+
+  afterEach(() => {
+    controle.verify();
+    fixture.destroy();
+    sessionStorage.clear();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  function tela(): HTMLElement {
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  function botao(texto: string): HTMLButtonElement {
+    const encontrado = Array.from(tela().querySelectorAll('button')).find(b => b.textContent?.trim() === texto);
+    if (!encontrado) throw new Error(`botão "${texto}" não encontrado`);
+    return encontrado;
+  }
+
+  function rotulos(): string[] {
+    return Array.from(tela().querySelectorAll('.header-actions button')).map(b => b.textContent?.trim() ?? '');
+  }
+
+  function campos(): HTMLTextAreaElement[] {
+    return Array.from(tela().querySelectorAll<HTMLTextAreaElement>('textarea'));
+  }
+
+  function titulo(): HTMLInputElement {
+    return tela().querySelector<HTMLInputElement>('#titulo-do-laudo')!;
+  }
+
+  async function abrir(consulta: object): Promise<void> {
+    await fixture.whenStable();
+    controle.expectOne(URL_DA_CONSULTA).flush(consulta);
+    controle.expectOne(`${API}/patients/3/prescriptions`).flush([]);
+    controle.expectOne(`${API}/consultations/9/prescriptions`).flush([]);
+    await fixture.whenStable();
+  }
+
+  async function escrever(indice: number, texto: string): Promise<void> {
+    campos()[indice].value = texto;
+    campos()[indice].dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+  }
+
+  async function escreverAMao(): Promise<void> {
+    botao('Escrever o laudo à mão').click();
+    await fixture.whenStable();
+  }
+
+  function pedidoDeSalvar(): TestRequest {
+    return controle.expectOne(pedido => pedido.method === 'PUT' && pedido.url === URL_DA_CONSULTA);
+  }
+
+  it('o cartão da falha oferece escrever à mão, sem tirar o Tentar Novamente', async () => {
+    await abrir(FALHA);
+
+    expect(tela().querySelector('.andamento__falha h2')?.textContent).toBe('Falha no Processamento');
+    expect(botao('Tentar Novamente')).toBeTruthy();
+    expect(botao('Escrever o laudo à mão')).toBeTruthy();
+    expect(rotulos()).toEqual([]);
+  });
+
+  it('escrever à mão abre as quatro seções vazias, com o título neutro e o topo sem IA', async () => {
+    await abrir(FALHA);
+
+    await escreverAMao();
+
+    expect(tela().querySelector('app-andamento-do-laudo')).toBeNull();
+    expect(campos().map(campo => campo.value)).toEqual(['', '', '', '']);
+    expect(titulo().value).toBe('Laudo Médico');
+    expect(tela().querySelector('.brand')?.textContent?.trim()).toBe('Laudo Médico');
+    expect(tela().querySelector('.aviso-a-mao')?.textContent).toContain('escrito pelo médico');
+    expect(tela().textContent).not.toContain('Gerado por IA');
+    expect(rotulos()).toEqual(['Cancelar', 'Salvar Alterações']);
+  });
+
+  it.each([
+    ['vazias', ['', '', '', '']],
+    ['só com espaços', ['  ', '\n', ' \t ', '']]
+  ])('com as seções %s, não manda o PUT e pede ao menos uma seção', async (_caso, textos) => {
+    await abrir(FALHA);
+    await escreverAMao();
+    for (const [indice, texto] of textos.entries()) await escrever(indice, texto);
+
+    botao('Salvar Alterações').click();
+    await fixture.whenStable();
+
+    controle.expectNone(pedido => pedido.method === 'PUT');
+    expect(tela().querySelector('.erro-do-laudo')?.textContent?.trim()).toBe(MENSAGEM_DO_LAUDO_VAZIO);
+    expect(tela().querySelector('.erro-do-laudo')?.getAttribute('role')).toBe('alert');
+  });
+
+  it('com uma seção escrita, salva pelo PUT sem o título neutro e mostra o laudo identificado como escrito pelo médico', async () => {
+    await abrir(FALHA);
+    await escreverAMao();
+    await escrever(3, 'Repouso e retorno em 7 dias');
+
+    botao('Salvar Alterações').click();
+    const pedido = pedidoDeSalvar();
+    expect(pedido.request.body).toEqual({
+      laudo: '### Identificação\n\n\n### Queixa principal\n\n\n### História\n\n\n### Conduta\nRepouso e retorno em 7 dias\n',
+      prescription_ids: []
+    });
+    pedido.flush({ ...A_MAO, laudo: pedido.request.body.laudo });
+    await fixture.whenStable();
+
+    expect(tela().querySelector('.doc-body.editing')).toBeNull();
+    expect(tela().querySelector('app-andamento-do-laudo')).toBeNull();
+    expect(tela().querySelector('.pre-line')?.textContent).toBe('Repouso e retorno em 7 dias');
+    expect(tela().querySelector('.brand')?.textContent?.trim()).toBe('Laudo Médico');
+    expect(tela().querySelector('.doc-meta__autoria')?.textContent?.trim()).toBe('Escrito pelo médico');
+    expect(rotulos()).toEqual(['Imprimir', 'Editar Documento']);
+    vi.advanceTimersByTime(2000 * 3);
+    controle.expectNone(URL_DA_CONSULTA);
+  });
+
+  it('depois de salvo, editar e cancelar mantém o laudo, sem voltar ao cartão da falha', async () => {
+    await abrir(FALHA);
+    await escreverAMao();
+    await escrever(0, 'Paciente adulto');
+    botao('Salvar Alterações').click();
+    const pedido = pedidoDeSalvar();
+    pedido.flush({ ...A_MAO, laudo: pedido.request.body.laudo });
+    await fixture.whenStable();
+
+    botao('Editar Documento').click();
+    await fixture.whenStable();
+    expect(tela().querySelector('.aviso-a-mao')).toBeNull();
+    botao('Cancelar').click();
+    await fixture.whenStable();
+
+    expect(tela().querySelector('app-andamento-do-laudo')).toBeNull();
+    expect(tela().querySelector('.doc-section p')?.textContent).toBe('Paciente adulto');
+    expect(tela().querySelector('.brand')?.textContent?.trim()).toBe('Laudo Médico');
+  });
+
+  it('o título mudado no modo à mão vai no PUT', async () => {
+    await abrir(FALHA);
+    await escreverAMao();
+    await escrever(0, 'Paciente adulto');
+    titulo().value = ' Retorno de cefaleia ';
+    titulo().dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+
+    botao('Salvar Alterações').click();
+    const pedido = pedidoDeSalvar();
+    expect(pedido.request.body.titulo).toBe('Retorno de cefaleia');
+    pedido.flush({ ...A_MAO, titulo: 'Retorno de cefaleia', laudo: pedido.request.body.laudo });
+    await fixture.whenStable();
+
+    expect(tela().querySelector('.brand')?.textContent?.trim()).toBe('Retorno de cefaleia');
+  });
+
+  it('o 400 do servidor mostra a mesma mensagem junto do editor, sem o aviso genérico', async () => {
+    await abrir(FALHA);
+    await escreverAMao();
+    await escrever(1, 'Dor de cabeça');
+
+    botao('Salvar Alterações').click();
+    pedidoDeSalvar().flush({ detail: MENSAGEM_DO_LAUDO_VAZIO }, { status: 400, statusText: 'Bad Request' });
+    await fixture.whenStable();
+
+    expect(tela().querySelector('.erro-do-laudo')?.textContent?.trim()).toBe(MENSAGEM_DO_LAUDO_VAZIO);
+    expect(tela().querySelector('.save-notice')).toBeNull();
+    expect(campos()[1].value).toBe('Dor de cabeça');
+  });
+
+  it('o 400 numa revisão de laudo da IA segue o aviso genérico', async () => {
+    await abrir({ ...A_MAO, laudo_a_mao: false, titulo: 'Laudo Médico Gerado por IA', laudo: LAUDO });
+    botao('Editar Documento').click();
+    await fixture.whenStable();
+
+    botao('Salvar Alterações').click();
+    pedidoDeSalvar().flush({ detail: 'Recusado.' }, { status: 400, statusText: 'Bad Request' });
+    await fixture.whenStable();
+
+    expect(tela().querySelector('.erro-do-laudo')).toBeNull();
+    expect(tela().querySelector('.save-notice')?.textContent).toContain('Não foi possível salvar o laudo');
+  });
+
+  it('cancelar volta ao cartão da falha com o motivo e o título do servidor', async () => {
+    await abrir(FALHA);
+    await escreverAMao();
+    await escrever(0, 'Rascunho');
+
+    botao('Cancelar').click();
+    await fixture.whenStable();
+
+    expect(tela().querySelector('.doc-body.editing')).toBeNull();
+    expect(tela().querySelector('.erro-causa')?.textContent?.trim()).toBe('Cota do Gemini esgotada. Tente mais tarde.');
+    expect(tela().querySelector('.brand')?.textContent?.trim()).toBe('Laudo Médico Gerado por IA');
+    expect(rotulos()).toEqual([]);
+    vi.advanceTimersByTime(2000 * 3);
+    controle.expectNone(URL_DA_CONSULTA);
+  });
+
+  it('pendente sem áudio mostra o cartão próprio, sem andamento, sem Editar e sem perguntar de novo', async () => {
+    await abrir(SEM_AUDIO);
+
+    expect(tela().querySelector('.sem-audio h3')?.textContent).toBe('Esta consulta não tem áudio');
+    expect(tela().querySelector('app-andamento-do-laudo')).toBeNull();
+    expect(tela().querySelector('.laudo-indisponivel')).toBeNull();
+    expect(rotulos()).toEqual([]);
+    vi.advanceTimersByTime(2000 * 5);
+    controle.expectNone(URL_DA_CONSULTA);
+  });
+
+  it('pendente sem áudio: o botão abre o editor vazio e cancelar volta ao cartão', async () => {
+    await abrir(SEM_AUDIO);
+
+    await escreverAMao();
+    expect(campos().map(campo => campo.value)).toEqual(['', '', '', '']);
+    expect(titulo().value).toBe('Laudo Médico');
+
+    botao('Cancelar').click();
+    await fixture.whenStable();
+    expect(tela().querySelector('.sem-audio')).toBeTruthy();
+  });
+
+  it('pendente com áudio continua no andamento de hoje', async () => {
+    await abrir({ ...SEM_AUDIO, audio_path: 'gravacao.webm' });
+
+    expect(tela().querySelector('.sem-audio')).toBeNull();
+    expect(tela().querySelector('.andamento__esqueleto')).toBeTruthy();
+    vi.advanceTimersByTime(2000);
+    controle.expectOne(URL_DA_CONSULTA).flush({ ...SEM_AUDIO, audio_path: 'gravacao.webm', status: 'processando' });
+  });
+
+  it('a identificação vem do laudo_a_mao do servidor', async () => {
+    await abrir({ ...A_MAO, laudo: LAUDO });
+    expect(tela().querySelector('.doc-meta__autoria')?.textContent?.trim()).toBe('Escrito pelo médico');
+  });
+
+  it('laudo finalizado sem laudo_a_mao não diz que foi escrito pelo médico', async () => {
+    await abrir({ ...A_MAO, laudo_a_mao: false, laudo: LAUDO });
+    expect(tela().querySelector('.doc-meta__autoria')).toBeNull();
+  });
+
+  it('se a resposta do PUT não marcar laudo_a_mao, a tela não deduz a autoria do status', async () => {
+    await abrir(FALHA);
+    await escreverAMao();
+    await escrever(0, 'Paciente adulto');
+
+    botao('Salvar Alterações').click();
+    const pedido = pedidoDeSalvar();
+    pedido.flush({ ...A_MAO, laudo_a_mao: false, laudo: pedido.request.body.laudo });
+    await fixture.whenStable();
+
+    expect(tela().querySelector('.doc-meta__autoria')).toBeNull();
+  });
+});
+
+describe('ConsultationReportComponent — aberto pelo escrever sem gravar', () => {
+  const SEM_AUDIO = { id: 9, paciente_id: 3, medico_id: 7, data: '2026-11-25T10:00:00Z', status: 'pendente', origem: 'ia_local', titulo: 'Laudo Médico Gerado por IA', audio_path: null, laudo_a_mao: false };
+
+  let fixture: ComponentFixture<ConsultationReportComponent>;
+  let controle: HttpTestingController;
+
+  async function abrir(consulta: object, query: Record<string, string>): Promise<HTMLElement> {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    sessionStorage.setItem('medvoice-sessao', JSON.stringify({ access_token: crypto.randomUUID(), usuario: MEDICA }));
+    TestBed.configureTestingModule({
+      imports: [ConsultationReportComponent],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(withInterceptors([authInterceptor])),
+        provideHttpClientTesting(),
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: '3', consultationId: '9' }), queryParamMap: convertToParamMap(query) } } }
+      ]
+    });
+    controle = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(ConsultationReportComponent);
+    await fixture.whenStable();
+    controle.expectOne(URL_DA_CONSULTA).flush(consulta);
+    controle.expectOne(`${API}/patients/3/prescriptions`).flush([]);
+    controle.expectOne(`${API}/consultations/9/prescriptions`).flush([]);
+    await fixture.whenStable();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  afterEach(() => {
+    controle.verify();
+    fixture.destroy();
+    sessionStorage.clear();
+    vi.useRealTimers();
+  });
+
+  it('com ?escrever=a-mao, a consulta sem áudio abre direto no editor vazio, com o título neutro', async () => {
+    const tela = await abrir(SEM_AUDIO, { escrever: 'a-mao', origem: 'agenda' });
+
+    expect(Array.from(tela.querySelectorAll<HTMLTextAreaElement>('.doc-body.editing textarea')).map(c => c.value)).toEqual(['', '', '', '']);
+    expect(tela.querySelector<HTMLInputElement>('#titulo-do-laudo')?.value).toBe('Laudo Médico');
+    expect(tela.querySelector('.aviso-a-mao')).toBeTruthy();
+    expect(tela.querySelector('.back-btn')?.textContent?.trim()).toBe('Voltar à Agenda');
+  });
+
+  it('cancelar o editor aberto direto mostra o cartão da consulta sem áudio', async () => {
+    const tela = await abrir(SEM_AUDIO, { escrever: 'a-mao' });
+
+    Array.from(tela.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Cancelar')!.click();
+    await fixture.whenStable();
+
+    expect(tela.querySelector('.sem-audio')).toBeTruthy();
+    expect(tela.querySelector('.doc-body.editing')).toBeNull();
+  });
+
+  it('o parâmetro não abre o editor numa consulta com falha', async () => {
+    const tela = await abrir({ ...SEM_AUDIO, status: 'erro_processamento', audio_path: 'a.webm' }, { escrever: 'a-mao' });
+
+    expect(tela.querySelector('.andamento__falha')).toBeTruthy();
+    expect(tela.querySelector('.doc-body.editing')).toBeNull();
+  });
+
+  it('sem o parâmetro, a consulta sem áudio fica no cartão', async () => {
+    const tela = await abrir(SEM_AUDIO, {});
+
+    expect(tela.querySelector('.sem-audio')).toBeTruthy();
+    expect(tela.querySelector('.doc-body.editing')).toBeNull();
   });
 });

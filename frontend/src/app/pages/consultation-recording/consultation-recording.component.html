@@ -1,15 +1,15 @@
 <div class="recording-dashboard">
 
   <header class="top-nav">
-    <button class="btn-cancel" (click)="cancelRecording()">
-      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+    <button type="button" class="botao-escuro" (click)="cancelRecording()">
+      <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
       Cancelar e Sair
     </button>
   </header>
 
   <div class="error-container recusa-do-agendamento" *ngIf="state() === 'ERROR' && recusaDoAgendamento() as recusa">
-    <div class="icon-circle warning">
-      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+    <div class="mv-icone-circulo mv-icone-circulo--alerta">
+      <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
     </div>
     <h2>A gravação não foi ligada ao agendamento</h2>
     <p>{{ recusa }}</p>
@@ -18,15 +18,15 @@
       Se salvar sem ligar, a consulta fica só no prontuário do paciente e o agendamento não muda.
       <ng-container *ngIf="agendamentoJaVinculado()">Ela será separada da consulta já registrada neste agendamento.</ng-container>
     </p>
-    <div class="error-actions mt-4">
-      <button class="btn-primary" (click)="salvarSemVinculo()">Salvar sem ligar à agenda</button>
-      <button class="btn-primary btn-ghost" (click)="cancelRecording()">Descartar e voltar à agenda</button>
+    <div class="error-actions">
+      <button type="button" class="mv-botao botao-claro" (click)="salvarSemVinculo()">Salvar sem ligar à agenda</button>
+      <button type="button" class="mv-botao botao-escuro" (click)="cancelRecording()">Descartar e voltar à agenda</button>
     </div>
   </div>
 
   <div class="error-container recusa-do-tamanho" *ngIf="state() === 'ERROR' && recusaDoTamanho() as recusa">
-    <div class="icon-circle error">
-      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+    <div class="mv-icone-circulo mv-icone-circulo--perigo">
+      <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
     </div>
     <h2>A gravação não foi enviada</h2>
     <p>{{ recusa }}</p>
@@ -35,33 +35,33 @@
       <ng-container *ngIf="atendeAgendamento()">O agendamento ficou como realizado.</ng-container>
     </p>
     <p>A gravação só existe nesta tela: ao sair, ela é descartada.</p>
-    <div class="error-actions mt-4">
-      <button class="btn-primary" (click)="cancelRecording()">{{ atendeAgendamento() ? 'Voltar à Agenda' : 'Voltar ao Perfil' }}</button>
+    <div class="error-actions">
+      <button type="button" class="mv-botao botao-claro" (click)="cancelRecording()">{{ atendeAgendamento() ? 'Voltar à Agenda' : 'Voltar ao Perfil' }}</button>
     </div>
   </div>
 
   <div class="error-container" *ngIf="state() === 'ERROR' && !recusaDoAgendamento() && !recusaDoTamanho()">
-    <div class="icon-circle error">
-      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+    <div class="mv-icone-circulo mv-icone-circulo--perigo">
+      <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
     </div>
     <h2>Não foi possível gravar</h2>
     <p>{{ errorMessage() }}</p>
-    <div class="error-actions mt-4">
-      <button class="btn-primary" *ngIf="hasPendingAudio()" (click)="sendAudio()">Enviar novamente</button>
-      <button class="btn-primary" [class.btn-ghost]="hasPendingAudio()" (click)="cancelRecording()">{{ atendeAgendamento() ? 'Voltar à Agenda' : 'Voltar ao Perfil' }}</button>
+    <div class="error-actions">
+      <button type="button" class="mv-botao botao-claro" *ngIf="hasPendingAudio()" (click)="sendAudio()">Enviar novamente</button>
+      <button type="button" class="mv-botao" [class.botao-claro]="!hasPendingAudio()" [class.botao-escuro]="hasPendingAudio()" (click)="cancelRecording()">{{ atendeAgendamento() ? 'Voltar à Agenda' : 'Voltar ao Perfil' }}</button>
     </div>
   </div>
 
   <div class="error-container session-expired" *ngIf="state() === 'SESSION_EXPIRED'">
-    <div class="icon-circle warning">
-      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+    <div class="mv-icone-circulo mv-icone-circulo--alerta">
+      <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
     </div>
     <h2>Sua sessão expirou, entre novamente para enviar.</h2>
     <p>A gravação de {{ formattedTime() }} continua guardada nesta tela e é enviada assim que você entrar.</p>
     <div class="login-panel">
       <app-login-form (autenticado)="sendAudio()"></app-login-form>
     </div>
-    <button class="btn-ghost mt-4" (click)="cancelRecording()">Descartar gravação</button>
+    <button type="button" class="mv-botao botao-escuro descartar" (click)="cancelRecording()">Descartar gravação</button>
   </div>
 
   <div class="recorder-wrapper" *ngIf="state() !== 'ERROR' && state() !== 'SESSION_EXPIRED'">
@@ -85,19 +85,19 @@
          <span>Pausado</span>
       </div>
       <div class="visualizer-overlay process" *ngIf="state() === 'FINISHED'">
-         <div class="spinner-small"></div>
+         <span class="spinner-small"></span>
       </div>
     </div>
 
     <div class="controls" [class.disabled]="state() === 'FINISHED' || state() === 'IDLE'">
 
-      <button class="btn-round secondary" (click)="togglePause()" [attr.aria-label]="state() === 'PAUSED' ? 'Retomar' : 'Pausar'">
-        <svg *ngIf="state() !== 'PAUSED'" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-        <svg *ngIf="state() === 'PAUSED'" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+      <button type="button" class="btn-round" (click)="togglePause()" [attr.aria-label]="state() === 'PAUSED' ? 'Retomar' : 'Pausar'">
+        <svg *ngIf="state() !== 'PAUSED'" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+        <svg *ngIf="state() === 'PAUSED'" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
       </button>
 
-      <button class="btn-giant finish" (click)="finishRecording()" *ngIf="state() !== 'FINISHED'">
-        <div class="stop-square"></div>
+      <button type="button" class="btn-giant finish" (click)="finishRecording()" *ngIf="state() !== 'FINISHED'">
+        <span class="stop-square" aria-hidden="true"></span>
         Finalizar Consulta
       </button>
 

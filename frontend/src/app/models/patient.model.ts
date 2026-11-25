@@ -9,4 +9,10 @@ export interface Patient {
   consultation_count?: number;
   last_consultation_date?: string;
   created_at?: string;
+  acesso_ativo?: boolean;
+}
+
+export interface PaginaDePacientes {
+  total: number;
+  resultados: Patient[];
 }

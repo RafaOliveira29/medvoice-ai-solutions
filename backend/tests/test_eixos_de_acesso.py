@@ -13,8 +13,10 @@ from app.routers import consultation as consultation_router
 from app.services.appointment import MENSAGEM_AGENDAMENTO_NAO_ENCONTRADO
 from app.services.auth_token import MENSAGEM_LINK_INVALIDO
 from app.services.consultation import ConsultationService
-from app.services.policies import MENSAGEM_AGENDA_DE_OUTRO_MEDICO
+from app.services.policies import MENSAGEM_AGENDA_DE_OUTRO_MEDICO, MENSAGEM_RESULTADO_NAO_ENCONTRADO
 from tests.conftest import vincular_conta_do_paciente
+from tests.laudo_importado import importar_laudo_pdf
+from tests.pdf_sintetico import pdf_com_texto
 from tests.test_politicas import usuario
 from tests.test_rotas_protegidas import ROTAS_DE_ONBOARDING, ROTAS_PUBLICAS
 
@@ -35,13 +37,27 @@ ROTAS_COM_SESSAO = sorted(
 )
 
 @pytest.fixture
-def prontuario(cliente_medico: TestClient) -> dict[str, int]:
+def prontuario(cliente_medico: TestClient, pasta_de_documentos: Path) -> dict[str, int]:
     paciente = cliente_medico.post("/patients/", json={"name": "Paciente do Medico"}).json()["id"]
     consulta = cliente_medico.post("/consultations/", json={"paciente_id": paciente}).json()["id"]
     receita = cliente_medico.post(
         "/prescriptions/", json={"paciente_id": paciente, "titulo": "Receita", "conteudo": "Uso oral"}
     ).json()["id"]
-    return {"paciente": paciente, "consulta": consulta, "receita": receita}
+    pedido = cliente_medico.post(
+        "/exam-requests", json={"paciente_id": paciente, "exames": [{"descricao": "Hemograma"}]}
+    ).json()["id"]
+    resultado = cliente_medico.post(
+        f"/patients/{paciente}/exam-results", files={"file": ("hemograma.pdf", pdf_com_texto("Hemograma"), "application/pdf")}
+    ).json()["id"]
+    importado = importar_laudo_pdf(cliente_medico, paciente)
+    return {
+        "paciente": paciente,
+        "consulta": consulta,
+        "receita": receita,
+        "pedido": pedido,
+        "resultado": resultado,
+        "importado": importado,
+    }
 
 @pytest.fixture
 def sem_pipeline(pasta_de_audios: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
@@ -53,9 +69,15 @@ def caminho_concreto(path: str) -> str:
 
 def estado_do_prontuario() -> list[tuple[object, ...]]:
     with engine.connect() as conexao:
-        consultas = conexao.execute(text("SELECT id, laudo, status, audio_path FROM consultations ORDER BY id")).all()
+        consultas = conexao.execute(
+            text("SELECT id, laudo, status, audio_path, arquivo FROM consultations ORDER BY id")
+        ).all()
         receitas = conexao.execute(text("SELECT id, titulo, conteudo FROM prescriptions ORDER BY id")).all()
-    return [tuple(linha) for linha in (*consultas, *receitas)]
+        pedidos = conexao.execute(text("SELECT id, indicacao_clinica FROM exam_requests ORDER BY id")).all()
+        exames = conexao.execute(text("SELECT id, descricao FROM exam_request_items ORDER BY id")).all()
+        resultados = conexao.execute(text("SELECT id, titulo, arquivo FROM exam_results ORDER BY id")).all()
+        agendamentos = conexao.execute(text("SELECT id, status FROM appointments ORDER BY id")).all()
+    return [tuple(linha) for linha in (*consultas, *receitas, *pedidos, *exames, *resultados, *agendamentos)]
 
 def criar_agendamento(medico_id: int, paciente_id: int) -> int:
     with engine.begin() as conexao:
@@ -89,9 +111,27 @@ def test_anonimo_recebe_401(client: TestClient, metodo: str, path: str) -> None:
     [
         ("recepcionista", "GET", "/patients/{paciente}/consultations"),
         ("recepcionista", "GET", "/patients/{paciente}/prescriptions"),
+        ("recepcionista", "GET", "/patients/{paciente}/exam-requests"),
+        ("recepcionista", "GET", "/exam-requests/{pedido}"),
+        ("paciente", "GET", "/exam-requests/{pedido}"),
+        ("paciente", "GET", "/patients/{paciente}/exam-requests"),
+        ("recepcionista", "GET", "/patients/{paciente}/exam-results"),
+        ("recepcionista", "POST", "/patients/{paciente}/exam-results"),
+        ("recepcionista", "GET", "/exam-results/{resultado}"),
+        ("recepcionista", "GET", "/exam-results/{resultado}/arquivo"),
+        ("recepcionista", "DELETE", "/exam-results/{resultado}"),
+        ("paciente", "GET", "/patients/{paciente}/exam-results"),
+        ("paciente", "POST", "/patients/{paciente}/exam-results"),
+        ("paciente", "GET", "/exam-results/{resultado}"),
+        ("paciente", "GET", "/exam-results/{resultado}/arquivo"),
+        ("paciente", "DELETE", "/exam-results/{resultado}"),
+        ("recepcionista", "GET", "/exam-results/busca?termo=hemograma"),
+        ("paciente", "GET", "/exam-results/busca?termo=hemograma"),
         ("recepcionista", "POST", "/patients/{paciente}/consultations/import"),
         ("recepcionista", "GET", "/consultations/{consulta}"),
         ("recepcionista", "GET", "/consultations/{consulta}/audio"),
+        ("recepcionista", "GET", "/consultations/{importado}/arquivo"),
+        ("paciente", "GET", "/consultations/{importado}/arquivo"),
         ("recepcionista", "GET", "/consultations/busca?termo=lombar"),
         ("paciente", "GET", "/patients/"),
         ("paciente", "GET", "/patients/{paciente}/consultations"),
@@ -101,6 +141,15 @@ def test_anonimo_recebe_401(client: TestClient, metodo: str, path: str) -> None:
         ("paciente", "POST", "/appointments"),
         ("medico", "POST", "/appointments"),
         ("medico", "GET", "/me/consultations"),
+        ("medico", "GET", "/me/exam-requests"),
+        ("recepcionista", "GET", "/me/exam-requests"),
+        ("medico", "GET", "/me/exam-results"),
+        ("medico", "POST", "/me/exam-results"),
+        ("medico", "GET", "/me/exam-results/{resultado}/arquivo"),
+        ("recepcionista", "GET", "/me/exam-results"),
+        ("recepcionista", "GET", "/me/exam-results/{resultado}/arquivo"),
+        ("medico", "DELETE", "/me/exam-results/{resultado}"),
+        ("recepcionista", "DELETE", "/me/exam-results/{resultado}"),
     ],
     ids=lambda valor: valor,
 )
@@ -116,41 +165,152 @@ def test_papel_errado_recebe_403(
     assert resposta.status_code == 403
     assert resposta.json() == CORPO_403
 
+# conteúdo clínico de verdade no banco, com ids reais: o administrador recebe 403 e nada muda
+ROTAS_CLINICAS_DO_ADMINISTRADOR = [
+    ("GET", "/patients/{paciente}/consultations", {}),
+    (
+        "POST",
+        "/patients/{paciente}/consultations/import",
+        {
+            "data": {"titulo": "Laudo", "clinica_origem": "Outra", "data_documento": "2026-01-05"},
+            "files": {"file": ("laudo.pdf", pdf_com_texto("Laudo importado"), "application/pdf")},
+        },
+    ),
+    ("GET", "/patients/{paciente}/prescriptions", {}),
+    ("GET", "/patients/{paciente}/exam-requests", {}),
+    ("GET", "/patients/{paciente}/exam-results", {}),
+    ("POST", "/patients/{paciente}/exam-results", {"files": {"file": ("exame.pdf", pdf_com_texto("Exame"), "application/pdf")}}),
+    ("POST", "/patients/{paciente}/access-link", {}),
+    ("GET", "/consultations/", {}),
+    ("GET", "/consultations/{consulta}", {}),
+    ("PUT", "/consultations/{consulta}", {"json": {"laudo": "alterado pelo administrador"}}),
+    ("DELETE", "/consultations/{consulta}", {}),
+    ("GET", "/consultations/{consulta}/audio", {}),
+    ("POST", "/consultations/{consulta}/audio", {"files": {"file": ("gravacao.webm", BLOB_SINTETICO, "audio/webm")}}),
+    ("GET", "/consultations/{importado}", {}),
+    ("GET", "/consultations/{importado}/arquivo", {}),
+    ("DELETE", "/consultations/{importado}", {}),
+    ("GET", "/consultations/{consulta}/prescriptions", {}),
+    ("GET", "/consultations/busca?termo=lombar", {}),
+    ("GET", "/prescriptions/", {}),
+    ("GET", "/prescriptions/{receita}", {}),
+    ("PUT", "/prescriptions/{receita}", {"json": {"titulo": "Alterada pelo administrador"}}),
+    ("DELETE", "/prescriptions/{receita}", {}),
+    ("GET", "/exam-requests/{pedido}", {}),
+    ("PUT", "/exam-requests/{pedido}", {"json": {"indicacao_clinica": "Alterada pelo administrador"}}),
+    ("DELETE", "/exam-requests/{pedido}", {}),
+    ("GET", "/exam-results/{resultado}", {}),
+    ("GET", "/exam-results/{resultado}/arquivo", {}),
+    ("DELETE", "/exam-results/{resultado}", {}),
+    ("GET", "/exam-results/busca?termo=hemograma", {}),
+    ("GET", "/me/patient", {}),
+    ("GET", "/me/consultations", {}),
+    ("GET", "/me/exam-requests", {}),
+    ("GET", "/me/exam-results", {}),
+    ("GET", "/me/exam-results/{resultado}/arquivo", {}),
+    ("DELETE", "/me/exam-results/{resultado}", {}),
+    ("GET", "/me/appointments", {}),
+    ("GET", f"/appointments?data={SEGUNDA}", {}),
+    ("GET", "/appointments/resumo?paciente_id={paciente}", {}),
+    ("PATCH", "/appointments/{agendamento}/status", {"json": {"status": "cancelado"}}),
+    ("GET", "/appointments/{agendamento}", {}),
+    ("PATCH", "/appointments/{agendamento}/horario", {"json": {"inicio": f"{SEGUNDA}T14:00:00+00:00"}}),
+    ("GET", "/doctors", {}),
+]
+
+@pytest.mark.parametrize(
+    ("metodo", "path", "argumentos"),
+    ROTAS_CLINICAS_DO_ADMINISTRADOR,
+    ids=[f"{metodo} {path}" for metodo, path, _ in ROTAS_CLINICAS_DO_ADMINISTRADOR],
+)
+def test_administrador_recebe_403_no_conteudo_clinico_real_e_nada_muda(
+    cliente_admin: TestClient,
+    prontuario: dict[str, int],
+    sem_pipeline: Path,
+    pasta_de_documentos: Path,
+    metodo: str,
+    path: str,
+    argumentos: dict[str, object],
+) -> None:
+    agendamento = criar_agendamento(id_da_conta("medico."), prontuario["paciente"])
+    antes = estado_do_prontuario()
+    documentos_antes = sorted(pasta_de_documentos.iterdir())
+
+    resposta = cliente_admin.request(metodo, path.format(agendamento=agendamento, **prontuario), **argumentos)
+
+    assert resposta.status_code == 403
+    assert resposta.json() == CORPO_403
+    assert estado_do_prontuario() == antes
+    assert not sem_pipeline.exists() or list(sem_pipeline.iterdir()) == []
+    assert sorted(pasta_de_documentos.iterdir()) == documentos_antes
+
 @pytest.mark.parametrize(
     ("metodo", "path", "argumentos"),
     [
         ("PUT", "/consultations/{consulta}", {"json": {"laudo": "alterado por outro medico"}}),
         ("DELETE", "/consultations/{consulta}", {}),
+        ("DELETE", "/consultations/{importado}", {}),
         ("POST", "/consultations/{consulta}/audio", {"files": {"file": ("gravacao.webm", BLOB_SINTETICO, "audio/webm")}}),
         ("PUT", "/prescriptions/{receita}", {"json": {"titulo": "Alterada por outro medico"}}),
         ("DELETE", "/prescriptions/{receita}", {}),
+        ("PUT", "/exam-requests/{pedido}", {"json": {"indicacao_clinica": "Alterada por outro medico"}}),
+        ("DELETE", "/exam-requests/{pedido}", {}),
+        ("DELETE", "/exam-results/{resultado}", {}),
     ],
-    ids=["editar-consulta", "excluir-consulta", "enviar-audio", "editar-receita", "excluir-receita"],
+    ids=[
+        "editar-consulta", "excluir-consulta", "excluir-importado", "enviar-audio", "editar-receita", "excluir-receita",
+        "editar-pedido", "excluir-pedido", "excluir-resultado",
+    ],
 )
 def test_medico_nao_dono_recebe_o_404_do_inexistente(
     cliente_outro_medico: TestClient,
     prontuario: dict[str, int],
     sem_pipeline: Path,
+    pasta_de_documentos: Path,
     metodo: str,
     path: str,
     argumentos: dict[str, object],
 ) -> None:
     antes = estado_do_prontuario()
+    documentos_antes = sorted(pasta_de_documentos.iterdir())
 
     resposta = cliente_outro_medico.request(metodo, path.format(**prontuario), **argumentos)
     inexistente = cliente_outro_medico.request(
-        metodo, path.format(consulta=ID_INEXISTENTE, receita=ID_INEXISTENTE), **argumentos
+        metodo,
+        path.format(
+            consulta=ID_INEXISTENTE,
+            importado=ID_INEXISTENTE,
+            receita=ID_INEXISTENTE,
+            pedido=ID_INEXISTENTE,
+            resultado=ID_INEXISTENTE,
+        ),
+        **argumentos,
     )
 
     assert resposta.status_code == 404
     assert resposta.json() == inexistente.json()
     assert estado_do_prontuario() == antes
     assert not sem_pipeline.exists() or list(sem_pipeline.iterdir()) == []
+    assert sorted(pasta_de_documentos.iterdir()) == documentos_antes
 
 @pytest.mark.parametrize(
     "path",
-    ["/consultations/{consulta}", "/prescriptions/{receita}", "/patients/{paciente}/consultations"],
-    ids=["consulta", "receita", "historico"],
+    [
+        "/consultations/{consulta}",
+        "/prescriptions/{receita}",
+        "/exam-requests/{pedido}",
+        "/patients/{paciente}/consultations",
+        "/patients/{paciente}/exam-requests",
+        "/exam-results/{resultado}",
+        "/exam-results/{resultado}/arquivo",
+        "/patients/{paciente}/exam-results",
+        "/consultations/{importado}",
+        "/consultations/{importado}/arquivo",
+    ],
+    ids=[
+        "consulta", "receita", "pedido", "historico", "pedidos-do-paciente", "resultado", "arquivo-do-resultado",
+        "resultados-do-paciente", "laudo-importado", "pdf-do-laudo-importado",
+    ],
 )
 def test_medico_nao_dono_le_o_prontuario_da_clinica(
     cliente_outro_medico: TestClient, prontuario: dict[str, int], path: str
@@ -197,6 +357,22 @@ def test_paciente_nao_muda_agendamento_alheio(
         assert conexao.execute(
             text("SELECT status FROM appointments WHERE id = :id"), {"id": alheio}
         ).scalar_one() == "agendado"
+
+def test_paciente_nao_exclui_resultado_de_exame_alheio(
+    cliente_medico: TestClient, cliente_paciente: TestClient, prontuario: dict[str, int], pasta_de_documentos: Path
+) -> None:
+    proprio = cliente_medico.post("/patients/", json={"name": "Paciente da Conta"}).json()["id"]
+    vincular_conta_do_paciente(proprio)
+    antes = estado_do_prontuario()
+    documentos_antes = sorted(pasta_de_documentos.iterdir())
+
+    resposta = cliente_paciente.delete(f"/me/exam-results/{prontuario['resultado']}")
+    inexistente = cliente_paciente.delete(f"/me/exam-results/{ID_INEXISTENTE}")
+
+    assert (resposta.status_code, resposta.json()) == (404, {"detail": MENSAGEM_RESULTADO_NAO_ENCONTRADO})
+    assert resposta.json() == inexistente.json()
+    assert estado_do_prontuario() == antes
+    assert sorted(pasta_de_documentos.iterdir()) == documentos_antes
 
 def test_paciente_le_no_portal_so_o_proprio_prontuario(
     cliente_medico: TestClient, cliente_paciente: TestClient, prontuario: dict[str, int]

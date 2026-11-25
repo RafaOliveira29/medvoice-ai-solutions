@@ -1,6 +1,6 @@
 from typing import Annotated, Optional
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
-from app.models.enums import Especialidade, Papel
+from app.models.enums import Papel
 from app.utils.security import LIMITE_BCRYPT_BYTES, TAMANHO_MINIMO_SENHA, senha_cabe_no_bcrypt
 
 def _cabe_no_bcrypt(senha: str) -> str:
@@ -21,7 +21,7 @@ class CurrentUser(BaseModel):
     name: str
     email: str
     role: Papel
-    specialty: Optional[Especialidade] = None
+    specialty: Optional[str] = None
     patient_id: Optional[int] = None
 
 class SessaoDeOnboarding(BaseModel):

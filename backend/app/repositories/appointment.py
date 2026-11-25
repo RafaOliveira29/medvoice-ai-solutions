@@ -1,7 +1,7 @@
 from collections.abc import Collection
 from datetime import datetime
 from typing import Optional
-from sqlalchemy import ColumnElement, exists, select
+from sqlalchemy import ColumnElement, exists, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 from app.models.appointment import Appointment
@@ -19,23 +19,38 @@ class AppointmentRepository:
             .first()
         )
 
-    def listar_periodo(
+    def listar(
         self,
-        inicio: datetime,
-        fim: datetime,
+        inicio: Optional[datetime] = None,
+        fim: Optional[datetime] = None,
         medico_id: Optional[int] = None,
         paciente_id: Optional[int] = None,
+        status: Collection[StatusAgendamento] = (),
+        mais_recentes_primeiro: bool = False,
+        limit: Optional[int] = None,
+        offset: int = 0,
     ) -> list[Appointment]:
-        consulta = (
-            self.db.query(Appointment)
-            .options(joinedload(Appointment.medico), joinedload(Appointment.paciente))
-            .filter(Appointment.inicio >= inicio, Appointment.inicio < fim)
-        )
-        if medico_id is not None:
-            consulta = consulta.filter(Appointment.medico_id == medico_id)
-        if paciente_id is not None:
-            consulta = consulta.filter(Appointment.paciente_id == paciente_id)
-        return consulta.order_by(Appointment.inicio, Appointment.id).all()
+        consulta = self.db.query(Appointment).options(joinedload(Appointment.medico), joinedload(Appointment.paciente))
+        consulta = consulta.filter(*self._criterios(inicio, fim, medico_id, paciente_id, status))
+        if mais_recentes_primeiro:
+            consulta = consulta.order_by(Appointment.inicio.desc(), Appointment.id.desc())
+        else:
+            consulta = consulta.order_by(Appointment.inicio, Appointment.id)
+        consulta = consulta.offset(offset)
+        if limit is not None:
+            consulta = consulta.limit(limit)
+        return consulta.all()
+
+    # os mesmos critérios da lista: o contador mostra exatamente o que a agenda filtrada vai listar
+    def contar_por_situacao(
+        self, medico_id: Optional[int] = None, paciente_id: Optional[int] = None
+    ) -> dict[StatusAgendamento, int]:
+        linhas = self.db.execute(
+            select(Appointment.status, func.count())
+            .where(*self._criterios(None, None, medico_id, paciente_id, ()))
+            .group_by(Appointment.status)
+        ).all()
+        return {situacao: total for situacao, total in linhas}
 
     # só início e status: quem pede horários livres não é da equipe, e o paciente do agendamento nem sai do banco
     def ocupacoes_do_medico(
@@ -70,6 +85,27 @@ class AppointmentRepository:
         self._commit()
         self.db.refresh(appointment)
         return appointment
+
+    @staticmethod
+    def _criterios(
+        inicio: Optional[datetime],
+        fim: Optional[datetime],
+        medico_id: Optional[int],
+        paciente_id: Optional[int],
+        status: Collection[StatusAgendamento],
+    ) -> list[ColumnElement[bool]]:
+        criterios: list[ColumnElement[bool]] = []
+        if inicio is not None:
+            criterios.append(Appointment.inicio >= inicio)
+        if fim is not None:
+            criterios.append(Appointment.inicio < fim)
+        if medico_id is not None:
+            criterios.append(Appointment.medico_id == medico_id)
+        if paciente_id is not None:
+            criterios.append(Appointment.paciente_id == paciente_id)
+        if status:
+            criterios.append(Appointment.status.in_(list(status)))
+        return criterios
 
     def _existe_ativo(
         self, criterio: ColumnElement[bool], inicio: datetime, status_ativos: Collection[str]

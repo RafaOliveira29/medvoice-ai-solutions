@@ -1,11 +1,11 @@
-<section class="session-expired" role="alert">
+<section class="session-expired mv-aviso" role="alert">
   <div class="session-expired__icon">
-    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
   </div>
   <div class="session-expired__body">
     <h2 class="session-expired__title">{{ titulo }}</h2>
     <p class="session-expired__message">{{ mensagem }}</p>
-    <div class="session-expired__login">
+    <div class="session-expired__login mv-cartao">
       <app-login-form (autenticado)="autenticado.emit($event)"></app-login-form>
     </div>
   </div>

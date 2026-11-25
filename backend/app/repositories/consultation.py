@@ -1,20 +1,17 @@
-from datetime import datetime
 from typing import Any, Optional
 from sqlalchemy import ColumnElement, Row, func, literal_column, select, update
 from sqlalchemy.orm import Session, joinedload
-from app.models.consultation import CONFIGURACAO_DA_BUSCA, LAUDO_INDEXADO, Consultation
-from app.models.enums import CausaErroProcessamento, OrigemConsulta, StatusConsulta
+from app.models.consultation import LAUDO_INDEXADO, Consultation
+from app.models.enums import CausaErroProcessamento, StatusConsulta
 from app.models.patient import Patient
-from app.schemas.consultation import ConsultationCreate, ConsultationImport
+from app.repositories.busca import CONFIGURACAO, OPCOES_DO_TRECHO, com_nome_do_paciente, consulta_da_busca, texto_do_trecho
+from app.schemas.consultation import ConsultationCreate
 
-CONFIGURACAO = literal_column(CONFIGURACAO_DA_BUSCA)
-OPCOES_DO_TRECHO = "StartSel=[[, StopSel=]]"
-
-def _consulta_da_busca(termo: str) -> ColumnElement[Any]:
-    return func.plainto_tsquery(CONFIGURACAO, termo)
+def _documento_da_busca() -> ColumnElement[Any]:
+    return com_nome_do_paciente(Consultation.busca_tsv)
 
 def _condicoes_da_busca(termo: str, medico_id: int, paciente_id: Optional[int]) -> list[ColumnElement[bool]]:
-    condicoes = [Consultation.medico_id == medico_id, Consultation.busca_tsv.op("@@")(_consulta_da_busca(termo))]
+    condicoes = [Consultation.medico_id == medico_id, _documento_da_busca().op("@@")(consulta_da_busca(termo))]
     if paciente_id is not None:
         condicoes.append(Consultation.paciente_id == paciente_id)
     return condicoes
@@ -34,21 +31,17 @@ class ConsultationRepository:
         )
 
     def search(self, termo: str, medico_id: int, paciente_id: Optional[int], limit: int, offset: int) -> list[Row]:
-        consulta = _consulta_da_busca(termo)
+        consulta = consulta_da_busca(termo)
         pagina = (
-            select(Consultation.id, func.ts_rank(Consultation.busca_tsv, consulta).label("relevancia"))
+            select(Consultation.id, func.ts_rank(_documento_da_busca(), consulta).label("relevancia"))
+            .join(Patient, Patient.id == Consultation.paciente_id)
             .where(*_condicoes_da_busca(termo, medico_id, paciente_id))
             .order_by(literal_column("relevancia").desc(), Consultation.data.desc(), Consultation.id.desc())
             .limit(limit)
             .offset(offset)
             .subquery()
         )
-        # sem colchetes no texto de origem, os únicos [[ ]] do trecho são os marcadores
-        texto_do_trecho = func.translate(
-            func.concat_ws("\n", Consultation.titulo, Consultation.clinica_origem, literal_column(LAUDO_INDEXADO)),
-            "[]",
-            "",
-        )
+        trecho = texto_do_trecho(Consultation.titulo, Consultation.clinica_origem, literal_column(LAUDO_INDEXADO))
         # o ts_headline é caro em laudo grande: só roda nas linhas da página, depois do subselect
         return list(
             self.db.execute(
@@ -58,8 +51,10 @@ class ConsultationRepository:
                     Patient.name.label("paciente_nome"),
                     Consultation.data,
                     Consultation.origem,
+                    Consultation.laudo_a_mao,
+                    Consultation.titulo,
                     Consultation.clinica_origem,
-                    func.ts_headline(CONFIGURACAO, texto_do_trecho, consulta, OPCOES_DO_TRECHO).label("trecho"),
+                    func.ts_headline(CONFIGURACAO, trecho, consulta, OPCOES_DO_TRECHO).label("trecho"),
                 )
                 .join(pagina, pagina.c.id == Consultation.id)
                 .join(Patient, Patient.id == Consultation.paciente_id)
@@ -69,7 +64,10 @@ class ConsultationRepository:
 
     def count_search(self, termo: str, medico_id: int, paciente_id: Optional[int]) -> int:
         return self.db.execute(
-            select(func.count()).select_from(Consultation).where(*_condicoes_da_busca(termo, medico_id, paciente_id))
+            select(func.count())
+            .select_from(Consultation)
+            .join(Patient, Patient.id == Consultation.paciente_id)
+            .where(*_condicoes_da_busca(termo, medico_id, paciente_id))
         ).scalar_one()
 
     def get_by_paciente_id(self, paciente_id: int):
@@ -97,19 +95,7 @@ class ConsultationRepository:
         self.db.flush()
         return db_consultation
 
-    def importar(self, paciente_id: int, medico_id: int, dados: ConsultationImport, data: datetime) -> Consultation:
-        db_consultation = Consultation(
-            paciente_id=paciente_id,
-            medico_id=medico_id,
-            data=data,
-            status=StatusConsulta.FINALIZADA,
-            origem=OrigemConsulta.IMPORTADO,
-            laudo=dados.laudo,
-            titulo=dados.titulo,
-            clinica_origem=dados.clinica_origem,
-            medico_externo=dados.medico_externo,
-            data_documento=dados.data_documento,
-        )
+    def importar(self, db_consultation: Consultation) -> Consultation:
         self.db.add(db_consultation)
         self.db.commit()
         self.db.refresh(db_consultation)

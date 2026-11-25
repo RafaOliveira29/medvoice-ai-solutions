@@ -1,0 +1,59 @@
+<div class="redefinir">
+  <div class="redefinir__cartao">
+    <app-marca class="redefinir__marca"></app-marca>
+
+    @switch (estado()) {
+      @case ('invalido') {
+        <h1>Link inválido ou expirado.</h1>
+        <p>Este link já foi usado, venceu ou não vale mais. Peça um novo link de senha ao administrador da clínica.</p>
+        <a routerLink="/login" class="mv-botao mv-botao--primario redefinir__botao">Ir para o login</a>
+      }
+
+      @case ('concluido') {
+        <div class="mv-icone-circulo redefinir__ok" aria-hidden="true">
+          <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+        </div>
+        <h1 role="status">Senha definida, entre pelo login.</h1>
+        <p>Use o seu e-mail e a senha que você acabou de criar.</p>
+        <a routerLink="/login" class="mv-botao mv-botao--primario redefinir__botao">Ir para o login</a>
+      }
+
+      @case ('pronto') {
+        <h1>Crie a sua senha</h1>
+        <p>Escolha a senha que você vai usar para entrar no MedVoice. O link vale uma vez só.</p>
+
+        <form class="redefinir__form" [formGroup]="form" (ngSubmit)="enviar()" novalidate>
+          <div class="redefinir__campo">
+            <label for="redefinir-senha">Nova senha</label>
+            <input id="redefinir-senha" type="password" formControlName="senha" autocomplete="new-password" [class.is-invalid]="campoInvalido(form.controls.senha)" [attr.aria-invalid]="campoInvalido(form.controls.senha)" aria-describedby="redefinir-senha-dica" />
+            <p id="redefinir-senha-dica" class="redefinir__dica" [class.redefinir__erro-campo]="campoInvalido(form.controls.senha)">
+              @if (campoInvalido(form.controls.senha) && form.controls.senha.hasError('required')) {
+                Informe a nova senha.
+              } @else if (campoInvalido(form.controls.senha) && form.controls.senha.hasError('bytes')) {
+                A senha deve ter no máximo {{ limiteDeBytesDaSenha }} bytes (letras acentuadas ocupam 2).
+              } @else {
+                No mínimo {{ tamanhoMinimoDaSenha }} caracteres e no máximo {{ limiteDeBytesDaSenha }} bytes.
+              }
+            </p>
+          </div>
+
+          <div class="redefinir__campo">
+            <label for="redefinir-confirmacao">Confirme a nova senha</label>
+            <input id="redefinir-confirmacao" type="password" formControlName="confirmacao" autocomplete="new-password" [class.is-invalid]="confirmacaoInvalida()" [attr.aria-invalid]="confirmacaoInvalida()" aria-describedby="redefinir-confirmacao-erro" />
+            @if (form.controls.confirmacao.touched && form.hasError('senhasDiferentes')) {
+              <p id="redefinir-confirmacao-erro" class="redefinir__erro-campo">As senhas não conferem.</p>
+            } @else if (campoInvalido(form.controls.confirmacao)) {
+              <p id="redefinir-confirmacao-erro" class="redefinir__erro-campo">Repita a nova senha.</p>
+            }
+          </div>
+
+          @if (erro()) {
+            <div class="mv-aviso mv-aviso--perigo" role="alert">{{ erro() }}</div>
+          }
+
+          <button type="submit" class="mv-botao mv-botao--primario redefinir__botao" [disabled]="enviando()">{{ enviando() ? 'Salvando...' : 'Definir senha' }}</button>
+        </form>
+      }
+    }
+  </div>
+</div>

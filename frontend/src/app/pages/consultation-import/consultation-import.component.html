@@ -1,23 +1,26 @@
 <div class="import-dashboard">
 
-  <header class="dashboard-header">
-    <a [routerLink]="['/patients', patientId]" class="back-link">
-      <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
-      Voltar para Prontuário
-    </a>
-    <h1>Importar Laudo Externo</h1>
-    <p>Cole o texto de um laudo emitido por outra clínica. Depois de importado, ele aparece no histórico do paciente e fica somente leitura. Não vai para o portal do paciente.</p>
+  <a [routerLink]="['/patients', patientId]" class="mv-voltar import-voltar">
+    <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+    Voltar para Prontuário
+  </a>
+
+  <header class="mv-cabecalho-pagina">
+    <div>
+      <h1>Importar Laudo Externo</h1>
+      <p class="mv-cabecalho-pagina__subtitulo">Envie o PDF de um laudo emitido por outra clínica. Depois de importado, ele aparece no histórico do paciente, com o arquivo para baixar, e fica somente leitura. Não vai para o portal do paciente.</p>
+    </div>
   </header>
 
   @if (sessionExpired()) {
     <app-session-expired
       titulo="Sua sessão expirou, entre novamente para importar."
-      mensagem="O laudo continua nesta tela e é importado assim que você entrar com a mesma conta."
+      mensagem="O PDF e os dados continuam nesta tela, e o laudo é importado assim que você entrar com a mesma conta."
       (autenticado)="resumeAfterLogin($event)">
     </app-session-expired>
   }
 
-  <div class="form-card">
+  <div class="mv-cartao form-card">
     <form [formGroup]="form" (ngSubmit)="importar()">
       <div class="form-grid">
         <div class="form-group col-span-full">
@@ -53,21 +56,25 @@
         </div>
 
         <div class="form-group col-span-full">
-          <label for="laudo">Texto do laudo <span class="required">*</span></label>
-          <textarea id="laudo" formControlName="laudo" rows="14" placeholder="Cole aqui o texto do laudo" [class.is-invalid]="campoInvalido('laudo')"></textarea>
-          @if (campoInvalido('laudo')) {
-            <div class="error-message">Cole o texto do laudo, com no mínimo 20 e no máximo 100.000 caracteres.</div>
+          <label for="arquivo">Arquivo PDF do laudo <span class="required">*</span></label>
+          <input id="arquivo" type="file" accept="application/pdf,.pdf" aria-describedby="arquivo-dica" [class.is-invalid]="erroDoArquivo()" (change)="escolherArquivo($event)" />
+          <p id="arquivo-dica" class="arquivo-dica">Até 10 MB. O texto do PDF entra na busca de laudos; um PDF só com imagem (escaneado) fica guardado para baixar, mas não é achado pelo conteúdo.</p>
+          @if (arquivo(); as escolhido) {
+            <p class="arquivo-escolhido">{{ escolhido.name }} · {{ tamanhoLegivel(escolhido.size) }}</p>
+          }
+          @if (erroDoArquivo(); as erro) {
+            <div class="error-message" role="alert">{{ erro }}</div>
           }
         </div>
       </div>
 
       @if (aviso(); as mensagem) {
-        <p class="form-aviso" role="alert">{{ mensagem }}</p>
+        <p class="mv-aviso mv-aviso--perigo form-aviso" role="alert">{{ mensagem }}</p>
       }
 
       <div class="form-actions">
-        <button type="button" class="btn-secondary" [routerLink]="['/patients', patientId]" [disabled]="isSaving()">Cancelar</button>
-        <button type="submit" class="btn-primary" [disabled]="isSaving() || sessionExpired()">
+        <button type="button" class="mv-botao mv-botao--contorno" [routerLink]="['/patients', patientId]" [disabled]="isSaving()">Cancelar</button>
+        <button type="submit" class="mv-botao mv-botao--primario botao-importar" [disabled]="isSaving() || sessionExpired()">
           {{ isSaving() ? 'Importando...' : 'Importar Laudo' }}
         </button>
       </div>

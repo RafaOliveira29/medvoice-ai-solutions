@@ -1,0 +1,194 @@
+<div class="conta">
+  <a routerLink="/admin/usuarios" class="mv-voltar conta__voltar">
+    <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+    Voltar para usuários
+  </a>
+
+  <header class="mv-cabecalho-pagina">
+    <div>
+      <h1>{{ edicao ? 'Editar conta' : 'Nova conta' }}</h1>
+      <p class="mv-cabecalho-pagina__subtitulo">
+        {{ edicao ? 'Altere os dados da conta. O papel não muda depois de criado.' : 'Crie a conta de um médico ou da recepção. Ela nasce sem senha: depois de criada, gere o link para a pessoa criar a própria senha.' }}
+      </p>
+    </div>
+  </header>
+
+  @switch (estado()) {
+    @case ('carregando') {
+      <div class="mv-estado" role="status">
+        <div class="mv-carregador"></div>
+        <p>Carregando a conta...</p>
+      </div>
+    }
+
+    @case ('erro') {
+      <div class="mv-estado" role="alert">
+        <h3>{{ erro() }}</h3>
+        <button type="button" class="mv-botao mv-botao--secundario" (click)="carregar()">Tentar novamente</button>
+      </div>
+    }
+
+    @case ('fora-do-painel') {
+      <div class="mv-aviso mv-aviso--info conta__fora" role="status">
+        @if (conta()?.role === 'paciente') {
+          A conta de paciente não é editada por aqui: os dados ficam na ficha do paciente. Em Usuários, ela só é ativada ou inativada.
+        } @else {
+          Contas de administrador, inclusive a sua, não são alteradas por aqui.
+        }
+      </div>
+    }
+
+    @case ('pronto') {
+      @if (edicao && criada && podeGerarLink()) {
+        <p #avisoDeCriada tabindex="-1" class="mv-aviso mv-aviso--sucesso conta__criada" role="status">Conta criada sem senha. Gere o link de senha para a pessoa criar a própria senha e entrar.</p>
+      }
+
+      @if (edicao && conta(); as atual) {
+        <section class="mv-cartao conta__acesso" aria-labelledby="conta-acesso-titulo">
+          <div class="conta__acesso-texto">
+            <h2 id="conta-acesso-titulo">Acesso</h2>
+            <p class="conta__selos">
+              @if (atual.is_active) {
+                <span class="mv-selo mv-selo--sucesso">
+                  <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                  Ativo
+                </span>
+              } @else {
+                <span class="mv-selo">
+                  <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"></path></svg>
+                  Inativo
+                </span>
+              }
+              @if (atual.tem_senha) {
+                <span class="mv-selo mv-selo--info">Senha criada</span>
+              } @else {
+                <span class="mv-selo mv-selo--alerta">
+                  <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"></path></svg>
+                  Sem senha
+                </span>
+              }
+            </p>
+            <p class="conta__dica">
+              @if (atual.tem_senha) {
+                A pessoa já criou a senha e entra pelo login.
+              } @else if (atual.is_active) {
+                A pessoa entra depois de criar a senha pelo link, que vale 30 minutos.
+              } @else {
+                A conta está inativa: ative-a em Usuários antes de gerar o link de senha.
+              }
+            </p>
+          </div>
+          @if (podeGerarLink()) {
+            <button #botaoDoLink type="button" class="mv-botao mv-botao--primario conta__gerar-link" (click)="mostrarLink.set(true)">Gerar link de senha</button>
+          }
+        </section>
+      }
+
+      <div class="mv-cartao conta__cartao">
+        <form [formGroup]="form" (ngSubmit)="salvar()" novalidate>
+          <div class="conta__secao">
+            <h2>Dados da conta</h2>
+            <div class="conta__grade">
+              <div class="conta__campo conta__inteiro">
+                <label for="conta-nome">Nome completo <span class="conta__obrigatorio" aria-hidden="true">*</span></label>
+                <input id="conta-nome" type="text" formControlName="name" autocomplete="off" maxlength="100" [class.is-invalid]="campoInvalido(form.controls.name)" [attr.aria-invalid]="campoInvalido(form.controls.name)" aria-describedby="conta-nome-erro" />
+                @if (campoInvalido(form.controls.name)) {
+                  <p id="conta-nome-erro" class="conta__erro-campo">Informe o nome, com 2 a 100 caracteres.</p>
+                }
+              </div>
+
+              <div class="conta__campo conta__inteiro">
+                <label for="conta-email">E-mail <span class="conta__obrigatorio" aria-hidden="true">*</span></label>
+                <input id="conta-email" type="email" formControlName="email" autocomplete="off" maxlength="100" [class.is-invalid]="campoInvalido(form.controls.email)" [attr.aria-invalid]="campoInvalido(form.controls.email)" aria-describedby="conta-email-erro" />
+                @if (campoInvalido(form.controls.email)) {
+                  <p id="conta-email-erro" class="conta__erro-campo">Informe um e-mail válido, como nome&#64;clinica.com.br.</p>
+                }
+              </div>
+
+              @if (edicao) {
+                <div class="conta__campo conta__inteiro">
+                  <span class="conta__rotulo">Papel</span>
+                  <p class="conta__papel-fixo">{{ rotuloPapel[papel()] }}</p>
+                </div>
+              } @else {
+                <fieldset class="conta__campo conta__inteiro conta__papeis">
+                  <legend class="conta__rotulo">Papel <span class="conta__obrigatorio" aria-hidden="true">*</span></legend>
+                  <label class="conta__opcao">
+                    <input type="radio" formControlName="role" value="medico" />
+                    Médico(a)
+                  </label>
+                  <label class="conta__opcao">
+                    <input type="radio" formControlName="role" value="recepcionista" />
+                    Recepção
+                  </label>
+                </fieldset>
+              }
+            </div>
+          </div>
+
+          @if (papel() === 'medico') {
+            <div class="conta__secao conta__secao--medico">
+              <h2>Atendimento</h2>
+              <div class="conta__grade">
+                <div class="conta__campo conta__inteiro">
+                  <label for="conta-especialidade">Especialidade <span class="conta__obrigatorio" aria-hidden="true">*</span></label>
+                  <select
+                    id="conta-especialidade"
+                    formControlName="specialty"
+                    [class.is-invalid]="campoInvalido(form.controls.specialty) || erroNaEspecialidade() !== null"
+                    [attr.aria-invalid]="campoInvalido(form.controls.specialty) || erroNaEspecialidade() !== null"
+                    aria-describedby="conta-especialidade-erro">
+                    <option value="" disabled>{{ estadoDaLista() === 'carregando' ? 'Carregando especialidades...' : 'Selecione...' }}</option>
+                    @for (opcao of especialidades(); track opcao.code) {
+                      <option [value]="opcao.code">{{ rotuloDaOpcao(opcao) }}</option>
+                    }
+                  </select>
+                  @if (erroNaEspecialidade(); as mensagem) {
+                    <p id="conta-especialidade-erro" class="conta__erro-campo" role="alert">{{ mensagem }}</p>
+                  } @else if (estadoDaLista() === 'erro') {
+                    <p id="conta-especialidade-erro" class="conta__erro-campo" role="alert">
+                      Não foi possível carregar as especialidades.
+                      <button type="button" class="mv-botao mv-botao--texto" (click)="carregarEspecialidades()">Tentar de novo</button>
+                    </p>
+                  } @else if (campoInvalido(form.controls.specialty)) {
+                    <p id="conta-especialidade-erro" class="conta__erro-campo">Escolha a especialidade.</p>
+                  }
+                </div>
+
+                <div class="conta__campo">
+                  <label for="conta-crm">CRM <span class="conta__obrigatorio" aria-hidden="true">*</span></label>
+                  <input id="conta-crm" type="text" formControlName="crm" autocomplete="off" autocapitalize="characters" placeholder="123456-SP" [class.is-invalid]="campoInvalido(form.controls.crm)" [attr.aria-invalid]="campoInvalido(form.controls.crm)" aria-describedby="conta-crm-dica" />
+                  <p id="conta-crm-dica" class="conta__dica-campo" [class.conta__erro-campo]="campoInvalido(form.controls.crm)">De 4 a 7 números, hífen e a UF: 123456-SP.</p>
+                </div>
+
+                <div class="conta__campo">
+                  <label for="conta-duracao">Duração da consulta (minutos) <span class="conta__obrigatorio" aria-hidden="true">*</span></label>
+                  <input id="conta-duracao" type="number" inputmode="numeric" min="10" max="240" step="5" formControlName="duracao" [class.is-invalid]="campoInvalido(form.controls.duracao)" [attr.aria-invalid]="campoInvalido(form.controls.duracao)" aria-describedby="conta-duracao-dica" />
+                  <p id="conta-duracao-dica" class="conta__dica-campo" [class.conta__erro-campo]="campoInvalido(form.controls.duracao)">De 10 a 240 minutos; a agenda usa este tamanho de horário.</p>
+                </div>
+              </div>
+            </div>
+          }
+
+          @if (erro()) {
+            <div class="mv-aviso mv-aviso--perigo conta__erro" role="alert">{{ erro() }}</div>
+          }
+          @if (salvo()) {
+            <div class="mv-aviso mv-aviso--sucesso conta__salvo" role="status">Alterações salvas.</div>
+          }
+
+          <div class="conta__acoes">
+            <a routerLink="/admin/usuarios" class="mv-botao mv-botao--contorno">Cancelar</a>
+            <button type="submit" class="mv-botao mv-botao--primario conta__salvar" [disabled]="salvando()">
+              {{ salvando() ? 'Salvando...' : edicao ? 'Salvar alterações' : 'Criar conta' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    }
+  }
+</div>
+
+@if (mostrarLink() && conta(); as atual) {
+  <app-link-de-senha-modal [contaId]="atual.id" [nome]="atual.name" (fechar)="fecharLink()" />
+}

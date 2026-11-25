@@ -6,19 +6,26 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { forkJoin, catchError, of } from 'rxjs';
 import { ConsultationService } from '../../services/consultation.service';
 import { PrescriptionService } from '../../services/prescription.service';
-import { Consultation, ehImportado } from '../../models/consultation.model';
+import { Consultation, TITULO_NEUTRO, VerificacaoLaudo, detalheDaVerificacao, ehImportado } from '../../models/consultation.model';
 import { AuthService } from '../../services/auth.service';
 import { Prescription } from '../../models/prescription.model';
 import { UsuarioSessao } from '../../models/auth.model';
 import { SessionExpiredComponent } from '../../components/session-expired/session-expired.component';
 import { LaudoExternoComponent } from '../../components/laudo-externo/laudo-externo.component';
+import { AndamentoDoLaudoComponent } from '../../components/andamento-do-laudo/andamento-do-laudo.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { veioDaAgenda } from '../../utils/atendimento';
+import { querEscreverAMao, veioDaAgenda, veioDaBusca } from '../../utils/atendimento';
+import { camposRecusados } from '../../utils/erro-422';
+
+export const TITULO_MINIMO = 2;
+export const TITULO_MAXIMO = 120;
+export const MENSAGEM_DO_TITULO = `O título precisa ter de ${TITULO_MINIMO} a ${TITULO_MAXIMO} caracteres.`;
+export const MENSAGEM_DO_LAUDO_VAZIO = 'Escreva ao menos uma seção do laudo.';
 
 @Component({
   selector: 'app-consultation-report',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule, SessionExpiredComponent, LaudoExternoComponent],
+  imports: [CommonModule, RouterModule, FormsModule, SessionExpiredComponent, LaudoExternoComponent, AndamentoDoLaudoComponent],
   templateUrl: './consultation-report.component.html',
   styleUrls: ['./consultation-report.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -34,6 +41,7 @@ export class ConsultationReportComponent implements OnInit {
   sessionExpired = signal<boolean>(false);
   saveNotice = signal<string | null>(null);
   voltaParaAgenda = signal<boolean>(false);
+  voltaParaBusca = signal<boolean>(false);
 
   report = signal({
     identificacao: '',
@@ -45,12 +53,31 @@ export class ConsultationReportComponent implements OnInit {
   hasLaudo = signal<boolean>(false);
   carregando = signal<boolean>(true);
   laudoImportado = signal<Consultation | null>(null);
+  verificacao = signal<VerificacaoLaudo | null>(null);
+  emAndamento = signal<Consultation | null>(null);
+  anuncioDoLaudo = signal<string>('');
+  titulo = signal<string | null>(null);
+  tituloEmEdicao = signal<string>('');
+  erroDoTitulo = signal<string | null>(null);
+  semAudio = signal<Consultation | null>(null);
+  consultaAMao = signal<Consultation | null>(null);
+  laudoAMao = signal<boolean>(false);
+  erroDoLaudo = signal<string | null>(null);
+  readonly tituloMaximo = TITULO_MAXIMO;
 
-  readonly podeEditar = computed(() => !this.carregando() && this.laudoImportado() === null);
+  readonly avisoVerificacao = computed(() => {
+    const verificacao = this.verificacao();
+    if (!verificacao || verificacao.apoiado !== false || this.laudoImportado() || !this.hasLaudo()) return null;
+    return { detalhe: detalheDaVerificacao(verificacao) };
+  });
+
+  readonly podeEditar = computed(
+    () => !this.carregando() && this.laudoImportado() === null && this.emAndamento() === null && this.semAudio() === null
+  );
   readonly marca = computed(() => {
     const importado = this.laudoImportado();
     if (importado) return `Laudo Externo — ${importado.clinica_origem}`;
-    return this.carregando() ? 'Laudo Médico' : 'Laudo Médico Gerado por IA';
+    return this.carregando() ? TITULO_NEUTRO : this.titulo() ?? TITULO_NEUTRO;
   });
 
   patientPrescriptions = signal<Prescription[]>([]);
@@ -77,6 +104,7 @@ export class ConsultationReportComponent implements OnInit {
 
   ngOnInit(): void {
     this.voltaParaAgenda.set(veioDaAgenda(this.route.snapshot.queryParamMap.get('origem')));
+    this.voltaParaBusca.set(veioDaBusca(this.route.snapshot.queryParamMap.get('origem')));
     const idParam = this.route.snapshot.paramMap.get('id');
     const consParam = this.route.snapshot.paramMap.get('consultationId');
     if (idParam) this.patientId = +idParam;
@@ -88,11 +116,21 @@ export class ConsultationReportComponent implements OnInit {
         .subscribe({
           next: (consultation) => {
           this.carregando.set(false);
+          this.titulo.set(consultation.titulo ?? null);
+          this.laudoAMao.set(consultation.laudo_a_mao === true);
           if (ehImportado(consultation)) {
             this.laudoImportado.set(consultation);
             this.hasLaudo.set(!!consultation.laudo);
+          } else if (pendenteSemAudio(consultation)) {
+            this.semAudio.set(consultation);
+            this.hasLaudo.set(false);
+            if (querEscreverAMao(this.route.snapshot.queryParamMap.get('escrever'))) this.escreverAMao();
+          } else if (emProcessamento(consultation)) {
+            this.emAndamento.set(consultation);
+            this.hasLaudo.set(false);
           } else if (consultation.laudo) {
             this.parseReportString(consultation.laudo);
+            this.verificacao.set(consultation.verificacao_laudo ?? null);
             this.hasLaudo.set(true);
           } else {
             this.hasLaudo.set(false);
@@ -107,6 +145,40 @@ export class ConsultationReportComponent implements OnInit {
 
       this.loadPrescriptions();
     }
+  }
+
+  aoFicarPronto(consultation: Consultation): void {
+    this.emAndamento.set(null);
+    this.titulo.set(consultation.titulo ?? null);
+    this.laudoAMao.set(consultation.laudo_a_mao === true);
+    if (consultation.laudo) {
+      this.parseReportString(consultation.laudo);
+      this.verificacao.set(consultation.verificacao_laudo ?? null);
+      this.hasLaudo.set(true);
+      this.anuncioDoLaudo.set('Laudo pronto.');
+    } else {
+      this.hasLaudo.set(false);
+    }
+  }
+
+  // O título começa no neutro: enquanto o médico escreve, a tela não pode anunciar um laudo gerado por IA.
+  escreverAMao(): void {
+    const consulta = this.emAndamento() ?? this.semAudio();
+    if (!consulta) return;
+    this.consultaAMao.set(consulta);
+    this.emAndamento.set(null);
+    this.semAudio.set(null);
+    this.titulo.set(TITULO_NEUTRO);
+    this.toggleEdit();
+  }
+
+  private desistirDoLaudoAMao(): void {
+    const consulta = this.consultaAMao();
+    if (!consulta) return;
+    this.consultaAMao.set(null);
+    this.titulo.set(consulta.titulo ?? null);
+    if (pendenteSemAudio(consulta)) this.semAudio.set(consulta);
+    else this.emAndamento.set(consulta);
   }
 
   loadPrescriptions() {
@@ -181,17 +253,40 @@ export class ConsultationReportComponent implements OnInit {
     if (!this.isEditing()) {
       this.editBuffer = { ...this.report() };
       this.editSelectedPrescriptionIds.set(new Set(this.linkedPrescriptionIds()));
+      this.tituloEmEdicao.set(this.titulo() ?? '');
+      this.erroDoTitulo.set(null);
+      this.erroDoLaudo.set(null);
       this.isEditing.set(true);
     } else {
       this.isEditing.set(false);
       this.sessionExpired.set(false);
       this.saveNotice.set(null);
+      this.erroDoLaudo.set(null);
+      this.desistirDoLaudoAMao();
     }
+  }
+
+  aoMudarOTitulo(valor: string): void {
+    this.tituloEmEdicao.set(valor);
+    this.erroDoTitulo.set(null);
   }
 
   saveReport() {
     // O texto é remontado a partir das 4 seções: num documento de outra clínica, isso apagaria o original.
     if (!this.podeEditar()) return;
+    if (this.consultaAMao() && semTexto(this.editBuffer)) {
+      this.erroDoLaudo.set(MENSAGEM_DO_LAUDO_VAZIO);
+      return;
+    }
+    this.erroDoLaudo.set(null);
+    // Só vai no PUT o título que mudou: uma consulta antiga sem título não pode travar o salvar do laudo.
+    const titulo = this.tituloEmEdicao().trim();
+    const mudouOTitulo = titulo !== (this.titulo() ?? '');
+    if (mudouOTitulo && (titulo.length < TITULO_MINIMO || titulo.length > TITULO_MAXIMO)) {
+      this.erroDoTitulo.set(MENSAGEM_DO_TITULO);
+      return;
+    }
+    this.erroDoTitulo.set(null);
     this.isSaving.set(true);
     this.sessionExpired.set(false);
     this.saveNotice.set(null);
@@ -200,11 +295,17 @@ export class ConsultationReportComponent implements OnInit {
     const reportStr = `### Identificação\n${this.editBuffer.identificacao}\n\n### Queixa principal\n${this.editBuffer.queixa_principal}\n\n### História\n${this.editBuffer.historia}\n\n### Conduta\n${this.editBuffer.conduta}\n`;
     const prescription_ids = Array.from(this.editSelectedPrescriptionIds());
 
-    this.consultationService.updateConsultation(this.consultationId, { laudo: reportStr, prescription_ids })
+    const corpo = mudouOTitulo ? { titulo, laudo: reportStr, prescription_ids } : { laudo: reportStr, prescription_ids };
+
+    this.consultationService.updateConsultation(this.consultationId, corpo)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: () => {
+        next: (salva) => {
         this.report.set({ ...this.editBuffer });
+        this.titulo.set(salva?.titulo ?? this.titulo());
+        this.verificacao.set(salva?.verificacao_laudo ?? null);
+        this.laudoAMao.set(salva?.laudo_a_mao === true);
+        this.consultaAMao.set(null);
         this.linkedPrescriptionIds.set(new Set(this.editSelectedPrescriptionIds()));
         this.hasLaudo.set(true);
         this.isSaving.set(false);
@@ -218,6 +319,14 @@ export class ConsultationReportComponent implements OnInit {
         this.isSaving.set(false);
         if (err instanceof HttpErrorResponse && err.status === 401) {
           this.sessionExpired.set(true);
+          return;
+        }
+        if (err instanceof HttpErrorResponse && err.status === 422 && camposRecusados(err).includes('titulo')) {
+          this.erroDoTitulo.set(MENSAGEM_DO_TITULO);
+          return;
+        }
+        if (err instanceof HttpErrorResponse && err.status === 400 && this.consultaAMao()) {
+          this.erroDoLaudo.set(MENSAGEM_DO_LAUDO_VAZIO);
           return;
         }
         this.saveNotice.set('Não foi possível salvar o laudo. Tente novamente.');
@@ -236,10 +345,24 @@ export class ConsultationReportComponent implements OnInit {
   }
 
   goBack() {
-    this.router.navigate(this.voltaParaAgenda() ? ['/agenda'] : ['/patients', this.patientId]);
+    if (this.voltaParaAgenda()) this.router.navigate(['/agenda']);
+    else if (this.voltaParaBusca()) this.router.navigate(['/buscar-laudos']);
+    else this.router.navigate(['/patients', this.patientId]);
   }
 
   printReport() {
     window.print();
   }
+}
+
+function pendenteSemAudio(consultation: Consultation): boolean {
+  return consultation.status === 'pendente' && !consultation.audio_path;
+}
+
+function semTexto(laudo: Record<string, string>): boolean {
+  return Object.values(laudo).every(secao => secao.trim() === '');
+}
+
+function emProcessamento(consultation: Consultation): boolean {
+  return consultation.status === 'pendente' || consultation.status === 'processando' || consultation.status === 'erro_processamento';
 }

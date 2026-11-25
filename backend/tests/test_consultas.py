@@ -4,7 +4,7 @@ import logging
 import sys
 import types
 from pathlib import Path
-from typing import Optional
+from typing import Any, Callable, Optional
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -17,12 +17,14 @@ from app.main import app, ciclo_de_vida
 from app.models.consultation import LAUDO_MAXIMO
 from app.models.enums import CausaErroProcessamento, StatusConsulta
 from app.repositories.consultation import ConsultationRepository
-from app.schemas.consultation import ConsultationInternalUpdate
+from app.schemas.consultation import ConsultationInternalUpdate, VerificacaoLaudo
+from app.schemas.me import MeConsultationResponse
 from app.services.consultation import ConsultationService
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 TEXTO_TRANSCRITO = "Paciente relata dor de cabeça há três dias."
 BLOB_SINTETICO = b"nao-e-audio"
+VERIFICACAO_SEM_APOIO = {"apoiado": False, "secoes_sem_apoio": ["conduta"], "numeros_sem_apoio": ["500"]}
 
 def create_consultation(cliente_medico: TestClient) -> int:
     patient = cliente_medico.post("/patients/", json={"name": "Paciente Consulta", "email": "consulta@teste.com"})
@@ -56,6 +58,8 @@ def preparar_pipeline_sem_ia(
     erro_na_transcricao: Optional[Exception] = None,
     erro_no_laudo: Optional[Exception] = None,
     laudo_gerado: Optional[str] = None,
+    verificacao: Optional[dict[str, Any]] = None,
+    durante_o_laudo: Optional[Callable[[], None]] = None,
 ) -> None:
     transcricao = pacote_substituto(monkeypatch, "transcription")
     laudo = pacote_substituto(monkeypatch, "report")
@@ -71,10 +75,17 @@ def preparar_pipeline_sem_ia(
             return TEXTO_TRANSCRITO
 
     class LaudoFalso(base_do_laudo.BaseReportService):
-        def generate_report(self, transcription: str, patient_info: Optional[dict] = None) -> str:
+        def generate_report(
+            self, transcription: str, patient_info: Optional[dict] = None
+        ) -> base_do_laudo.LaudoComVerificacao:
+            if durante_o_laudo is not None:
+                durante_o_laudo()
             if erro_no_laudo is not None:
                 raise erro_no_laudo
-            return laudo_gerado if laudo_gerado is not None else f"### Conduta\n{transcription}"
+            return base_do_laudo.LaudoComVerificacao(
+                texto=laudo_gerado if laudo_gerado is not None else f"### Conduta\n{transcription}",
+                verificacao=VerificacaoLaudo(**verificacao) if verificacao is not None else None,
+            )
 
     transcricao.get_transcription_service = TranscricaoFalsa
     laudo.get_report_service = LaudoFalso
@@ -90,6 +101,9 @@ def test_status_fora_do_vocabulario_e_recusado_pelo_update_interno() -> None:
 
 def test_put_publico_ignora_status_transcricao_e_audio(cliente_medico: TestClient) -> None:
     consultation_id = create_consultation(cliente_medico)
+    # em processamento, o laudo enviado é só revisão: o status que vale é o do banco
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE consultations SET status = 'processando' WHERE id = :id"), {"id": consultation_id})
 
     response = cliente_medico.put(
         f"/consultations/{consultation_id}",
@@ -97,11 +111,11 @@ def test_put_publico_ignora_status_transcricao_e_audio(cliente_medico: TestClien
     )
 
     assert response.status_code == 200
-    assert response.json()["status"] == StatusConsulta.PENDENTE.value
+    assert response.json()["status"] == StatusConsulta.PROCESSANDO.value
     assert response.json()["transcricao"] is None
     assert response.json()["audio_path"] is None
     assert response.json()["laudo"] == "revisado"
-    assert status_no_banco(consultation_id) == StatusConsulta.PENDENTE.value
+    assert status_no_banco(consultation_id) == StatusConsulta.PROCESSANDO.value
 
 def laudo_e_liberacao_no_banco(consultation_id: int) -> tuple[Optional[int], Optional[object]]:
     with engine.connect() as connection:
@@ -219,6 +233,62 @@ def test_upload_e_pipeline_gravam_status_transcricao_e_laudo_sem_ia_real(
     assert "whisper" not in sys.modules
     assert "google.generativeai" not in sys.modules
 
+def verificacao_no_banco(consultation_id: int) -> Optional[dict[str, Any]]:
+    with engine.connect() as connection:
+        return connection.execute(
+            text("SELECT verificacao_laudo FROM consultations WHERE id = :id"), {"id": consultation_id}
+        ).scalar_one()
+
+def test_pipeline_grava_a_verificacao_do_laudo_e_a_equipe_a_recebe(
+    cliente_medico: TestClient, monkeypatch: pytest.MonkeyPatch, pasta_de_audios: Path
+) -> None:
+    preparar_pipeline_sem_ia(monkeypatch, pasta_de_audios, verificacao=VERIFICACAO_SEM_APOIO)
+    consultation_id = create_consultation(cliente_medico)
+
+    enviar_audio(cliente_medico, consultation_id)
+    final = cliente_medico.get(f"/consultations/{consultation_id}").json()
+    da_ficha = cliente_medico.get(f"/patients/{final['paciente_id']}/consultations").json()
+
+    assert final["verificacao_laudo"] == VERIFICACAO_SEM_APOIO
+    assert [consulta["verificacao_laudo"] for consulta in da_ficha] == [VERIFICACAO_SEM_APOIO]
+    assert verificacao_no_banco(consultation_id) == VERIFICACAO_SEM_APOIO
+
+def test_consulta_sem_laudo_da_ia_vem_sem_verificacao_e_o_portal_nunca_a_recebe(cliente_medico: TestClient) -> None:
+    consultation_id = create_consultation(cliente_medico)
+
+    resposta = cliente_medico.get(f"/consultations/{consultation_id}").json()
+
+    assert resposta["verificacao_laudo"] is None
+    assert "verificacao_laudo" not in MeConsultationResponse.model_fields
+
+def test_medico_salvar_o_laudo_zera_a_verificacao_e_mexer_so_nas_receitas_nao(
+    cliente_medico: TestClient, monkeypatch: pytest.MonkeyPatch, pasta_de_audios: Path
+) -> None:
+    preparar_pipeline_sem_ia(monkeypatch, pasta_de_audios, verificacao=VERIFICACAO_SEM_APOIO)
+    consultation_id = create_consultation(cliente_medico)
+    enviar_audio(cliente_medico, consultation_id)
+
+    so_receitas = cliente_medico.put(f"/consultations/{consultation_id}", json={"prescription_ids": []})
+    salvo = cliente_medico.put(f"/consultations/{consultation_id}", json={"laudo": "### Conduta\nRevisado"})
+
+    assert so_receitas.json()["verificacao_laudo"] == VERIFICACAO_SEM_APOIO
+    assert salvo.status_code == 200
+    assert salvo.json()["verificacao_laudo"] is None
+    assert verificacao_no_banco(consultation_id) is None
+
+def test_audio_novo_zera_a_verificacao_mesmo_se_o_novo_laudo_falhar(
+    cliente_medico: TestClient, monkeypatch: pytest.MonkeyPatch, pasta_de_audios: Path
+) -> None:
+    preparar_pipeline_sem_ia(monkeypatch, pasta_de_audios, verificacao=VERIFICACAO_SEM_APOIO)
+    consultation_id = create_consultation(cliente_medico)
+    enviar_audio(cliente_medico, consultation_id)
+    preparar_pipeline_sem_ia(monkeypatch, pasta_de_audios, erro_no_laudo=FalhaNaIA(CausaErroProcessamento.LAUDO))
+
+    enviar_audio(cliente_medico, consultation_id)
+
+    assert falha_no_banco(consultation_id)[:2] == ("erro_processamento", "laudo")
+    assert verificacao_no_banco(consultation_id) is None
+
 def test_falha_no_pipeline_grava_erro_de_processamento(
     cliente_medico: TestClient, monkeypatch: pytest.MonkeyPatch, pasta_de_audios: Path
 ) -> None:
@@ -260,6 +330,45 @@ def test_falha_no_pipeline_grava_a_causa_e_a_api_a_devolve(
     assert "whisper" not in sys.modules
     assert "google.generativeai" not in sys.modules
 
+def test_a_transcricao_fica_gravada_e_na_resposta_antes_do_laudo_com_a_consulta_processando(
+    cliente_medico: TestClient, monkeypatch: pytest.MonkeyPatch, pasta_de_audios: Path
+) -> None:
+    vistos: list[tuple[Any, ...]] = []
+
+    def conferir_durante_o_laudo() -> None:
+        lida = cliente_medico.get(f"/consultations/{consultation_id}")
+        vistos.append((*falha_no_banco(consultation_id), lida.status_code, lida.json()["status"], lida.json()["transcricao"], lida.json()["laudo"]))
+
+    preparar_pipeline_sem_ia(monkeypatch, pasta_de_audios, durante_o_laudo=conferir_durante_o_laudo)
+    consultation_id = create_consultation(cliente_medico)
+
+    enviar_audio(cliente_medico, consultation_id)
+
+    assert vistos == [("processando", None, TEXTO_TRANSCRITO, 200, "processando", TEXTO_TRANSCRITO, None)]
+    assert falha_no_banco(consultation_id) == ("finalizada", None, TEXTO_TRANSCRITO)
+
+def test_falha_ao_gravar_a_transcricao_encerra_em_erro_de_banco_sem_chamar_o_gemini(
+    cliente_medico: TestClient, monkeypatch: pytest.MonkeyPatch, pasta_de_audios: Path
+) -> None:
+    chamadas_ao_laudo: list[bool] = []
+    preparar_pipeline_sem_ia(monkeypatch, pasta_de_audios, durante_o_laudo=lambda: chamadas_ao_laudo.append(True))
+    gravar_de_verdade = ConsultationService.atualizar_processamento
+
+    def gravacao_da_transcricao_falha(
+        self: ConsultationService, consultation_id: int, dados: ConsultationInternalUpdate
+    ) -> None:
+        if dados.status is None:
+            raise RuntimeError("gravação interrompida")
+        gravar_de_verdade(self, consultation_id, dados)
+
+    monkeypatch.setattr(ConsultationService, "atualizar_processamento", gravacao_da_transcricao_falha)
+    consultation_id = create_consultation(cliente_medico)
+
+    enviar_audio(cliente_medico, consultation_id)
+
+    assert chamadas_ao_laudo == []
+    assert falha_no_banco(consultation_id) == ("erro_processamento", "banco", TEXTO_TRANSCRITO)
+
 def test_falha_no_laudo_guarda_a_transcricao_ja_feita(
     cliente_medico: TestClient, monkeypatch: pytest.MonkeyPatch, pasta_de_audios: Path
 ) -> None:
@@ -277,20 +386,24 @@ def test_transacao_abortada_pelo_banco_e_desfeita_antes_de_gravar_a_falha(
     gravar_de_verdade = ConsultationService.atualizar_processamento
     tentativas: list[ConsultationInternalUpdate] = []
 
-    def primeira_gravacao_aborta_a_transacao(
+    def gravacao_do_laudo_aborta_a_transacao(
         self: ConsultationService, consultation_id: int, dados: ConsultationInternalUpdate
     ) -> None:
         tentativas.append(dados)
-        if len(tentativas) == 1:
+        if dados.laudo is not None:
             self.repository.db.execute(text("SELECT 1 / 0"))
         gravar_de_verdade(self, consultation_id, dados)
 
-    monkeypatch.setattr(ConsultationService, "atualizar_processamento", primeira_gravacao_aborta_a_transacao)
+    monkeypatch.setattr(ConsultationService, "atualizar_processamento", gravacao_do_laudo_aborta_a_transacao)
     consultation_id = create_consultation(cliente_medico)
 
     enviar_audio(cliente_medico, consultation_id)
 
-    assert len(tentativas) == 2
+    assert [(dados.transcricao, dados.laudo is not None, dados.status) for dados in tentativas] == [
+        (TEXTO_TRANSCRITO, False, None),
+        (TEXTO_TRANSCRITO, True, StatusConsulta.FINALIZADA),
+        (TEXTO_TRANSCRITO, False, StatusConsulta.ERRO_PROCESSAMENTO),
+    ]
     assert falha_no_banco(consultation_id) == ("erro_processamento", "banco", TEXTO_TRANSCRITO)
 
 def test_gravacao_da_falha_que_tambem_falha_nao_derruba_a_tarefa_e_fica_no_log(

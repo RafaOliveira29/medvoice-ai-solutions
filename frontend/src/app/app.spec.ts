@@ -7,6 +7,7 @@ import { App } from './app';
 import { SidebarComponent } from './components/sidebar/sidebar.component';
 import { routes } from './app.routes';
 import { AuthService } from './services/auth.service';
+import { CarregandoService } from './services/carregando.service';
 import { environment } from '../environments/environment';
 
 describe('App', () => {
@@ -37,6 +38,28 @@ describe('App', () => {
     expect(compiled.querySelector('app-login')).toBeTruthy();
     expect(compiled.querySelector('app-sidebar')).toBeNull();
     expect(compiled.querySelector('.app-shell__topbar')).toBeNull();
+  });
+
+  it('a barra de carregando aparece enquanto há requisição e o conteúdo fica aria-busy', async () => {
+    const fixture = TestBed.createComponent(App);
+    await TestBed.inject(Router).navigateByUrl('/login');
+    await fixture.whenStable();
+    const compiled = fixture.nativeElement as HTMLElement;
+    const carregando = TestBed.inject(CarregandoService);
+    expect(compiled.querySelector('.app-shell__carregando')).toBeNull();
+    expect(compiled.querySelector('main')?.getAttribute('aria-busy')).toBe('false');
+
+    carregando.comecar();
+    fixture.detectChanges();
+
+    const barra = compiled.querySelector('.app-shell__carregando');
+    expect(barra?.getAttribute('role')).toBe('progressbar');
+    expect(barra?.getAttribute('aria-label')).toBe('Carregando');
+    expect(compiled.querySelector('main')?.getAttribute('aria-busy')).toBe('true');
+
+    carregando.terminar();
+    fixture.detectChanges();
+    expect(compiled.querySelector('.app-shell__carregando')).toBeNull();
   });
 
   describe('gaveta do menu', () => {

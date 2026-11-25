@@ -1,7 +1,7 @@
 import { Component, ChangeDetectionStrategy, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe, NgFor } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
+import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgxMaskDirective } from 'ngx-mask';
@@ -9,7 +9,9 @@ import { OnboardingService } from '../../services/onboarding.service';
 import { AuthService } from '../../services/auth.service';
 import { CadastroDoPaciente } from '../../models/onboarding.model';
 import { PASSOS, PassoDoAcesso, indiceDoPasso } from './passos';
+import { MarcaComponent } from '../../components/marca/marca.component';
 import { Andamento, apagarAndamento, guardarAndamento, lerAndamento } from './andamento';
+import { LIMITE_DE_BYTES_DA_SENHA, TAMANHO_MINIMO_DA_SENHA, cabeNoLimiteDeBytes, senhasIguais } from '../../utils/senha';
 
 type Estado = 'carregando' | 'pronto' | 'invalido' | 'expirado' | 'sem-conexao';
 
@@ -25,14 +27,12 @@ interface CadastroDoFormulario {
   observations: string;
 }
 
-const TAMANHO_MINIMO_DA_SENHA = 8;
-const LIMITE_DE_BYTES_DA_SENHA = 72;
 const LIMITE_DAS_OBSERVACOES = 1000;
 
 @Component({
   selector: 'app-primeiro-acesso',
   standalone: true,
-  imports: [DatePipe, NgFor, ReactiveFormsModule, RouterLink, NgxMaskDirective],
+  imports: [DatePipe, NgFor, ReactiveFormsModule, RouterLink, NgxMaskDirective, MarcaComponent],
   templateUrl: './primeiro-acesso.component.html',
   styleUrls: ['./primeiro-acesso.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -208,16 +208,6 @@ function somenteOsPreenchidos(valor: CadastroDoFormulario): CadastroDoPaciente {
   if (valor.phone.trim()) cadastro.phone = valor.phone.trim();
   if (valor.observations.trim()) cadastro.observations = valor.observations.trim();
   return cadastro;
-}
-
-function cabeNoLimiteDeBytes(control: AbstractControl<string>): ValidationErrors | null {
-  return new TextEncoder().encode(control.value).length > LIMITE_DE_BYTES_DA_SENHA ? { bytes: true } : null;
-}
-
-function senhasIguais(grupo: AbstractControl): ValidationErrors | null {
-  const senha: unknown = grupo.get('senha')?.value;
-  const confirmacao: unknown = grupo.get('confirmacao')?.value;
-  return confirmacao && senha !== confirmacao ? { senhasDiferentes: true } : null;
 }
 
 function semConexao(err: unknown): boolean {

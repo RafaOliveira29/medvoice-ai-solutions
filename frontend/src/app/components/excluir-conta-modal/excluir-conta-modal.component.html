@@ -1,0 +1,59 @@
+<div class="modal-overlay" (keydown.escape)="fechar.emit()">
+  <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="excluir-conta-titulo" aria-describedby="excluir-conta-texto">
+    <div class="modal-header">
+      <div class="modal-icon" aria-hidden="true">
+        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+      </div>
+      @if (passo() === 'aviso') {
+        <h3 id="excluir-conta-titulo">Excluir a conta de {{ conta().name }}?</h3>
+      } @else {
+        <h3 id="excluir-conta-titulo">Confirme a exclusão</h3>
+      }
+    </div>
+
+    <div class="modal-body excluir">
+      @if (passo() === 'aviso') {
+        <p id="excluir-conta-texto" class="excluir__texto">A exclusão apaga a conta de vez. Ela só é aceita para quem ainda não tem nenhum registro no sistema: consultas, receitas, pedidos, resultados ou agenda.</p>
+        <p class="excluir__texto">Se a pessoa só deixou de trabalhar na clínica, <strong>inative a conta</strong>: o acesso é cortado na hora e todo o histórico continua guardado.</p>
+      } @else {
+        <p id="excluir-conta-texto" class="excluir__texto">Para excluir a conta de <strong>{{ conta().name }}</strong>, digite o e-mail dela: <strong class="excluir__email">{{ conta().email }}</strong></p>
+        <label class="excluir__rotulo" for="excluir-conta-email">E-mail da conta</label>
+        <input
+          #campoDoEmail
+          id="excluir-conta-email"
+          class="excluir__campo"
+          type="text"
+          inputmode="email"
+          autocapitalize="none"
+          autocomplete="off"
+          spellcheck="false"
+          [value]="digitado()"
+          [disabled]="excluindo() || temRegistros()"
+          (input)="aoDigitar(campoDoEmail.value)"
+          (keydown.enter)="excluir()" />
+        @if (erro()) {
+          <p class="excluir__erro" role="alert">{{ erro() }}</p>
+        }
+        @if (temRegistros() && !conta().is_active) {
+          <p class="excluir__texto">A conta já está inativa: o acesso está cortado e o histórico fica guardado.</p>
+        }
+      }
+    </div>
+
+    <div class="modal-actions excluir__acoes">
+      <button #botaoCancelar type="button" class="btn-secondary" (click)="fechar.emit()" [disabled]="excluindo()">Cancelar</button>
+      @if (passo() === 'aviso') {
+        @if (conta().is_active) {
+          <button type="button" class="btn-secondary excluir__inativar" (click)="inativar.emit(conta())">Inativar em vez disso</button>
+        }
+        <button type="button" class="btn-primary danger" (click)="continuar()">Continuar</button>
+      } @else if (temRegistros()) {
+        @if (conta().is_active) {
+          <button #botaoInativar type="button" class="btn-primary excluir__inativar" (click)="inativar.emit(conta())">Inativar a conta</button>
+        }
+      } @else {
+        <button type="button" class="btn-primary danger excluir__confirmar" (click)="excluir()" [disabled]="!confere() || excluindo()">{{ excluindo() ? 'Excluindo...' : 'Excluir' }}</button>
+      }
+    </div>
+  </div>
+</div>

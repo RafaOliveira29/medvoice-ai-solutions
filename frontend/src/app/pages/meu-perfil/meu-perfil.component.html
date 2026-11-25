@@ -1,0 +1,149 @@
+<div class="perfil">
+  <header class="mv-cabecalho-pagina">
+    <div>
+      <h1>Meu perfil</h1>
+      <p class="mv-cabecalho-pagina__subtitulo">Seus dados de acesso e de contato. O e-mail é o seu login.</p>
+    </div>
+  </header>
+
+  @switch (estado()) {
+    @case ('carregando') {
+      <div class="mv-estado" role="status">
+        <div class="mv-carregador"></div>
+        <p>Carregando o seu perfil...</p>
+      </div>
+    }
+
+    @case ('erro') {
+      <div class="mv-estado" role="alert">
+        <h3>Não foi possível carregar o seu perfil.</h3>
+        <button type="button" class="mv-botao mv-botao--secundario" (click)="carregar()">Tentar novamente</button>
+      </div>
+    }
+
+    @case ('pronto') {
+      <section class="mv-cartao perfil__cartao" aria-labelledby="perfil-dados-titulo">
+        <form [formGroup]="form" (ngSubmit)="salvar()" novalidate>
+          <h2 id="perfil-dados-titulo">Dados da conta</h2>
+          <div class="perfil__grade">
+            <div class="perfil__campo perfil__inteiro">
+              <label for="perfil-nome">Nome completo <span class="perfil__obrigatorio" aria-hidden="true">*</span></label>
+              <input id="perfil-nome" type="text" formControlName="name" autocomplete="name" maxlength="100" [class.is-invalid]="campoInvalido(form.controls.name)" [attr.aria-invalid]="campoInvalido(form.controls.name)" aria-describedby="perfil-nome-erro" />
+              @if (campoInvalido(form.controls.name)) {
+                <p id="perfil-nome-erro" class="perfil__erro-campo">Informe o nome, com 2 a 100 caracteres.</p>
+              }
+            </div>
+
+            <div class="perfil__campo perfil__inteiro">
+              <label for="perfil-email">E-mail <span class="perfil__obrigatorio" aria-hidden="true">*</span></label>
+              <input id="perfil-email" type="email" formControlName="email" autocomplete="email" maxlength="100" (input)="aoEditarEmail()" [class.is-invalid]="campoInvalido(form.controls.email) || erroEmail()" [attr.aria-invalid]="campoInvalido(form.controls.email) || !!erroEmail()" aria-describedby="perfil-email-erro" />
+              @if (erroEmail()) {
+                <p id="perfil-email-erro" class="perfil__erro-campo" role="alert">{{ erroEmail() }}</p>
+              } @else if (campoInvalido(form.controls.email)) {
+                <p id="perfil-email-erro" class="perfil__erro-campo">Informe um e-mail válido, como nome&#64;clinica.com.br.</p>
+              }
+            </div>
+
+            @if (pedeSenhaAtual()) {
+              <div class="perfil__campo perfil__inteiro perfil__senha-atual">
+                <label for="perfil-senha-atual">Senha atual <span class="perfil__obrigatorio" aria-hidden="true">*</span></label>
+                <input id="perfil-senha-atual" type="password" formControlName="senha_atual" autocomplete="current-password" (input)="aoEditarSenhaAtual()" [class.is-invalid]="campoInvalido(form.controls.senha_atual) || erroSenhaAtual()" [attr.aria-invalid]="campoInvalido(form.controls.senha_atual) || !!erroSenhaAtual()" aria-describedby="perfil-senha-atual-dica" />
+                @if (erroSenhaAtual()) {
+                  <p id="perfil-senha-atual-dica" class="perfil__erro-campo" role="alert">{{ erroSenhaAtual() }}</p>
+                } @else if (campoInvalido(form.controls.senha_atual)) {
+                  <p id="perfil-senha-atual-dica" class="perfil__erro-campo">Informe a sua senha atual ({{ tamanhoMinimoDaSenha }} caracteres ou mais, até {{ limiteDeBytesDaSenha }} bytes).</p>
+                } @else {
+                  <p id="perfil-senha-atual-dica" class="perfil__dica-campo">Para trocar o e-mail do login, confirme com a sua senha atual.</p>
+                }
+              </div>
+            }
+
+            <div class="perfil__campo">
+              <label for="perfil-telefone">Telefone</label>
+              <input id="perfil-telefone" type="tel" formControlName="phone" placeholder="(11) 99999-9999" mask="(00) 00000-0000" autocomplete="tel" />
+            </div>
+          </div>
+
+          @if (perfil(); as atual) {
+            @if (atual.role === 'medico') {
+              <div class="perfil__registro">
+                <h2>Registro profissional</h2>
+                <dl class="perfil__fixos">
+                  <div><dt>CRM</dt><dd>{{ atual.crm || '—' }}</dd></div>
+                  <div><dt>Especialidade</dt><dd>{{ atual.specialty_nome ?? '—' }}</dd></div>
+                </dl>
+                <p class="perfil__dica-campo">CRM e especialidade são alterados pelo administrador.</p>
+              </div>
+            }
+          }
+
+          @if (erro()) {
+            <div class="mv-aviso mv-aviso--perigo perfil__aviso" role="alert">{{ erro() }}</div>
+          }
+          @if (salvo()) {
+            <div class="mv-aviso mv-aviso--sucesso perfil__aviso" role="status">Seus dados foram atualizados.</div>
+          }
+
+          <div class="perfil__acoes">
+            <button type="submit" class="mv-botao mv-botao--primario perfil__salvar" [disabled]="salvando()">
+              {{ salvando() ? 'Salvando...' : 'Salvar alterações' }}
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section class="mv-cartao perfil__cartao perfil__cartao--senha" aria-labelledby="perfil-senha-titulo">
+        <form [formGroup]="senhaForm" (ngSubmit)="trocarSenha()" novalidate>
+          <h2 id="perfil-senha-titulo">Trocar senha</h2>
+          <p class="perfil__dica-campo perfil__intro">Ao trocar a senha, as outras sessões abertas com a sua conta são encerradas; esta continua.</p>
+          <div class="perfil__grade">
+            <div class="perfil__campo perfil__inteiro">
+              <label for="troca-atual">Senha atual <span class="perfil__obrigatorio" aria-hidden="true">*</span></label>
+              <input id="troca-atual" type="password" formControlName="atual" autocomplete="current-password" (input)="aoEditarSenhaAtualDaTroca()" [class.is-invalid]="campoInvalido(senhaForm.controls.atual) || erroDaSenhaAtualNaTroca()" [attr.aria-invalid]="campoInvalido(senhaForm.controls.atual) || !!erroDaSenhaAtualNaTroca()" aria-describedby="troca-atual-erro" />
+              @if (erroDaSenhaAtualNaTroca()) {
+                <p id="troca-atual-erro" class="perfil__erro-campo" role="alert">{{ erroDaSenhaAtualNaTroca() }}</p>
+              } @else if (campoInvalido(senhaForm.controls.atual)) {
+                <p id="troca-atual-erro" class="perfil__erro-campo">Informe a sua senha atual ({{ tamanhoMinimoDaSenha }} caracteres ou mais, até {{ limiteDeBytesDaSenha }} bytes).</p>
+              }
+            </div>
+
+            <div class="perfil__campo">
+              <label for="troca-nova">Nova senha <span class="perfil__obrigatorio" aria-hidden="true">*</span></label>
+              <input id="troca-nova" type="password" formControlName="senha" autocomplete="new-password" [class.is-invalid]="campoInvalido(senhaForm.controls.senha)" [attr.aria-invalid]="campoInvalido(senhaForm.controls.senha)" aria-describedby="troca-nova-dica" />
+              <p id="troca-nova-dica" class="perfil__dica-campo" [class.perfil__erro-campo]="campoInvalido(senhaForm.controls.senha)">
+                @if (senhaForm.controls.senha.hasError('bytes')) {
+                  Senha longa demais: até {{ limiteDeBytesDaSenha }} bytes (acentos contam mais de um).
+                } @else {
+                  Pelo menos {{ tamanhoMinimoDaSenha }} caracteres.
+                }
+              </p>
+            </div>
+
+            <div class="perfil__campo">
+              <label for="troca-confirmacao">Confirmar nova senha <span class="perfil__obrigatorio" aria-hidden="true">*</span></label>
+              <input id="troca-confirmacao" type="password" formControlName="confirmacao" autocomplete="new-password" [class.is-invalid]="campoInvalido(senhaForm.controls.confirmacao) || confirmacaoDiferente()" [attr.aria-invalid]="campoInvalido(senhaForm.controls.confirmacao) || confirmacaoDiferente()" aria-describedby="troca-confirmacao-erro" />
+              @if (confirmacaoDiferente()) {
+                <p id="troca-confirmacao-erro" class="perfil__erro-campo">As senhas não conferem.</p>
+              } @else if (campoInvalido(senhaForm.controls.confirmacao)) {
+                <p id="troca-confirmacao-erro" class="perfil__erro-campo">Repita a nova senha.</p>
+              }
+            </div>
+          </div>
+
+          @if (erroDaTroca()) {
+            <div class="mv-aviso mv-aviso--perigo perfil__aviso" role="alert">{{ erroDaTroca() }}</div>
+          }
+          @if (senhaTrocada()) {
+            <div class="mv-aviso mv-aviso--sucesso perfil__aviso" role="status">Senha alterada. As outras sessões desta conta foram encerradas.</div>
+          }
+
+          <div class="perfil__acoes">
+            <button type="submit" class="mv-botao mv-botao--primario perfil__salvar" [disabled]="trocandoSenha()">
+              {{ trocandoSenha() ? 'Trocando...' : 'Trocar senha' }}
+            </button>
+          </div>
+        </form>
+      </section>
+    }
+  }
+</div>

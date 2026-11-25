@@ -1,0 +1,176 @@
+@use '../status-agendamento' as status;
+
+:host {
+  display: block;
+  container-type: inline-size;
+}
+
+.semana {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mv-esp-2);
+  list-style: none;
+}
+
+.semana__dia {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--mv-cor-borda);
+  border-radius: var(--mv-raio-lg);
+  background: var(--mv-cor-superficie);
+  overflow: hidden;
+
+  &.is-hoje {
+    border-color: var(--mv-cor-primaria);
+  }
+
+  &.is-selecionado {
+    border-color: var(--mv-cor-marinho);
+    box-shadow: 0 0 0 1px var(--mv-cor-marinho);
+  }
+}
+
+.semana__abrir {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mv-esp-1) var(--mv-esp-3);
+  min-height: 2.75rem;
+  padding: var(--mv-esp-2) var(--mv-esp-3);
+  border: 0;
+  background: transparent;
+  color: var(--mv-cor-texto);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--mv-cor-primaria-suave);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: inset var(--mv-foco);
+  }
+
+  .is-hoje & {
+    background: var(--mv-cor-primaria-suave);
+  }
+}
+
+.semana__titulo {
+  font-weight: var(--mv-peso-forte);
+  text-transform: capitalize;
+}
+
+.semana__quantidade {
+  color: var(--mv-cor-texto-suave);
+  font-size: var(--mv-texto-sm);
+}
+
+.semana__itens {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mv-esp-1);
+  padding: 0 var(--mv-esp-2) var(--mv-esp-2);
+  list-style: none;
+}
+
+.semana__item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--mv-esp-2);
+  padding: var(--mv-esp-1) var(--mv-esp-2);
+  border-left: 3px solid var(--mv-cor-borda);
+  border-radius: var(--mv-raio-sm);
+  background: var(--mv-cor-fundo);
+  font-size: var(--mv-texto-sm);
+
+  @each $status, $cores in status.$cor-do-status {
+    &.is-#{$status} {
+      border-left-color: status.cor($cores);
+
+      .semana__status {
+        background: status.fundo($cores);
+        color: status.cor($cores);
+      }
+    }
+  }
+
+  &.is-cancelado .semana__pessoa,
+  &.is-faltou .semana__pessoa {
+    color: var(--mv-cor-texto-suave);
+  }
+}
+
+.semana__hora {
+  font-weight: var(--mv-peso-forte);
+  font-variant-numeric: tabular-nums;
+}
+
+.semana__pessoa {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.semana__status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mv-esp-1);
+  padding: 0 var(--mv-esp-2);
+  border-radius: var(--mv-raio-redondo);
+  font-size: var(--mv-texto-xs);
+  font-weight: var(--mv-peso-forte);
+  line-height: 1.5rem;
+  white-space: nowrap;
+
+  svg {
+    width: 0.875rem;
+    height: 0.875rem;
+    flex-shrink: 0;
+  }
+}
+
+@container (min-width: 56rem) {
+  .semana {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: var(--mv-esp-2);
+  }
+
+  .semana__dia {
+    min-height: 12rem;
+  }
+
+  .semana__abrir {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    border-bottom: 1px solid var(--mv-cor-borda);
+  }
+
+  .semana__itens {
+    padding: var(--mv-esp-2) var(--mv-esp-1);
+  }
+
+  .semana__item {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--mv-esp-1);
+    padding: var(--mv-esp-1);
+  }
+
+  .semana__pessoa {
+    flex-basis: 100%;
+    order: 3;
+  }
+
+  .semana__status {
+    padding: 0 var(--mv-esp-1);
+  }
+}

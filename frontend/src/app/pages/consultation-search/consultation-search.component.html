@@ -1,81 +1,137 @@
 <div class="busca">
-  <header class="busca__topo">
-    <h1>Buscar laudos</h1>
-    <p>Procure uma palavra nos seus laudos, gerados pelo sistema ou importados. Só aparecem laudos registrados por você.</p>
+  <header class="mv-cabecalho-pagina">
+    <div>
+      <h1>Buscar em laudos e exames</h1>
+      <p class="mv-cabecalho-pagina__subtitulo busca__onde">Procure uma palavra nos seus laudos ou no texto dos resultados de exame em PDF.</p>
+    </div>
   </header>
 
-  <div class="busca__campo">
-    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
-    <input
-      #campo
-      type="search"
-      autocomplete="off"
-      maxlength="200"
-      aria-label="Palavra a buscar nos seus laudos"
-      placeholder="Ex: histórico de febre"
-      [value]="termoDigitado()"
-      (input)="aoDigitar(campo.value)" />
+  <div class="mv-abas busca__abas" role="tablist" aria-label="Onde buscar" (keydown)="aoTeclarNaAba($event)">
+    @for (opcao of alvos; track opcao.valor) {
+      <button
+        type="button"
+        role="tab"
+        class="mv-aba"
+        [id]="'aba-' + opcao.valor"
+        [attr.aria-selected]="alvo() === opcao.valor"
+        aria-controls="painel-busca"
+        [attr.tabindex]="alvo() === opcao.valor ? 0 : -1"
+        (click)="escolherAlvo(opcao.valor)">{{ opcao.rotulo }}</button>
+    }
   </div>
 
-  <div aria-live="polite">
-    @switch (estado()) {
-      @case ('inicial') {
-        <div class="busca__aviso busca__aviso--inicial">
-          <h2>Digite ao menos 3 letras</h2>
-          <p>A busca começa sozinha, e os acentos não fazem diferença.</p>
-        </div>
-      }
-      @case ('carregando') {
-        <div class="busca__aviso">
-          <div class="busca__spinner"></div>
-          <p>Buscando nos seus laudos...</p>
-        </div>
-      }
-      @case ('erro') {
-        <div class="busca__aviso busca__aviso--erro">
-          <h2>Não foi possível buscar agora</h2>
-          <button type="button" (click)="tentarDeNovo()">Tentar novamente</button>
-        </div>
-      }
-      @case ('vazio') {
-        <div class="busca__aviso busca__aviso--vazio">
-          <h2>Nenhum dos seus laudos menciona "{{ termoBuscado() }}"</h2>
-          <p>Confira a palavra ou tente outra parecida.</p>
-        </div>
-      }
-      @case ('resultados') {
-        <p class="busca__contagem">
-          @if (temMais()) {
-            Mostrando {{ resultados().length }} de {{ total() }}. Refine a busca para ver os outros.
-          } @else if (total() === 1) {
-            1 laudo encontrado
-          } @else {
-            {{ total() }} laudos encontrados
-          }
-        </p>
-
-        <ul class="busca__lista">
-          @for (resultado of resultados(); track resultado.consultation_id) {
-            <li>
-              <a class="resultado" [routerLink]="['/patients', resultado.paciente_id, 'consultations', resultado.consultation_id, 'report']">
-                <div class="resultado__topo">
-                  <span class="resultado__paciente">{{ resultado.paciente_nome }}</span>
-                  <span class="resultado__data">{{ resultado.data | date:'dd/MM/yyyy' }}</span>
-                </div>
-                <div class="resultado__origem">
-                  @if (resultado.origem === 'importado') {
-                    <span class="selo selo--importado">IMPORTADO</span>
-                    <span class="resultado__clinica">{{ resultado.clinica_origem }}</span>
-                  } @else {
-                    <span class="selo selo--ia">IA</span>
-                  }
-                </div>
-                <p class="resultado__trecho">@for (parte of resultado.partes; track $index) {@if (parte.destaque) {<mark>{{ parte.texto }}</mark>} @else {<span>{{ parte.texto }}</span>}}</p>
-              </a>
-            </li>
-          }
-        </ul>
-      }
+  <div id="painel-busca" role="tabpanel" [attr.aria-labelledby]="'aba-' + alvo()">
+    @if (alvo() === 'laudos') {
+      <p class="busca__nota">Em <strong>Laudos</strong>: os gerados pelo sistema e os importados. Só aparecem laudos registrados por você.</p>
+    } @else {
+      <p class="busca__nota">Em <strong>Resultados de exame</strong>: o texto dos PDFs de resultado de exame. Só aparecem os pacientes com consulta ou pedido de exame seu; PDF sem texto (digitalizado como imagem) não aparece.</p>
     }
+
+    <div class="busca__campo">
+      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+      <input
+        #campo
+        type="search"
+        autocomplete="off"
+        maxlength="200"
+        [attr.aria-label]="alvo() === 'laudos' ? 'Palavra a buscar nos seus laudos' : 'Palavra a buscar nos resultados de exame'"
+        [placeholder]="alvo() === 'laudos' ? 'Ex: histórico de febre' : 'Ex: ferritina'"
+        [value]="termoDigitado()"
+        (input)="aoDigitar(campo.value)" />
+    </div>
+
+    <div aria-live="polite">
+      @switch (estado()) {
+        @case ('inicial') {
+          <div class="busca__aviso busca__aviso--inicial">
+            <h2>Digite ao menos 3 letras</h2>
+            <p>A busca começa sozinha, e os acentos não fazem diferença.</p>
+          </div>
+        }
+        @case ('carregando') {
+          <div class="busca__aviso">
+            <div class="mv-carregador" aria-hidden="true"></div>
+            <p>{{ alvo() === 'laudos' ? 'Buscando nos seus laudos...' : 'Buscando nos resultados de exame...' }}</p>
+          </div>
+        }
+        @case ('erro') {
+          <div class="busca__aviso busca__aviso--erro">
+            <h2>Não foi possível buscar agora</h2>
+            <button type="button" class="mv-botao mv-botao--primario" (click)="tentarDeNovo()">Tentar novamente</button>
+          </div>
+        }
+        @case ('vazio') {
+          <div class="busca__aviso busca__aviso--vazio">
+            @if (alvo() === 'laudos') {
+              <h2>Nenhum dos seus laudos menciona "{{ termoBuscado() }}"</h2>
+            } @else {
+              <h2>Nenhum resultado de exame menciona "{{ termoBuscado() }}"</h2>
+            }
+            <p>Confira a palavra ou tente outra parecida.</p>
+          </div>
+        }
+        @case ('resultados') {
+          <p class="busca__contagem">
+            @if (temMais()) {
+              Mostrando {{ mostrados() }} de {{ total() }}. Refine a busca para ver os outros.
+            } @else if (alvo() === 'exames') {
+              {{ total() === 1 ? '1 resultado de exame encontrado' : total() + ' resultados de exame encontrados' }}
+            } @else if (total() === 1) {
+              1 laudo encontrado
+            } @else {
+              {{ total() }} laudos encontrados
+            }
+          </p>
+
+          <ul class="busca__lista">
+            @if (alvo() === 'laudos') {
+              @for (resultado of resultados(); track resultado.consultation_id) {
+                <li>
+                  <a class="resultado" [routerLink]="['/patients', resultado.paciente_id, 'consultations', resultado.consultation_id, 'report']" [queryParams]="origemBusca" (click)="aoAbrirResultado()">
+                    <div class="resultado__topo">
+                      <span class="resultado__paciente">{{ resultado.paciente_nome }}</span>
+                      <span class="resultado__data">{{ resultado.data | date:'dd/MM/yyyy' }}</span>
+                    </div>
+                    <div class="resultado__origem">
+                      @if (resultado.origem === 'importado') {
+                        <span class="mv-selo mv-selo--alerta selo--importado">IMPORTADO</span>
+                        <span class="resultado__clinica">{{ resultado.clinica_origem }}</span>
+                      } @else if (resultado.laudo_a_mao) {
+                        <span class="mv-selo mv-selo--info selo--medico">ESCRITO PELO MÉDICO</span>
+                      } @else {
+                        <span class="mv-selo mv-selo--primario selo--ia">IA</span>
+                      }
+                    </div>
+                    @if (resultado.titulo) {
+                      <p class="resultado__titulo">{{ resultado.titulo }}</p>
+                    }
+                    <p class="resultado__trecho">@for (parte of resultado.partes; track $index) {@if (parte.destaque) {<mark>{{ parte.texto }}</mark>} @else {<span>{{ parte.texto }}</span>}}</p>
+                  </a>
+                </li>
+              }
+            } @else {
+              @for (resultado of resultadosDeExames(); track resultado.exam_result_id) {
+                <li>
+                  <a class="resultado resultado--exame" [routerLink]="['/patients', resultado.paciente_id]" [queryParams]="{ aba: 'exames' }" (click)="aoAbrirResultado()">
+                    <div class="resultado__topo">
+                      <span class="resultado__paciente">{{ resultado.paciente_nome }}</span>
+                      <span class="resultado__data">{{ resultado.data | date:'dd/MM/yyyy' }}</span>
+                    </div>
+                    <div class="resultado__origem">
+                      <span class="mv-selo selo--exame">PDF</span>
+                      <span class="resultado__clinica">{{ nomeDoExame(resultado) }}</span>
+                      @if (resultado.enviado_pelo_paciente) {
+                        <span class="resultado__enviado">Enviado pelo paciente</span>
+                      }
+                    </div>
+                    <p class="resultado__trecho">@for (parte of resultado.partes; track $index) {@if (parte.destaque) {<mark>{{ parte.texto }}</mark>} @else {<span>{{ parte.texto }}</span>}}</p>
+                  </a>
+                </li>
+              }
+            }
+          </ul>
+        }
+      }
+    </div>
   </div>
 </div>

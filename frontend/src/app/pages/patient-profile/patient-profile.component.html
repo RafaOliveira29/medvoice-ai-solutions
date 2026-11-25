@@ -1,59 +1,72 @@
 <div class="profile-dashboard">
 
-  <header class="dashboard-header">
-    <div class="header-titles">
-      <a routerLink="/patients" class="back-link">
-        <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
-        Voltar para pacientes
-      </a>
-    </div>
-  </header>
+  <a routerLink="/patients" class="mv-voltar perfil-voltar">
+    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+    Voltar para pacientes
+  </a>
 
-  <div class="state-container" *ngIf="isLoading()">
-    <div class="spinner"></div>
+  <div class="mv-cartao mv-estado" *ngIf="isLoading()">
+    <div class="mv-carregador"></div>
     <p>Carregando prontuário...</p>
   </div>
 
-  <div class="state-container error" *ngIf="hasError() && !isLoading()">
-    <svg class="icon-error" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+  <div class="mv-cartao mv-estado" *ngIf="hasError() && !isLoading()">
+    <div class="mv-icone-circulo mv-icone-circulo--perigo">
+      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+    </div>
     <h3>Erro ao carregar dados</h3>
     <p>Não foi possível carregar as informações do paciente.</p>
-    <button class="btn-secondary" (click)="loadPatientData()">Tentar novamente</button>
+    <button class="mv-botao mv-botao--contorno" (click)="loadPatientData()">Tentar novamente</button>
   </div>
 
   <ng-container *ngIf="!isLoading() && !hasError() && patient() as p">
-    <div class="profile-header-card">
-      <div class="patient-identity">
-        <div class="avatar">{{ p.name ? p.name.charAt(0).toUpperCase() : '?' }}</div>
-        <div class="identity-text">
-          <h1>{{ p.name }}</h1>
-          <div class="badges">
-            <span class="badge" *ngIf="p.age">{{ p.age }} anos</span>
-            <span class="badge" *ngIf="p.gender">{{ p.gender }}</span>
+    <header class="mv-cartao perfil-cabecalho">
+      <div class="perfil-cabecalho__conteudo">
+        <div class="perfil-identidade">
+          <div class="perfil-avatar" aria-hidden="true">{{ p.name ? p.name.charAt(0).toUpperCase() : '?' }}</div>
+          <div class="perfil-identidade__texto">
+            <h1>{{ p.name }}</h1>
+            <div class="perfil-selos">
+              <span class="mv-selo" *ngIf="p.age">{{ p.age }} anos</span>
+              <span class="mv-selo" *ngIf="p.gender">{{ p.gender }}</span>
+            </div>
           </div>
         </div>
-      </div>
-      <div class="quick-actions">
-        <button class="icon-btn danger" (click)="confirmDelete()">
-          <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-          Excluir
-        </button>
-        <button class="icon-btn" [routerLink]="['/patients/edit', p.id]">
-          <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
-          Editar
-        </button>
-        <button class="btn-primary" [routerLink]="['/patients', p.id, 'consultations', 'new']">
-          <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
-          Nova Consulta
-        </button>
-      </div>
-    </div>
 
+        <div class="perfil-acoes" role="group" aria-label="Ações do prontuário">
+          <button class="mv-botao mv-botao--primario perfil-acao-consulta" [routerLink]="['/patients', p.id, 'consultations', 'new']">
+            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+            Nova Consulta
+          </button>
+          <button class="mv-botao mv-botao--secundario perfil-acao-importar" [routerLink]="['/patients', patientId, 'consultations', 'import']">
+            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+            Importar Laudo
+          </button>
+          <button class="mv-botao mv-botao--secundario perfil-acao-receita" [routerLink]="['/patients', patientId, 'prescriptions', 'new']">
+            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+            Nova Receita
+          </button>
+          <button class="mv-botao mv-botao--contorno perfil-acao-editar" [routerLink]="['/patients/edit', p.id]">
+            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
+            Editar
+          </button>
+          <span class="perfil-acoes__divisor" aria-hidden="true"></span>
+          <button class="mv-botao mv-botao--texto perfil-acao-excluir" (click)="confirmDelete()">
+            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+            Excluir
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <app-resumo-da-agenda class="perfil-resumo" [pacienteId]="patientId" />
+
+    <div class="profile-area">
     <div class="profile-grid">
 
       <aside class="details-sidebar">
-        <div class="card details-card">
-          <h3>Informações de Contato</h3>
+        <section class="mv-cartao details-card">
+          <h2>Informações de Contato</h2>
           <div class="detail-row">
             <span class="label">Telefone</span>
             <span class="value">{{ p.phone || 'Não informado' }}</span>
@@ -62,62 +75,65 @@
             <span class="label">E-mail</span>
             <span class="value">{{ p.email || 'Não informado' }}</span>
           </div>
-        </div>
+        </section>
 
-        <div class="card details-card">
-          <h3>Observações Iniciais</h3>
+        <section class="mv-cartao details-card">
+          <h2>Observações Iniciais</h2>
           <p class="obs-text">{{ p.observations || 'Nenhuma observação registrada.' }}</p>
-        </div>
+        </section>
       </aside>
 
       <main class="history-main">
-        <div class="card history-card">
+        <div class="mv-abas" role="tablist" aria-label="Seções do prontuário" (keydown)="aoTeclarNaAba($event)">
+          @for (opcao of abas; track opcao.valor) {
+            <button
+              type="button"
+              role="tab"
+              class="mv-aba"
+              [id]="'aba-' + opcao.valor"
+              [attr.aria-selected]="aba() === opcao.valor"
+              [attr.aria-controls]="'painel-' + opcao.valor"
+              [attr.tabindex]="aba() === opcao.valor ? 0 : -1"
+              (click)="escolherAba(opcao.valor)">{{ opcao.rotulo }}</button>
+          }
+        </div>
+
+        <section class="mv-cartao history-card" *ngIf="aba() === 'historico'" role="tabpanel" id="painel-historico" aria-labelledby="aba-historico">
           <div class="card-header">
             <h2>Histórico Clínico</h2>
-            <div class="rx-header-actions">
-              <span class="count-badge">{{ consultations().length }} registro(s)</span>
-              <button class="btn-new-rx btn-importar-laudo" [routerLink]="['/patients', patientId, 'consultations', 'import']">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
-                Importar Laudo
-              </button>
-            </div>
+            <span class="mv-selo">{{ consultations().length }} registro(s)</span>
           </div>
 
-          <div class="empty-history" *ngIf="consultations().length === 0">
-            <div class="empty-icon">
-              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+          <div class="mv-estado" *ngIf="consultations().length === 0">
+            <div class="mv-icone-circulo">
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
             </div>
-            <h4>Nenhuma consulta registrada</h4>
+            <h3>Nenhuma consulta registrada</h3>
             <p>Este paciente ainda não possui histórico clínico no sistema.</p>
           </div>
 
-          <div class="timeline" *ngIf="consultations().length > 0">
-            <app-consultation-card
-              *ngFor="let cons of consultations()"
-              [consultation]="cons"
-              [patientId]="patientId">
-            </app-consultation-card>
-          </div>
+          <ol class="timeline" *ngIf="consultations().length > 0" aria-label="Linha do tempo do histórico clínico">
+            <li *ngFor="let cons of consultations()">
+              <app-consultation-card
+                [consultation]="cons"
+                [patientId]="patientId">
+              </app-consultation-card>
+            </li>
+          </ol>
 
-        </div>
+        </section>
 
-        <div class="card history-card rx-card">
+        <section class="mv-cartao history-card rx-card" *ngIf="aba() === 'receituario'" role="tabpanel" id="painel-receituario" aria-labelledby="aba-receituario">
           <div class="card-header">
             <h2>Receituário</h2>
-            <div class="rx-header-actions">
-              <span class="count-badge">{{ prescriptions().length }} receita(s)</span>
-              <button class="btn-new-rx" [routerLink]="['/patients', patientId, 'prescriptions', 'new']">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
-                Nova Receita
-              </button>
-            </div>
+            <span class="mv-selo">{{ prescriptions().length }} receita(s)</span>
           </div>
 
-          <div class="empty-history" *ngIf="prescriptions().length === 0">
-            <div class="empty-icon">
-              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+          <div class="mv-estado" *ngIf="prescriptions().length === 0">
+            <div class="mv-icone-circulo">
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
             </div>
-            <h4>Nenhuma receita registrada</h4>
+            <h3>Nenhuma receita registrada</h3>
             <p>Este paciente ainda não possui receitas. Use "Nova Receita" para criar a primeira.</p>
           </div>
 
@@ -130,13 +146,18 @@
                 <span class="rx-title">{{ rx.titulo }}</span>
                 <span class="rx-date" *ngIf="rx.data">{{ rx.data | date:'dd/MM/yyyy' }}</span>
               </div>
-              <svg class="rx-arrow" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+              <svg class="rx-arrow" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
             </a>
           </div>
 
-        </div>
+        </section>
+
+        @if (aba() === 'exames') {
+          <app-exames-do-paciente role="tabpanel" id="painel-exames" aria-labelledby="aba-exames" [pacienteId]="patientId" />
+        }
       </main>
 
+    </div>
     </div>
   </ng-container>
 

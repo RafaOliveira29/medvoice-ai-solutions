@@ -1,7 +1,3 @@
-$border: #e2e8f0;
-$text-main: #0f172a;
-$text-muted: #64748b;
-
 :host { display: block; }
 
 .procedencia {
@@ -12,7 +8,7 @@ $text-muted: #64748b;
 
   dt {
     margin-bottom: 0.25rem;
-    color: $text-muted;
+    color: var(--mv-cor-texto-suave);
     font-size: 0.75rem;
     font-weight: 600;
     letter-spacing: 0.05em;
@@ -20,17 +16,55 @@ $text-muted: #64748b;
   }
 
   dd {
-    color: $text-main;
+    color: var(--mv-cor-texto);
     font-size: 1rem;
     overflow-wrap: anywhere;
   }
 }
 
+.arquivo-original {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mv-esp-3);
+  margin-bottom: 1rem;
+  padding: var(--mv-esp-3) var(--mv-esp-4);
+  border: 1px solid var(--mv-cor-borda);
+  border-radius: var(--mv-raio-md);
+}
+
+.arquivo-original__nome {
+  display: flex;
+  align-items: center;
+  gap: var(--mv-esp-2);
+  min-width: 0;
+  color: var(--mv-cor-texto);
+  font-size: var(--mv-texto-sm);
+  overflow-wrap: anywhere;
+
+  svg {
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    color: var(--mv-cor-texto-suave);
+  }
+}
+
+.arquivo-original__baixar svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.erro-download {
+  margin-bottom: 1rem;
+}
+
 .aviso-externo {
   margin-bottom: 2.5rem;
   padding-bottom: 1.5rem;
-  border-bottom: 1px dashed $border;
-  color: $text-muted;
+  border-bottom: 1px dashed var(--mv-cor-borda);
+  color: var(--mv-cor-texto-suave);
   font-size: 0.875rem;
 }
 
@@ -39,7 +73,7 @@ $text-muted: #64748b;
 
   h3 {
     margin-bottom: 0.75rem;
-    color: $text-muted;
+    color: var(--mv-cor-texto-suave);
     font-size: 1rem;
     font-weight: 600;
     letter-spacing: 0.05em;
@@ -48,7 +82,7 @@ $text-muted: #64748b;
 }
 
 .texto-externo {
-  color: $text-main;
+  color: var(--mv-cor-texto);
   font-size: 1.125rem;
   line-height: 1.6;
   overflow-wrap: anywhere;
@@ -57,4 +91,13 @@ $text-muted: #64748b;
 
 @media (max-width: 768px) {
   .procedencia { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 480px) {
+  .arquivo-original__baixar { width: 100%; }
+}
+
+@media print {
+  .arquivo-original__baixar,
+  .erro-download { display: none; }
 }

@@ -1,0 +1,75 @@
+@switch (falha()) {
+  @case ('REPORT_FAILED') {
+    <div class="andamento__falha" role="alert">
+      <div class="mv-icone-circulo mv-icone-circulo--perigo">
+        <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+      </div>
+      <h2>Falha no Processamento</h2>
+      <p class="erro-causa">{{ causaDaFalha() || 'Houve um erro de comunicação com o servidor de Inteligência Artificial.' }}</p>
+      <div class="andamento__acoes">
+        <button type="button" class="mv-botao mv-botao--primario" (click)="tentarDeNovo()">Tentar Novamente</button>
+        <button type="button" class="mv-botao mv-botao--contorno andamento__a-mao" (click)="escreverAMao.emit()">Escrever o laudo à mão</button>
+      </div>
+    </div>
+  }
+
+  @case ('TIMED_OUT') {
+    <div class="andamento__falha" role="alert">
+      <div class="mv-icone-circulo mv-icone-circulo--alerta">
+        <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+      </div>
+      <h2>O laudo está demorando mais que o esperado</h2>
+      <p>Ele continua sendo gerado e aparecerá no histórico do paciente assim que ficar pronto.</p>
+      <div class="andamento__acoes">
+        <button type="button" class="mv-botao mv-botao--primario" (click)="tentarDeNovo()">Continuar aguardando</button>
+        <button type="button" class="mv-botao mv-botao--contorno processamento-voltar" (click)="voltar()">{{ voltaParaAgenda() ? 'Voltar à agenda' : 'Voltar ao perfil' }}</button>
+      </div>
+    </div>
+  }
+
+  @case ('CONNECTION') {
+    <div class="andamento__falha" role="alert">
+      <div class="mv-icone-circulo mv-icone-circulo--perigo">
+        <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+      </div>
+      <h2>Sem conexão com o servidor</h2>
+      <p>Não foi possível consultar o andamento do laudo. Verifique a conexão e tente novamente.</p>
+      <button type="button" class="mv-botao mv-botao--primario" (click)="tentarDeNovo()">Tentar Novamente</button>
+    </div>
+  }
+
+  @default {
+    <div class="andamento" aria-busy="true">
+      <div class="andamento__etapas">
+        <p class="andamento__titulo">O laudo está sendo preparado</p>
+        <ol class="andamento__lista" role="status">
+          @for (etapa of etapas(); track etapa.rotulo) {
+            <li
+              class="andamento__etapa"
+              [class.andamento__etapa--ativa]="etapa.situacao === 'ativa'"
+              [class.andamento__etapa--concluida]="etapa.situacao === 'concluida'">
+              <span class="andamento__marca" aria-hidden="true">
+                @if (etapa.situacao === 'concluida') {
+                  <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
+                }
+              </span>
+              <span class="andamento__rotulo">{{ etapa.rotulo }}</span>
+              <span class="andamento__so-leitor">{{ etapa.situacao === 'concluida' ? ': concluída' : etapa.situacao === 'ativa' ? ': em andamento' : ': a seguir' }}</span>
+            </li>
+          }
+        </ol>
+      </div>
+
+      <div class="andamento__esqueleto" aria-hidden="true">
+        @for (secao of secoes; track secao) {
+          <section class="andamento__secao">
+            <h3>{{ secao }}</h3>
+            <span class="andamento__linha"></span>
+            <span class="andamento__linha"></span>
+            <span class="andamento__linha andamento__linha--curta"></span>
+          </section>
+        }
+      </div>
+    </div>
+  }
+}

@@ -1,11 +1,11 @@
 <div class="acesso-page">
   <div class="acesso-card">
-    <img class="acesso-logo" src="logo.svg" alt="MedVoice AI Solutions" />
+    <app-marca class="acesso-logo"></app-marca>
 
     @switch (estado()) {
       @case ('carregando') {
         <div class="acesso-carregando" role="status">
-          <div class="spinner"></div>
+          <div class="mv-carregador" aria-hidden="true"></div>
           <p>Conferindo o seu link...</p>
         </div>
       }
@@ -13,19 +13,19 @@
       @case ('invalido') {
         <h1>Link inválido ou expirado</h1>
         <p>Este link já foi usado ou não vale mais. Se você ainda não criou a sua senha, peça um novo link à recepção.</p>
-        <a routerLink="/login" class="btn-primary">Ir para o login</a>
+        <a routerLink="/login" class="mv-botao mv-botao--primario btn-primary">Ir para o login</a>
       }
 
       @case ('expirado') {
         <h1>O tempo para concluir acabou</h1>
         <p>Por segurança, depois de começar você tem um tempo curto para concluir. Abra de novo o link que você recebeu; se ele não funcionar, peça um novo à recepção.</p>
-        <a routerLink="/login" class="btn-primary">Ir para o login</a>
+        <a routerLink="/login" class="mv-botao mv-botao--primario btn-primary">Ir para o login</a>
       }
 
       @case ('sem-conexao') {
         <h1>Não foi possível conectar</h1>
         <p>Verifique a sua conexão com a internet e tente de novo.</p>
-        <button type="button" class="btn-primary" (click)="espiar()">Tentar novamente</button>
+        <button type="button" class="mv-botao mv-botao--primario btn-primary" (click)="espiar()">Tentar novamente</button>
       }
 
       @case ('pronto') {
@@ -47,10 +47,10 @@
             </p>
 
             @if (errorMessage()) {
-              <div class="form-error-alert" role="alert">{{ errorMessage() }}</div>
+              <div class="mv-aviso mv-aviso--perigo form-error-alert" role="alert">{{ errorMessage() }}</div>
             }
 
-            <button type="button" class="btn-primary" (click)="comecar()" [disabled]="enviando()">
+            <button type="button" class="mv-botao mv-botao--primario btn-primary" (click)="comecar()" [disabled]="enviando()">
               @if (enviando()) {
                 <span class="loading-content"><span class="spinner-small"></span> Abrindo...</span>
               } @else {
@@ -99,10 +99,10 @@
               </div>
 
               @if (errorMessage()) {
-                <div class="form-error-alert" role="alert">{{ errorMessage() }}</div>
+                <div class="mv-aviso mv-aviso--perigo form-error-alert" role="alert">{{ errorMessage() }}</div>
               }
 
-              <button type="submit" class="btn-primary" [disabled]="enviando()">
+              <button type="submit" class="mv-botao mv-botao--primario btn-primary" [disabled]="enviando()">
                 @if (enviando()) {
                   <span class="loading-content"><span class="spinner-small"></span> Salvando...</span>
                 } @else {
@@ -146,10 +146,10 @@
               </div>
 
               @if (errorMessage()) {
-                <div class="form-error-alert" role="alert">{{ errorMessage() }}</div>
+                <div class="mv-aviso mv-aviso--perigo form-error-alert" role="alert">{{ errorMessage() }}</div>
               }
 
-              <button type="submit" class="btn-primary" [disabled]="enviando()">
+              <button type="submit" class="mv-botao mv-botao--primario btn-primary" [disabled]="enviando()">
                 @if (enviando()) {
                   <span class="loading-content"><span class="spinner-small"></span> Criando...</span>
                 } @else {
@@ -164,8 +164,8 @@
             <p>Quer agendar a sua primeira consulta?</p>
 
             <div class="acesso-acoes">
-              <a routerLink="/agendar" class="btn-primary">Agendar agora</a>
-              <a [routerLink]="rotaInicial()" class="btn-secundario">Agora não</a>
+              <a routerLink="/agendar" class="mv-botao mv-botao--primario btn-primary">Agendar agora</a>
+              <a [routerLink]="rotaInicial()" class="mv-botao mv-botao--contorno btn-secundario">Agora não</a>
             </div>
           }
         }

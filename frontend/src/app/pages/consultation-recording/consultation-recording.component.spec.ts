@@ -113,7 +113,7 @@ describe('ConsultationRecordingComponent', () => {
     expect(consultas.createConsultation).toHaveBeenCalledTimes(1);
     expect(consultas.uploadConsultationAudio).toHaveBeenCalledTimes(2);
     expect(consultas.uploadConsultationAudio).toHaveBeenNthCalledWith(2, 42, blob);
-    expect(router.navigate).toHaveBeenCalledWith(['/patients', 3, 'consultations', 42, 'process']);
+    expect(router.navigate).toHaveBeenCalledWith(['/patients', 3, 'consultations', 42, 'report']);
   });
 
   it('401 ao criar a consulta reenvia criando-a só depois do login', async () => {
@@ -239,12 +239,12 @@ describe('ConsultationRecordingComponent', () => {
       expect(consultas.createConsultation).toHaveBeenCalledWith({ paciente_id: 3, appointment_id: 12 });
     });
 
-    it('segue ao processamento marcando que veio da agenda', async () => {
+    it('segue direto ao laudo marcando que veio da agenda', async () => {
       consultas.uploadConsultationAudio.mockReturnValue(of(CONSULTA));
 
       await gravarEFinalizar();
 
-      expect(router.navigate).toHaveBeenCalledWith(['/patients', 3, 'consultations', 42, 'process'], { queryParams: { origem: 'agenda' } });
+      expect(router.navigate).toHaveBeenCalledWith(['/patients', 3, 'consultations', 42, 'report'], { queryParams: { origem: 'agenda' } });
     });
 
     it('falha no upload reenvia para a mesma consulta, sem um segundo POST', async () => {
@@ -335,7 +335,7 @@ describe('ConsultationRecordingComponent', () => {
         expect(recusa(fixture)!.textContent).toContain('Não foi possível ligar a gravação a este agendamento.');
       });
 
-      it('"Salvar sem ligar" reenvia o mesmo áudio com o POST sem o campo e segue ao processamento', async () => {
+      it('"Salvar sem ligar" reenvia o mesmo áudio com o POST sem o campo e segue ao laudo', async () => {
         consultas.createConsultation.mockReturnValueOnce(falha(409, JA_VINCULADO));
         consultas.uploadConsultationAudio.mockReturnValue(of(CONSULTA));
         const fixture = await gravarEFinalizar();
@@ -344,7 +344,7 @@ describe('ConsultationRecordingComponent', () => {
 
         expect(consultas.createConsultation.mock.calls[1][0]).toStrictEqual({ paciente_id: 3 });
         expect(consultas.uploadConsultationAudio).toHaveBeenCalledExactlyOnceWith(42, blob);
-        expect(router.navigate).toHaveBeenCalledWith(['/patients', 3, 'consultations', 42, 'process']);
+        expect(router.navigate).toHaveBeenCalledWith(['/patients', 3, 'consultations', 42, 'report']);
       });
 
       it('falha depois de "Salvar sem ligar" cai no erro genérico, sem repetir a recusa', async () => {

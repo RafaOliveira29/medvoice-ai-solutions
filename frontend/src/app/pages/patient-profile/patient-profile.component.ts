@@ -10,12 +10,23 @@ import { Consultation } from '../../models/consultation.model';
 import { Prescription } from '../../models/prescription.model';
 import { forkJoin, catchError, of } from 'rxjs';
 import { ConsultationCardComponent } from '../../components/consultation-card/consultation-card.component';
+import { ExamesDoPacienteComponent } from '../../components/exames-do-paciente/exames-do-paciente.component';
+import { ResumoDaAgendaComponent } from '../../components/resumo-da-agenda/resumo-da-agenda.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { indiceDestino } from '../../utils/abas';
+
+export type Aba = 'historico' | 'receituario' | 'exames';
+
+export const ABAS: ReadonlyArray<{ valor: Aba; rotulo: string }> = [
+  { valor: 'historico', rotulo: 'Histórico clínico' },
+  { valor: 'receituario', rotulo: 'Receituário' },
+  { valor: 'exames', rotulo: 'Exames' }
+];
 
 @Component({
   selector: 'app-patient-profile',
   standalone: true,
-  imports: [CommonModule, RouterModule, ConsultationCardComponent],
+  imports: [CommonModule, RouterModule, ConsultationCardComponent, ExamesDoPacienteComponent, ResumoDaAgendaComponent],
   templateUrl: './patient-profile.component.html',
   styleUrls: ['./patient-profile.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -25,6 +36,9 @@ export class PatientProfileComponent implements OnInit {
   patient = signal<Patient | null>(null);
   consultations = signal<Consultation[]>([]);
   prescriptions = signal<Prescription[]>([]);
+
+  readonly abas = ABAS;
+  aba = signal<Aba>('historico');
 
   isLoading = signal<boolean>(true);
   hasError = signal<boolean>(false);
@@ -45,6 +59,7 @@ export class PatientProfileComponent implements OnInit {
   ) {}
 
   ngOnInit(): void {
+    this.aba.set(this.abaPedida());
     const idParam = this.route.snapshot.paramMap.get('id');
     if (idParam) {
       this.patientId = +idParam;
@@ -92,6 +107,28 @@ export class PatientProfileComponent implements OnInit {
         this.isLoading.set(false);
       }
     });
+  }
+
+  escolherAba(aba: Aba): void {
+    if (aba === this.aba()) return;
+    this.aba.set(aba);
+    void this.router.navigate([], { relativeTo: this.route, queryParams: { aba }, queryParamsHandling: 'merge', replaceUrl: true });
+  }
+
+  // Setas, Home e End trocam de aba e levam o foco junto, como pede o padrão de abas da WAI-ARIA.
+  aoTeclarNaAba(evento: KeyboardEvent): void {
+    const atual = ABAS.findIndex(opcao => opcao.valor === this.aba());
+    const destino = indiceDestino(evento.key, atual, ABAS.length);
+    if (destino === null) return;
+    evento.preventDefault();
+    this.escolherAba(ABAS[destino].valor);
+    const lista = (evento.currentTarget as HTMLElement | null)?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    lista?.item(destino)?.focus();
+  }
+
+  private abaPedida(): Aba {
+    const pedida = this.route.snapshot.queryParamMap.get('aba');
+    return ABAS.find(opcao => opcao.valor === pedida)?.valor ?? 'historico';
   }
 
   confirmDelete() {

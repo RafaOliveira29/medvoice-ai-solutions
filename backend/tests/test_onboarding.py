@@ -295,6 +295,7 @@ def test_o_access_log_nao_mexe_nas_outras_rotas() -> None:
         ("/consultations/busca?paciente_id=7&termo=dor+lombar", "/consultations/busca?paciente_id=7&termo=***"),
         ("/consultations/busca?termo=lombar&termo=joelho", "/consultations/busca?termo=***&termo=***"),
         ("/consultations/busca?limit=20", "/consultations/busca?limit=20"),
+        ("/patients/busca?termo=helena&limit=20&offset=0", "/patients/busca?termo=***&limit=20&offset=0"),
     ],
 )
 def test_o_access_log_mascara_o_termo_da_busca(caminho: str, mascarado: str) -> None:

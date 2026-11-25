@@ -1,0 +1,100 @@
+<div class="portal">
+  <header class="portal-header">
+    <div>
+      <h1>Meus dados</h1>
+      <p>Os dados que a clínica tem de você. Atualize o que mudou.</p>
+    </div>
+  </header>
+
+  @switch (estado()) {
+    @case ('carregando') {
+      <div class="portal-card portal-status" role="status">Carregando os seus dados...</div>
+    }
+
+    @case ('sem-prontuario') {
+      <div class="portal-card portal-aviso" role="alert">{{ mensagemSemProntuario }}</div>
+    }
+
+    @case ('erro') {
+      <div class="portal-card portal-aviso" role="alert">
+        <p>Não foi possível carregar os seus dados.</p>
+        <button type="button" class="btn-primario" (click)="carregar()">Tentar novamente</button>
+      </div>
+    }
+
+    @case ('pronto') {
+      <section class="portal-card" aria-labelledby="titulo-cadastro">
+        <div class="dados-cabecalho">
+          <h2 id="titulo-cadastro">Cadastro</h2>
+          @if (!editando()) {
+            <button type="button" class="btn-secundario" (click)="editar()">Editar</button>
+          }
+        </div>
+
+        @if (salvo()) {
+          <p class="dados-salvos" role="status">Seus dados foram atualizados.</p>
+        }
+
+        @if (cadastro(); as cadastro) {
+          @if (!editando()) {
+            <dl class="dados">
+              <div><dt>Nome</dt><dd>{{ cadastro.name || '—' }}</dd></div>
+              <div><dt>E-mail</dt><dd>{{ cadastro.email || '—' }} <small>(é o seu login)</small></dd></div>
+              <div><dt>Idade</dt><dd>{{ cadastro.age !== null ? cadastro.age + ' anos' : '—' }}</dd></div>
+              <div><dt>Sexo</dt><dd>{{ cadastro.gender || '—' }}</dd></div>
+              <div><dt>Telefone</dt><dd>{{ telefone() }}</dd></div>
+              <div><dt>Observações</dt><dd class="dados-texto">{{ cadastro.observations || '—' }}</dd></div>
+            </dl>
+          } @else {
+            <form class="dados-form" [formGroup]="cadastroForm" (ngSubmit)="salvar()" novalidate>
+              <p class="dados-fixos">Nome e e-mail ficam como a clínica cadastrou: o e-mail é o seu login.</p>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="dados-idade">Idade</label>
+                  <input id="dados-idade" type="number" inputmode="numeric" min="0" max="150" step="1" formControlName="age" [class.is-invalid]="campoInvalido(cadastroForm.controls.age)" />
+                  @if (campoInvalido(cadastroForm.controls.age)) {
+                    <div class="error-message">Idade inválida: use um número inteiro de 0 a 150.</div>
+                  }
+                </div>
+
+                <div class="form-group">
+                  <label for="dados-sexo">Sexo</label>
+                  <select id="dados-sexo" formControlName="gender">
+                    <option value="">Não informado</option>
+                    <option value="Feminino">Feminino</option>
+                    <option value="Masculino">Masculino</option>
+                    <option value="Outro">Outro</option>
+                    <option value="Prefiro não informar">Prefiro não informar</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="dados-telefone">Telefone</label>
+                <input id="dados-telefone" type="tel" formControlName="phone" placeholder="(11) 99999-9999" mask="(00) 00000-0000" autocomplete="tel" />
+              </div>
+
+              <div class="form-group">
+                <label for="dados-observacoes">Observações</label>
+                <textarea id="dados-observacoes" formControlName="observations" rows="3" [attr.maxlength]="limiteDasObservacoes" [class.is-invalid]="campoInvalido(cadastroForm.controls.observations)"></textarea>
+                @if (campoInvalido(cadastroForm.controls.observations)) {
+                  <div class="error-message">Use no máximo {{ limiteDasObservacoes }} caracteres.</div>
+                }
+              </div>
+
+              @if (errorMessage()) {
+                <div class="form-error-alert" role="alert">{{ errorMessage() }}</div>
+              }
+
+              <div class="dados-acoes">
+                <button type="button" class="btn-secundario" (click)="cancelar()" [disabled]="salvando()">Cancelar</button>
+                <button type="submit" class="btn-primario" [disabled]="salvando()">{{ salvando() ? 'Salvando...' : 'Salvar' }}</button>
+              </div>
+            </form>
+          }
+        }
+      </section>
+    }
+  }
+</div>

@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from app.database import SessionLocal, engine
-from app.models.enums import Especialidade, Papel, StatusConsulta
+from app.models.enums import Papel, StatusConsulta
 from app.models.user import User
 from app.repositories.user import UserRepository
 from app.schemas.auth import CurrentUser
@@ -20,7 +20,7 @@ def criar_medico() -> CurrentUser:
                 email=f"{secrets.token_hex(6)}@teste.com",
                 role=Papel.MEDICO,
                 crm=f"{secrets.randbelow(10**6):06d}-SP",
-                specialty=Especialidade.CLINICA_GERAL,
+                specialty="clinica_geral",
             )
         )
         return CurrentUser.model_validate(medico)
@@ -69,6 +69,8 @@ def test_o_laudo_escrito_a_mao_depois_da_falha_da_ia_tambem_libera() -> None:
 def test_salvar_antes_do_fim_do_processamento_nao_libera(status: StatusConsulta) -> None:
     medico = criar_medico()
     consulta = criar_consulta(medico.id, status)
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE consultations SET audio_path = 'na-fila.webm' WHERE id = :id"), {"id": consulta})
 
     salvar(consulta, medico, ConsultationUpdate(laudo="Laudo antes da IA terminar"))
 

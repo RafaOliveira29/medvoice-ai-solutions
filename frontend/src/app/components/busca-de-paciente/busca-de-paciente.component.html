@@ -1,0 +1,39 @@
+<div class="busca">
+  <label class="busca__rotulo" [class.busca__rotulo--oculto]="!rotuloVisivel()" [for]="idDoCampo">Paciente</label>
+  <input
+    #campo
+    type="text"
+    class="busca__campo"
+    role="combobox"
+    autocomplete="off"
+    placeholder="Buscar pelo nome"
+    aria-autocomplete="list"
+    [id]="idDoCampo"
+    [attr.maxlength]="termoMaximo"
+    [attr.aria-expanded]="aberta()"
+    [attr.aria-controls]="idDaLista"
+    [attr.aria-activedescendant]="idAtivo()"
+    [value]="termo()"
+    (input)="aoDigitar(campo.value)"
+    (keydown)="aoTeclar($event)"
+    (focus)="emFoco.set(true)"
+    (blur)="emFoco.set(false)" />
+
+  <div class="busca__painel" [hidden]="!aberta()">
+    <ul class="busca__lista" role="listbox" aria-label="Pacientes encontrados" [id]="idDaLista">
+      @for (paciente of sugestoes(); track paciente.id; let indice = $index) {
+        <li
+          role="option"
+          class="busca__opcao"
+          [id]="idDaLista + '-' + indice"
+          [class.is-ativa]="indice === ativo()"
+          [attr.aria-selected]="indice === ativo()"
+          (mousedown)="$event.preventDefault()"
+          (click)="selecionar(paciente)">{{ paciente.nome }}</li>
+      }
+    </ul>
+    @if (aviso()) {
+      <p class="busca__aviso" role="status">{{ aviso() }}</p>
+    }
+  </div>
+</div>

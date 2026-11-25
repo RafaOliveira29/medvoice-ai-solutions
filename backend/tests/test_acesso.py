@@ -12,7 +12,7 @@ from sqlalchemy import text
 from app.config import settings
 from app.database import SessionLocal, engine
 from app.exceptions import AuthenticationError, BusinessRuleError, ForbiddenError, InvalidDataError, NotFoundError
-from app.models.enums import Especialidade, Papel, StatusEnvio, TipoToken
+from app.models.enums import Papel, StatusEnvio, TipoToken
 from app.models.user import User
 from app.repositories.user import UserRepository
 from app.schemas.access import AccessLinkResponse
@@ -79,7 +79,7 @@ def email_falso(monkeypatch: pytest.MonkeyPatch) -> EmailFalso:
     return falso
 
 def criar_conta(papel: Papel, email: Optional[str] = None, senha: Optional[str] = None) -> CurrentUser:
-    dados_de_medico = {"crm": f"{secrets.randbelow(10**6):06d}-SP", "specialty": Especialidade.CLINICA_GERAL}
+    dados_de_medico = {"crm": f"{secrets.randbelow(10**6):06d}-SP", "specialty": "clinica_geral"}
     with SessionLocal() as db:
         user = UserRepository(db).create(
             User(
