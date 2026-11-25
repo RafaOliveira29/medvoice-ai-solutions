@@ -26,6 +26,7 @@ export class AndamentoDoLaudoComponent implements OnInit, OnDestroy {
   readonly voltaParaAgenda = input<boolean>(false);
 
   readonly pronto = output<Consultation>();
+  readonly escreverAMao = output<void>();
 
   private readonly consultas = inject(ConsultationService);
   private readonly router = inject(Router);

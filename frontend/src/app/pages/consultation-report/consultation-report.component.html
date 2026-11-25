@@ -54,6 +54,7 @@
         <div class="doc-meta" *ngIf="!laudoImportado()">
           <span>Consulta #{{ consultationId || '001' }}</span>
           <span>Emissão: {{ today | date:'dd/MM/yyyy' }}</span>
+          <span class="doc-meta__autoria" *ngIf="laudoAMao()">Escrito pelo médico</span>
         </div>
         <div class="doc-meta" *ngIf="laudoImportado() as importado">
           <span>Registro #{{ consultationId }}</span>
@@ -76,9 +77,16 @@
           [consultaId]="consultationId"
           [patientId]="patientId"
           [voltaParaAgenda]="voltaParaAgenda()"
-          (pronto)="aoFicarPronto($event)"></app-andamento-do-laudo>
+          (pronto)="aoFicarPronto($event)"
+          (escreverAMao)="escreverAMao()"></app-andamento-do-laudo>
 
-        <div class="laudo-indisponivel" *ngIf="!hasLaudo() && !carregando() && !laudoImportado() && !emAndamento()">
+        <div class="sem-audio" role="status" *ngIf="semAudio()">
+          <h3>Esta consulta não tem áudio</h3>
+          <p>Nenhuma gravação foi enviada, então não há laudo gerado pela IA. Você pode escrever o laudo à mão.</p>
+          <button type="button" class="mv-botao mv-botao--primario" (click)="escreverAMao()">Escrever o laudo à mão</button>
+        </div>
+
+        <div class="laudo-indisponivel" *ngIf="!hasLaudo() && !carregando() && !laudoImportado() && !emAndamento() && !semAudio()">
           <h3>Laudo não disponível</h3>
           <p>Esta consulta ainda não possui um laudo gerado. Ele aparecerá aqui após o processamento da IA — ou você pode preenchê-lo manualmente em "Editar Documento".</p>
         </div>
@@ -126,6 +134,9 @@
       </div>
 
       <div class="doc-body editing" *ngIf="isEditing()">
+        <p class="mv-aviso aviso-a-mao" *ngIf="consultaAMao()">Laudo escrito à mão: preencha as seções que se aplicam. Ele fica identificado como escrito pelo médico.</p>
+        <p class="erro-do-laudo" role="alert" *ngIf="erroDoLaudo() as erro">{{ erro }}</p>
+
         <section class="doc-section campo-titulo">
           <label for="titulo-do-laudo">Título do laudo</label>
           <input
