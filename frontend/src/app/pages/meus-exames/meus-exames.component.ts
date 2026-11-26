@@ -106,7 +106,7 @@ export class MeusExamesComponent implements OnInit {
   }
 
   podeExcluir(resultado: MeuResultadoDeExame): boolean {
-    return resultado.enviado_pelo_paciente && resultado.exam_request_item_id === null;
+    return resultado.enviado_pelo_paciente;
   }
 
   tamanho(resultado: MeuResultadoDeExame): string {
