@@ -1,6 +1,6 @@
 # 07 — Pontos de Atenção (Backlog Técnico)
 
-**Última atualização:** 2026-11-25
+**Última atualização:** 2026-11-26
 
 Itens identificados na análise do código. Marque como ✅ conforme forem resolvidos.
 
@@ -78,7 +78,8 @@ Itens identificados na análise do código. Marque como ✅ conforme forem resol
 - [ ] **Varredura do início supõe um único processo de servidor.** O `lifespan` encerra como `interrompido` toda consulta em `processando` quando o backend sobe — correto com um processo só, como hoje. Com vários workers (`uvicorn --workers N` ou réplicas), o reinício de um deles marcaria como interrompidas as consultas que outro ainda está processando. Caminho futuro: registrar quem processa (worker e horário de início) e encerrar só o que passou de um prazo, ou levar o processamento a uma fila com confirmação.
 - [x] **2026-09-25 — Migrações com Alembic.** O schema passou a ser versionado em `backend/alembic/versions/`: a revisão `0001_baseline` reproduz as 4 tabelas da parte 1 (comparação por `pg_dump`: idênticas) e o banco existente foi marcado com `alembic stamp 0001`. O `Base.metadata.create_all` saiu do startup — o backend não cria nem altera tabelas ao iniciar. Hoje são doze revisões, de `0001_baseline` a `0012_busca_full_text`, e a suíte testa a subida de um banco vazio até a última, a descida dela e a nova subida (`tests/test_migracoes.py`).
 - [ ] **Corrida entre tirar um exame do pedido e ligar um resultado a ele.** O `PUT` do pedido recusa (**409**) tirar um exame que já tem resultado, e a exclusão do pedido com resultado também. Se o médico tirar o exame no mesmo instante em que um resultado é ligado a ele, as duas operações podem passar; o pior caso é o resultado ficar sem o vínculo (`ON DELETE SET NULL`), nunca perdido. Uma trava na linha do pedido nas duas operações fecharia a janela.
-- [ ] **Médico criado pelo administrador nasce sem agenda.** O `POST /admin/users` cria a conta do médico, mas nenhuma rota cria o horário de atendimento (`doctor_schedules`): até alguém configurar a agenda direto no banco, o médico novo aparece em `GET /doctors` sem nenhum horário livre. Falta uma rota (e a tela) para o administrador definir os dias e as faixas de cada médico.
+- [x] **Médico criado pelo administrador nasce sem agenda.** O `POST /admin/users` cria a conta do médico, mas nenhuma rota cria o horário de atendimento (`doctor_schedules`): até alguém configurar a agenda direto no banco, o médico novo aparece em `GET /doctors` sem nenhum horário livre. Falta uma rota (e a tela) para o administrador definir os dias e as faixas de cada médico. ✅ **2026-11-26:** `GET` e `PUT /admin/users/{id}/horarios`, só para o administrador; a lista de contas marca o médico sem horário (`sem_horario`).
+- [ ] **Trabalho futuro: o médico ajustar a própria grade.** Hoje só o administrador define os horários de atendimento e a duração da consulta de cada médico. Um caminho é o **Meu perfil** do médico ganhar a mesma edição, pelas mesmas regras do `PUT /admin/users/{id}/horarios` (troca inteira e atômica, mesmas recusas), com o administrador mantendo o acesso. Ficou de fora por decisão de escopo: a clínica da demonstração centraliza a agenda na administração.
 
 ## ⚪ Prioridade baixa — Dívidas menores
 
