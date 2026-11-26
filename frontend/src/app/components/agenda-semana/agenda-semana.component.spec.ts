@@ -99,6 +99,26 @@ describe('AgendaSemanaComponent', () => {
     fixture.detectChanges();
 
     expect(textos(dias()[2], '.semana__pessoa')).toEqual(['—']);
+    expect(dias()[2].querySelector('.semana__medico')).toBeNull();
+  });
+
+  it('com o comMedico, cada item mostra também o médico, e o nome que vier vazio vira um traço', () => {
+    fixture.componentRef.setInput('comMedico', true);
+    fixture.componentRef.setInput('agendamentos', [
+      { ...agendamento(1, 4, 9, 'agendado'), medico_nome: 'Dr. Paulo Lima' },
+      { ...agendamento(2, 4, 10, 'confirmado'), medico_nome: '' },
+      agendamento(3, 4, 11, 'cancelado')
+    ]);
+    fixture.detectChanges();
+    const quarta = dias()[2];
+
+    expect(textos(quarta, '.semana__pessoa')).toEqual(['Paciente 1', 'Paciente 2', 'Paciente 3']);
+    expect(textos(quarta, '.semana__medico')).toEqual(['Dr. Paulo Lima', '—', 'Dra. Helena Martins']);
+    expect(quarta.querySelector('.semana__medico')?.getAttribute('title')).toBe('Dr. Paulo Lima');
+
+    fixture.componentRef.setInput('comMedico', false);
+    fixture.detectChanges();
+    expect(quarta.querySelector('.semana__medico')).toBeNull();
   });
 
   it('marca o dia de hoje e tocar num dia avisa qual foi', () => {

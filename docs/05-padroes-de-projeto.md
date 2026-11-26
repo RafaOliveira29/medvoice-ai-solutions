@@ -1,6 +1,6 @@
 # 05 — Padrões de Projeto e Arquitetura
 
-**Última atualização:** 2026-11-25
+**Última atualização:** 2026-11-26
 
 Os padrões abaixo foram **verificados no código-fonte** (não apenas na documentação).
 
@@ -329,7 +329,7 @@ O PDF de resultado de exame e o do laudo importado são rotas protegidas: um lin
 ### Agenda: uma tela, três leituras
 - **Cartão apresentacional com as regras como `computed`:** o `appointment-card` recebe o agendamento, o papel e o "agora" por `input()` e decide, cada ação num `computed`, o que aquele papel pode fazer naquele status — o espelho, na tela, da tabela de transições do backend (confirmado nunca vira falta; o paciente só cancela o agendado que ainda não começou; o **Atender** só aparece no dia do agendamento, porque o vínculo com a gravação não se desfaz). O cartão só avisa por `output()`; quem chama o servidor é a página. O tipo da ação (`StatusPorAcao`) não inclui `realizado`: o front não consegue nem montar esse pedido — o realizado vem só da gravação.
 - **Atualização otimista com rollback:** a página troca o status no `signal` da lista antes de o `PATCH` sair, substitui o cartão pela resposta do servidor e, se ele recusar, devolve o cartão que guardou e mostra o `detail` da recusa. Um conjunto de ids "em andamento" (também em signal) desabilita os botões do cartão enquanto o pedido não volta.
-- **Uma chamada por semana:** a lista da semana fica num `signal`; o dia escolhido, a contagem da faixa e os cartões do dia são `computed` sobre ela. Só a troca de semana (ou de médico, na recepção) chama o servidor de novo, e um carregamento novo cancela o anterior.
+- **Uma chamada por semana:** a lista da semana fica num `signal`; o dia escolhido, a contagem da faixa e os cartões do dia são `computed` sobre ela. Só a troca de semana (ou de médico, na recepção) chama o servidor de novo, e um carregamento novo cancela o anterior. Trocar de visão nunca troca o médico escolhido pela recepção, nem tira o "Todos os médicos".
 - **Relógio da tela:** o "agora" é um `signal` renovado a cada minuto (`interval` com `takeUntilDestroyed`), para os botões que dependem da hora (Marcar falta, Cancelar do paciente) não mentirem com a agenda aberta o turno inteiro. Os dias da agenda são montados pelo relógio local (`utils/data-local.ts`): o `toISOString()` daria o dia em UTC, que em São Paulo vira o seguinte depois das 21 h.
 - **Parâmetros do Atender na URL:** o `appointment_id` e o `origem` passam de tela em tela pela query, sem estado guardado, e são validados em `utils/atendimento.ts`. O `appointment_id` só vale como inteiro positivo seguro. O `origem` é comparado com o valor exato `agenda` e só escolhe entre dois destinos fixos: nunca é usado como endereço, o que fecha o redirecionamento por um link forjado.
 

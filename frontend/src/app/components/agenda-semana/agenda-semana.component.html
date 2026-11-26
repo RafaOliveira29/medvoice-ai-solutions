@@ -22,6 +22,9 @@
             <li class="semana__item" [class]="'is-' + agendamento.status">
               <span class="semana__hora">{{ agendamento.inicio | date:'HH:mm' }}</span>
               <span class="semana__pessoa" [attr.title]="item.pessoa">{{ item.pessoa }}</span>
+              @if (item.medico !== null) {
+                <span class="semana__medico" [attr.title]="item.medico">{{ item.medico }}</span>
+              }
               <span class="semana__status">
                 <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" [attr.d]="iconeStatus[agendamento.status]"></path>
