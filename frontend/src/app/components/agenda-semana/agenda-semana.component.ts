@@ -14,6 +14,7 @@ export type PessoaDaSemana = 'paciente' | 'medico';
 interface ItemDaSemana {
   agendamento: Appointment;
   pessoa: string;
+  medico: string | null;
 }
 
 interface DiaDaSemana {
@@ -37,6 +38,7 @@ export class AgendaSemanaComponent {
   readonly hoje = input.required<string>();
   readonly selecionado = input<string | null>(null);
   readonly pessoa = input<PessoaDaSemana>('paciente');
+  readonly comMedico = input<boolean>(false);
 
   readonly escolher = output<string>();
 
@@ -48,13 +50,14 @@ export class AgendaSemanaComponent {
     const nomeDe = this.pessoa() === 'medico'
       ? (agendamento: Appointment) => agendamento.medico_nome || '—'
       : (agendamento: Appointment) => agendamento.paciente_nome || '—';
+    const medicoDe = this.comMedico() ? (agendamento: Appointment) => agendamento.medico_nome || '—' : () => null;
     return this.dias().map(dia => {
       const agendamentos = ordenados.filter(agendamento => diaLocalDe(agendamento.inicio) === dia);
       return {
         dia,
         titulo: `${diaDaSemanaCurto(dia)}, ${diaEMes(dia)}`,
         quantidade: quantosAgendamentos(agendamentos.filter(agendamento => CONTAM_NA_AGENDA.includes(agendamento.status)).length),
-        itens: agendamentos.map(agendamento => ({ agendamento, pessoa: nomeDe(agendamento) }))
+        itens: agendamentos.map(agendamento => ({ agendamento, pessoa: nomeDe(agendamento), medico: medicoDe(agendamento) }))
       };
     });
   });

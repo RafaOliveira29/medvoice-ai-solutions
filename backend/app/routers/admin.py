@@ -8,6 +8,7 @@ from app.models.enums import Papel
 from app.schemas.access import AccessLinkResponse
 from app.schemas.admin import AdminUserCreate, AdminUserResponse, AdminUserUpdate, PainelResponse
 from app.schemas.auth import CurrentUser
+from app.schemas.horarios import HorariosDoMedico
 from app.schemas.specialty import CodigoEspecialidade, SpecialtyResponse, SpecialtyWrite
 from app.services.admin import AdminService
 from app.services.specialty import SpecialtyService
@@ -73,6 +74,18 @@ def create_password_link(
     user_id: int, usuario: CurrentUser = Depends(require_admin), db: Session = Depends(get_db)
 ) -> AccessLinkResponse:
     return AdminService(db).gerar_link_de_senha(user_id, usuario)
+
+@router.get("/users/{user_id}/horarios", response_model=HorariosDoMedico)
+def read_schedule(
+    user_id: int, usuario: CurrentUser = Depends(require_admin), db: Session = Depends(get_db)
+) -> HorariosDoMedico:
+    return AdminService(db).ver_horarios(user_id, usuario)
+
+@router.put("/users/{user_id}/horarios", response_model=HorariosDoMedico)
+def update_schedule(
+    user_id: int, dados: HorariosDoMedico, usuario: CurrentUser = Depends(require_admin), db: Session = Depends(get_db)
+) -> HorariosDoMedico:
+    return AdminService(db).definir_horarios(user_id, dados, usuario)
 
 @router.get("/painel", response_model=PainelResponse)
 def read_dashboard(usuario: CurrentUser = Depends(require_admin), db: Session = Depends(get_db)) -> PainelResponse:

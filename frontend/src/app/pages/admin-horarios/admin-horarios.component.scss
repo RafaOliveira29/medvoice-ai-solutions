@@ -1,0 +1,187 @@
+:host {
+  display: block;
+}
+
+.horarios {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 2.5rem var(--mv-esp-6);
+}
+
+.horarios__voltar {
+  margin-bottom: var(--mv-esp-3);
+}
+
+.horarios__medico {
+  color: var(--mv-cor-texto);
+  font-weight: var(--mv-peso-forte);
+}
+
+.horarios__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mv-esp-4);
+}
+
+h2,
+.horarios__nome-do-dia {
+  color: var(--mv-cor-marinho);
+  font-size: var(--mv-texto-lg);
+  font-weight: var(--mv-peso-forte);
+}
+
+.horarios__duracao {
+  padding: var(--mv-esp-5) var(--mv-esp-6);
+
+  h2 {
+    margin-bottom: var(--mv-esp-4);
+  }
+
+  .horarios__campo {
+    max-width: 22rem;
+  }
+}
+
+.horarios__dia {
+  container: dia / inline-size;
+  min-width: 0;
+  margin: 0;
+  padding: var(--mv-esp-5) var(--mv-esp-6);
+}
+
+.horarios__nome-do-dia {
+  float: left;
+  width: 100%;
+  margin-bottom: var(--mv-esp-3);
+  padding: 0;
+}
+
+.horarios__sem-turno {
+  clear: both;
+  color: var(--mv-cor-texto-suave);
+  font-size: var(--mv-texto-sm);
+}
+
+.horarios__turno {
+  display: grid;
+  clear: both;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--mv-esp-2) var(--mv-esp-4);
+  padding: var(--mv-esp-3) 0;
+  border-bottom: 1px solid var(--mv-cor-borda);
+
+  > p {
+    grid-column: 1 / -1;
+  }
+}
+
+.horarios__campo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mv-esp-2);
+  min-width: 0;
+
+  label {
+    color: var(--mv-cor-texto);
+    font-size: var(--mv-texto-sm);
+    font-weight: var(--mv-peso-medio);
+  }
+
+  input {
+    min-height: 2.75rem;
+    padding: var(--mv-esp-2) var(--mv-esp-4);
+    border: 1px solid var(--mv-cor-borda-campo);
+    border-radius: var(--mv-raio-md);
+    background: var(--mv-cor-superficie);
+    color: var(--mv-cor-texto);
+    font: inherit;
+    font-size: var(--mv-texto-sm);
+    outline: none;
+
+    &:focus {
+      border-color: var(--mv-cor-primaria);
+      box-shadow: var(--mv-foco);
+    }
+
+    &.is-invalid {
+      border-color: var(--mv-cor-perigo);
+    }
+  }
+}
+
+.horarios__remover {
+  min-height: 2.75rem;
+}
+
+.horarios__adicionar {
+  min-height: 2.75rem;
+  margin-top: var(--mv-esp-2);
+
+  svg {
+    width: 1rem;
+    height: 1rem;
+  }
+}
+
+.horarios__dica {
+  color: var(--mv-cor-texto-suave);
+  font-size: var(--mv-texto-xs);
+}
+
+.horarios__aviso-turno {
+  color: var(--mv-cor-alerta);
+  font-size: var(--mv-texto-xs);
+}
+
+.horarios__erro-campo {
+  color: var(--mv-cor-perigo);
+  font-size: var(--mv-texto-xs);
+}
+
+.horarios__so-leitor {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.horarios__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--mv-esp-3);
+  padding-top: var(--mv-esp-5);
+  border-top: 1px solid var(--mv-cor-borda);
+}
+
+.horarios__salvar {
+  min-width: 10rem;
+}
+
+@container dia (max-width: 420px) {
+  .horarios__turno {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .horarios__remover {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 768px) {
+  .horarios {
+    padding: var(--mv-esp-5) var(--mv-esp-4);
+  }
+
+  .horarios__duracao,
+  .horarios__dia {
+    padding: var(--mv-esp-5) var(--mv-esp-4);
+  }
+
+  .horarios__acoes .mv-botao {
+    flex: 1 1 100%;
+  }
+}

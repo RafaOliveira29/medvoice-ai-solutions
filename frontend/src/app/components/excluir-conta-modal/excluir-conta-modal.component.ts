@@ -36,6 +36,9 @@ export class ExcluirContaModalComponent {
   // a mesma conferência do back: sem diferenciar maiúsculas e sem os espaços das pontas
   readonly confere = computed(() => this.digitado().trim().toLowerCase() === this.conta().email.toLowerCase());
 
+  // o 409 não diz qual registro segura a conta: a grade de horários conta como registro, e salvá-la vazia a libera
+  readonly dicaDaGrade = computed(() => this.temRegistros() && this.conta().role === 'medico' && !this.conta().sem_horario);
+
   constructor() {
     afterNextRender(() => this.cancelar()?.nativeElement.focus());
   }

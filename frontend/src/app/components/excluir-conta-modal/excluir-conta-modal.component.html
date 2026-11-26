@@ -34,6 +34,9 @@
         @if (erro()) {
           <p class="excluir__erro" role="alert">{{ erro() }}</p>
         }
+        @if (dicaDaGrade()) {
+          <p class="excluir__texto excluir__dica-grade">Se o único registro for a grade de horários, salve a grade vazia em Horários de atendimento e tente de novo.</p>
+        }
         @if (temRegistros() && !conta().is_active) {
           <p class="excluir__texto">A conta já está inativa: o acesso está cortado e o histórico fica guardado.</p>
         }

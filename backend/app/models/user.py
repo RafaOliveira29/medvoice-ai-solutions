@@ -1,7 +1,8 @@
 from typing import Optional
-from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, Enum, ForeignKey, Index, Integer, SmallInteger, String, func, true
+from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, Enum, ForeignKey, Index, Integer, SmallInteger, String, and_, exists, func, true
 from sqlalchemy.orm import column_property, relationship
 from app.database import Base
+from app.models.doctor_schedule import DoctorSchedule
 from app.models.enums import Papel
 from app.utils.datetime import agora
 
@@ -48,6 +49,12 @@ class User(Base):
         CheckConstraint("duracao_consulta_min > 0", name="ck_users_duracao_consulta_min"),
         Index("uq_users_email_lower", func.lower(email), unique=True),
         Index("uq_users_crm", crm, unique=True, postgresql_where=crm.isnot(None)),
+    )
+
+    # adiado: só a lista do administrador pede (com undefer); as demais respostas leem com uma consulta à parte
+    sem_horario = column_property(
+        and_(role == Papel.MEDICO, ~exists().where(DoctorSchedule.medico_id == id).correlate_except(DoctorSchedule)),
+        deferred=True,
     )
 
     patient = relationship("Patient", back_populates="user", uselist=False, passive_deletes=True)

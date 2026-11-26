@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Optional
 from sqlalchemy import case, exists, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Query, Session
+from sqlalchemy.orm import Query, Session, undefer
 from app.models.appointment import Appointment
 from app.models.consultation import Consultation
 from app.models.doctor_schedule import DoctorSchedule
@@ -32,7 +32,7 @@ class UserRepository:
         return self.db.query(User).filter(User.role == Papel.MEDICO, User.is_active.is_(True))
 
     def listar(self, role: Optional[Papel], ativo: Optional[bool]) -> list[User]:
-        consulta = self.db.query(User)
+        consulta = self.db.query(User).options(undefer(User.sem_horario))
         if role is not None:
             consulta = consulta.filter(User.role == role)
         if ativo is not None:

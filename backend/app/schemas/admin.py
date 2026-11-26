@@ -39,6 +39,7 @@ class AdminUserResponse(BaseModel):
     duracao_consulta_min: int
     is_active: bool
     tem_senha: bool
+    sem_horario: bool
     created_at: datetime
 
 class ContasDoPapel(BaseModel):

@@ -16,12 +16,12 @@ const ADMINISTRADOR: UsuarioSessao = { id: 9, name: 'Ana Gestora', email: 'gesto
 function conta(alteracoes: Partial<AdminUser> & Pick<AdminUser, 'id' | 'name' | 'role'>): AdminUser {
   return {
     email: `${alteracoes.name.split(' ')[0].toLowerCase()}@exemplo.test`, specialty: null, specialty_nome: null, crm: null, duracao_consulta_min: null,
-    is_active: true, tem_senha: true, created_at: '2026-06-01T12:00:00Z', ...alteracoes
+    is_active: true, tem_senha: true, sem_horario: false, created_at: '2026-06-01T12:00:00Z', ...alteracoes
   };
 }
 
 const HELENA = conta({ id: 1, name: 'Dra. Helena Martins', email: 'helena@exemplo.test', role: 'medico', specialty: 'cardiologia', specialty_nome: 'Cardiologia', crm: '123456-SP', duracao_consulta_min: 30 });
-const FERNANDA = conta({ id: 6, name: 'Dra. Fernanda Castro', email: 'fernanda@exemplo.test', role: 'medico', specialty: 'pediatria', specialty_nome: 'Pediatria e Neonatologia', crm: '345678-SP', duracao_consulta_min: 20, tem_senha: false });
+const FERNANDA = conta({ id: 6, name: 'Dra. Fernanda Castro', email: 'fernanda@exemplo.test', role: 'medico', specialty: 'pediatria', specialty_nome: 'Pediatria e Neonatologia', crm: '345678-SP', duracao_consulta_min: 20, tem_senha: false, sem_horario: true });
 const BRUNO = conta({ id: 5, name: 'Bruno Teixeira', role: 'recepcionista', is_active: false, tem_senha: false });
 const MARIA = conta({ id: 3, name: 'Maria Souza', role: 'paciente' });
 const ANA = conta({ id: 9, name: 'Ana Gestora', role: 'administrador' });
@@ -203,14 +203,14 @@ describe('AdminUsuariosComponent', () => {
 
     it('a situação sai em texto, com ícone, e "Sem senha" quando a conta ainda não criou a senha', () => {
       expect(selos('Dra. Helena Martins')).toEqual(['Ativo']);
-      expect(selos('Dra. Fernanda Castro')).toEqual(['Ativo', 'Sem senha']);
+      expect(selos('Dra. Fernanda Castro')).toEqual(['Ativo', 'Sem senha', 'Sem horário']);
       expect(selos('Bruno Teixeira')).toEqual(['Inativo', 'Sem senha']);
       expect(linha('Bruno Teixeira').querySelectorAll('.mv-selo svg[aria-hidden="true"]').length).toBe(2);
     });
 
     it.each([
-      ['Dra. Helena Martins', ['Editar', 'Inativar', 'Excluir']],
-      ['Dra. Fernanda Castro', ['Editar', 'Inativar', 'Gerar link de senha', 'Excluir']],
+      ['Dra. Helena Martins', ['Editar', 'Horários', 'Inativar', 'Excluir']],
+      ['Dra. Fernanda Castro', ['Editar', 'Horários', 'Inativar', 'Gerar link de senha', 'Excluir']],
       ['Bruno Teixeira', ['Editar', 'Ativar', 'Excluir']],
       ['Maria Souza', ['Inativar']],
       ['Ana Gestora', []]
@@ -241,6 +241,19 @@ describe('AdminUsuariosComponent', () => {
       expect(linha('Ana Gestora').querySelector('.usuarios__acoes')?.textContent?.trim()).toBe('Conta de administrador');
     });
 
+    it('Horários leva à grade de atendimento do médico e diz de quem é', () => {
+      const horarios = linha('Dra. Helena Martins').querySelector<HTMLAnchorElement>('.usuarios__horarios');
+
+      expect(horarios?.getAttribute('href')).toBe('/admin/usuarios/1/horarios');
+      expect(horarios?.getAttribute('aria-label')).toBe('Horários de atendimento de Dra. Helena Martins');
+      expect(linha('Bruno Teixeira').querySelector('.usuarios__horarios')).toBeNull();
+    });
+
+    it('"Sem horário" só aparece no médico marcado pelo back, com ícone', () => {
+      expect(linha('Dra. Fernanda Castro').querySelector('.usuarios__selo-horario svg[aria-hidden="true"]')).not.toBeNull();
+      expect(tela().querySelectorAll('.usuarios__selo-horario').length).toBe(1);
+    });
+
     it('os botões dizem de quem é a conta para o leitor de tela', () => {
       expect(botaoDa('Dra. Fernanda Castro', 'Excluir').getAttribute('aria-label')).toBe('Excluir a conta de Dra. Fernanda Castro');
       expect(botaoDa('Bruno Teixeira', 'Ativar').getAttribute('aria-label')).toBe('Ativar a conta de Bruno Teixeira');
@@ -265,7 +278,7 @@ describe('AdminUsuariosComponent', () => {
       await harness.fixture.whenStable();
 
       expect(selos('Dra. Helena Martins')).toEqual(['Inativo']);
-      expect(acoes('Dra. Helena Martins')).toEqual(['Editar', 'Ativar', 'Excluir']);
+      expect(acoes('Dra. Helena Martins')).toEqual(['Editar', 'Horários', 'Ativar', 'Excluir']);
       expect(tela().querySelector('.usuarios__aviso[role="status"]')?.textContent).toBe('Conta de Dra. Helena Martins inativada.');
     });
 
@@ -293,7 +306,7 @@ describe('AdminUsuariosComponent', () => {
       controle.expectOne(`${API}/admin/users/6/inativar`).flush({ ...FERNANDA, is_active: false });
       await harness.fixture.whenStable();
 
-      expect(acoes('Dra. Fernanda Castro')).toEqual(['Editar', 'Ativar', 'Excluir']);
+      expect(acoes('Dra. Fernanda Castro')).toEqual(['Editar', 'Horários', 'Ativar', 'Excluir']);
     });
 
     it('409 do back aparece como alerta e a linha não muda', async () => {
@@ -394,7 +407,7 @@ describe('AdminUsuariosComponent', () => {
       expect(modal()).toBeNull();
       controle.expectOne(`${API}/admin/users/6/inativar`).flush({ ...FERNANDA, is_active: false });
       await harness.fixture.whenStable();
-      expect(selos('Dra. Fernanda Castro')).toEqual(['Inativo', 'Sem senha']);
+      expect(selos('Dra. Fernanda Castro')).toEqual(['Inativo', 'Sem senha', 'Sem horário']);
     });
 
     it('Cancelar fecha sem pedido e devolve o foco ao Excluir da linha', async () => {

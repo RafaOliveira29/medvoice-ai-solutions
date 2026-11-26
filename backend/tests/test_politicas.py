@@ -6,7 +6,7 @@ from typing import Optional, Union
 import pytest
 from app.exceptions import ForbiddenError, NotFoundError
 from app.models.consultation import Consultation
-from app.models.enums import Papel
+from app.models.enums import OrigemResultado, Papel
 from app.models.exam_request import ExamRequest
 from app.models.exam_result import ExamResult
 from app.models.prescription import Prescription
@@ -35,6 +35,7 @@ PRONTUARIO_DO_PACIENTE = 16
 OUTRO_PRONTUARIO = 17
 MEDICO_DONO = 1
 OUTRO_MEDICO = 2
+CONTA_DO_PACIENTE = 3
 
 def usuario(papel: Papel, patient_id: Optional[int] = None, user_id: int = MEDICO_DONO) -> CurrentUser:
     return CurrentUser(
@@ -94,8 +95,13 @@ def test_pedido_de_exame_segue_a_regra_de_leitura_da_consulta() -> None:
     with pytest.raises(ForbiddenError):
         assert_pode_ver_pedido(usuario(Papel.RECEPCIONISTA), pedido)
 
-def resultado_do_prontuario(enviado_por_user_id: int = MEDICO_DONO) -> ExamResult:
-    return ExamResult(paciente_id=PRONTUARIO_DO_PACIENTE, enviado_por_user_id=enviado_por_user_id)
+def resultado_do_prontuario(
+    enviado_por_user_id: int = MEDICO_DONO, origem: OrigemResultado = OrigemResultado.MEDICO
+) -> ExamResult:
+    return ExamResult(paciente_id=PRONTUARIO_DO_PACIENTE, enviado_por_user_id=enviado_por_user_id, origem=origem)
+
+def resultado_enviado_pelo_paciente() -> ExamResult:
+    return resultado_do_prontuario(enviado_por_user_id=CONTA_DO_PACIENTE, origem=OrigemResultado.PACIENTE)
 
 def test_resultado_de_exame_segue_a_regra_de_leitura_da_consulta() -> None:
     resultado = resultado_do_prontuario()
@@ -127,6 +133,19 @@ def test_quem_nao_e_medico_nunca_exclui_resultado_nem_o_que_enviou(papel: Papel)
     with pytest.raises(ForbiddenError):
         assert_pode_excluir_resultado(
             usuario(papel, patient_id=PRONTUARIO_DO_PACIENTE, user_id=MEDICO_DONO), resultado_do_prontuario()
+        )
+
+@pytest.mark.parametrize("medico", [MEDICO_DONO, OUTRO_MEDICO])
+def test_qualquer_medico_exclui_o_resultado_enviado_pelo_paciente(medico: int) -> None:
+    assert assert_pode_excluir_resultado(usuario(Papel.MEDICO, user_id=medico), resultado_enviado_pelo_paciente()) is None
+
+# a isenção é do médico: a própria conta do paciente, pela regra da equipe, continua recusada
+@pytest.mark.parametrize("papel", [Papel.RECEPCIONISTA, Papel.PACIENTE, Papel.ADMINISTRADOR])
+def test_so_o_medico_tem_a_isencao_do_resultado_enviado_pelo_paciente(papel: Papel) -> None:
+    with pytest.raises(ForbiddenError):
+        assert_pode_excluir_resultado(
+            usuario(papel, patient_id=PRONTUARIO_DO_PACIENTE, user_id=CONTA_DO_PACIENTE),
+            resultado_enviado_pelo_paciente(),
         )
 
 REGISTROS_EDITAVEIS = pytest.mark.parametrize(
