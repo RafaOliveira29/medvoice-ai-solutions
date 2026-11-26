@@ -401,6 +401,7 @@ describe('AgendaComponent', () => {
       'Paciente 2',
       'Paciente 3'
     ]);
+    expect(tela.querySelector('.semana__medico')).toBeNull();
     const quarta = Array.from(tela.querySelectorAll<HTMLButtonElement>('.semana__abrir'))[2];
     await clicar(quarta);
     controle.expectNone(req => req.url === `${API}/appointments`);
@@ -424,58 +425,105 @@ describe('AgendaComponent', () => {
     expect(tela.querySelector('app-faixa-de-dias')).toBeTruthy();
   });
 
-  it('a recepção aberta na Semana espera os médicos e entra no primeiro, sem "Todos os médicos"', async () => {
-    await abrirNaRota('recepcionista', '/agenda?visao=semana');
-    controle.expectNone(req => req.url === `${API}/appointments`);
-    expect(tela.querySelector('.agenda__estado')?.textContent?.trim()).toBe('Carregando a agenda...');
+  const DOIS_MEDICOS: Appointment[] = [
+    agendamento(1, 6, 9, 0),
+    agendamento(2, 6, 9, 0, { medico_id: 4, medico_nome: 'Dr. Paulo Lima', paciente_nome: 'Paciente 2' })
+  ];
 
-    controle.expectOne(`${API}/doctors`).flush(MEDICOS);
-    await fixture.whenStable();
+  function medicoSelecionado(): string {
+    return tela.querySelector<HTMLSelectElement>('.agenda__medico select')!.value;
+  }
+
+  function nomesDosMedicosDaSemana(): string[] {
+    return Array.from(tela.querySelectorAll('.semana__medico')).map(item => item.textContent?.trim() ?? '');
+  }
+
+  it('a recepção aberta na Semana pede todos os médicos sem esperar a lista e mostra o médico em cada item', async () => {
+    await abrirNaRota('recepcionista', '/agenda?visao=semana');
     const pedido = pedidoDaSemana(`${API}/appointments`);
 
-    expect(pedido.request.params.get('medico_id')).toBe('3');
-    await responder(pedido, SEMANA);
-    expect(opcoesDoMedico()).toEqual(['Dra. Helena Martins · Clínica Geral', 'Dr. Paulo Lima · Cardiologia']);
+    expect(pedido.request.params.has('medico_id')).toBe(false);
+    controle.expectOne(`${API}/doctors`).flush(MEDICOS);
+    await responder(pedido, DOIS_MEDICOS);
+
+    expect(opcoesDoMedico()).toEqual(['Todos os médicos', 'Dra. Helena Martins · Clínica Geral', 'Dr. Paulo Lima · Cardiologia']);
+    expect(medicoSelecionado()).toBe('');
+    const sexta = tela.querySelectorAll<HTMLElement>('app-agenda-semana .semana__dia')[4];
+    expect(Array.from(sexta.querySelectorAll('.semana__pessoa')).map(item => item.textContent?.trim())).toEqual(['Paciente 1', 'Paciente 2']);
+    expect(nomesDosMedicosDaSemana()).toEqual(['Dra. Helena Martins', 'Dr. Paulo Lima']);
+  });
+
+  it('trocar de visão nunca troca o médico: Todos continua em Todos e o escolhido continua escolhido', async () => {
+    abrir('recepcionista');
+    controle.expectOne(`${API}/doctors`).flush(MEDICOS);
+    const dia = pedidoDaSemana(`${API}/appointments`);
+    expect(dia.request.params.has('medico_id')).toBe(false);
+    await responder(dia, DOIS_MEDICOS);
+
+    await clicar(visoes()[1]);
+    controle.expectNone(req => req.url === `${API}/appointments`);
+    expect(medicoSelecionado()).toBe('');
+    expect(nomesDosMedicosDaSemana()).toEqual(['Dra. Helena Martins', 'Dr. Paulo Lima']);
+
+    await clicar(visoes()[2]);
+    const mes = pedidoDaSemana(`${API}/appointments`);
+    expect(periodoPedido(mes)).toEqual(['2026-11-01', '2026-11-30']);
+    expect(mes.request.params.has('medico_id')).toBe(false);
+    await responder(mes, []);
+    expect(medicoSelecionado()).toBe('');
+
+    const seletor = tela.querySelector<HTMLSelectElement>('.agenda__medico select')!;
+    seletor.value = '4';
+    seletor.dispatchEvent(new Event('change'));
+    const doMedico = pedidoDaSemana(`${API}/appointments`);
+    expect(doMedico.request.params.get('medico_id')).toBe('4');
+    await responder(doMedico, []);
+
+    await clicar(visoes()[1]);
+    const semanaDoMedico = pedidoDaSemana(`${API}/appointments`);
+    expect(semanaDoMedico.request.params.get('medico_id')).toBe('4');
+    await responder(semanaDoMedico, [DOIS_MEDICOS[1]]);
+    expect(medicoSelecionado()).toBe('4');
+    expect(tela.querySelectorAll('.semana__item')).toHaveLength(1);
+    expect(nomesDosMedicosDaSemana()).toEqual([]);
 
     await clicar(visoes()[0]);
     controle.expectNone(req => req.url === `${API}/appointments`);
-    expect(opcoesDoMedico()[0]).toBe('Todos os médicos');
-    expect(tela.querySelector<HTMLSelectElement>('.agenda__medico select')!.value).toBe('3');
+    expect(medicoSelecionado()).toBe('4');
   });
 
-  it('a recepção com "Todos os médicos" que passa para a Semana carrega a do primeiro médico', async () => {
-    abrir('recepcionista');
-    controle.expectOne(`${API}/doctors`).flush(MEDICOS);
-    await responder(pedidoDaSemana(`${API}/appointments`), SEMANA);
-
-    await clicar(visoes()[1]);
-    const pedido = pedidoDaSemana(`${API}/appointments`);
-
-    expect(pedido.request.params.get('medico_id')).toBe('3');
-    await responder(pedido, []);
-    expect(tela.querySelector('.semana__dia')).toBeTruthy();
-  });
-
-  it('a recepção sem médico cadastrado vê o aviso na Semana, sem pedir a agenda', async () => {
+  it('a recepção sem médico cadastrado vê a Semana de todos, sem aviso no lugar da agenda', async () => {
     await abrirNaRota('recepcionista', '/agenda?visao=semana');
     controle.expectOne(`${API}/doctors`).flush([]);
-    await fixture.whenStable();
+    const pedido = pedidoDaSemana(`${API}/appointments`);
 
-    controle.expectNone(req => req.url === `${API}/appointments`);
-    expect(tela.querySelector('.agenda__estado')?.textContent?.trim()).toBe('Nenhum médico cadastrado para mostrar a semana.');
+    expect(pedido.request.params.has('medico_id')).toBe(false);
+    await responder(pedido, []);
+    expect(opcoesDoMedico()).toEqual(['Todos os médicos']);
+    expect(tela.querySelectorAll('.semana__dia')).toHaveLength(7);
   });
 
-  it('se a lista de médicos falha na Semana, Tentar novamente pede os médicos e a semana', async () => {
+  it('se a lista de médicos falha, a Semana carrega mesmo assim, e o Tentar novamente da agenda pede os médicos de novo', async () => {
     await abrirNaRota('recepcionista', '/agenda?visao=semana');
     controle.expectOne(`${API}/doctors`).flush({ detail: 'Erro interno' }, { status: 500, statusText: 'Server Error' });
-    await fixture.whenStable();
+    await responder(pedidoDaSemana(`${API}/appointments`), DOIS_MEDICOS);
 
+    expect(opcoesDoMedico()).toEqual(['Todos os médicos']);
+    expect(nomesDosMedicosDaSemana()).toEqual(['Dra. Helena Martins', 'Dr. Paulo Lima']);
+    expect(botao('Tentar novamente')).toBeUndefined();
+
+    await clicar(tela.querySelector<HTMLButtonElement>('[aria-label="Próxima semana"]')!);
+    pedidoDaSemana(`${API}/appointments`).flush({ detail: 'Erro interno' }, { status: 500, statusText: 'Server Error' });
+    await fixture.whenStable();
     expect(tela.querySelector('.agenda__estado p')?.textContent).toBe('Não foi possível carregar a agenda.');
+
     await clicar(botao('Tentar novamente'));
     controle.expectOne(`${API}/doctors`).flush(MEDICOS);
-    await fixture.whenStable();
-
-    expect(pedidoDaSemana(`${API}/appointments`).request.params.get('medico_id')).toBe('3');
+    const denovo = pedidoDaSemana(`${API}/appointments`);
+    expect(periodoPedido(denovo)).toEqual(['2026-11-09', '2026-11-15']);
+    expect(denovo.request.params.has('medico_id')).toBe(false);
+    await responder(denovo, []);
+    expect(opcoesDoMedico()).toHaveLength(3);
   });
 
   it('o paciente abre na Dia, troca para a Semana sem novo pedido ao /me e vê com quem é cada consulta', async () => {
@@ -500,6 +548,7 @@ describe('AgendaComponent', () => {
       'Dra. Helena Martins',
       'Dra. Helena Martins'
     ]);
+    expect(tela.querySelector('.semana__medico')).toBeNull();
     expect(tela.querySelector('.agenda__dia')?.textContent).toBe('02/11 a 08/11');
     expect(urlAtual()).toBe('/agenda?visao=semana');
     expect(tela.querySelector('app-busca-de-paciente, .agenda__medico')).toBeNull();
@@ -1011,26 +1060,16 @@ describe('AgendaComponent', () => {
     });
   });
 
-  it('a recepção no Mês vê um médico por vez, e sem médico o aviso fala do mês', async () => {
+  it('a recepção no Mês, em Todos, soma no dia os agendamentos de todos os médicos', async () => {
     await abrirNaRota('recepcionista', '/agenda?visao=mes');
     controle.expectOne(`${API}/doctors`).flush(MEDICOS);
-    await fixture.whenStable();
     const pedido = pedidoDaSemana(`${API}/appointments`);
 
     expect(periodoPedido(pedido)).toEqual(['2026-11-01', '2026-11-30']);
-    expect(pedido.request.params.get('medico_id')).toBe('3');
-    await responder(pedido, []);
-    expect(opcoesDoMedico()).not.toContain('Todos os médicos');
-    fixture.destroy();
+    expect(pedido.request.params.has('medico_id')).toBe(false);
+    await responder(pedido, DOIS_MEDICOS);
 
-    fixture = TestBed.createComponent(AgendaComponent);
-    tela = fixture.nativeElement as HTMLElement;
-    fixture.componentInstance.visao.set('mes');
-    fixture.detectChanges();
-    controle.expectOne(`${API}/doctors`).flush([]);
-    await fixture.whenStable();
-
-    controle.expectNone(req => req.url === `${API}/appointments`);
-    expect(tela.querySelector('.agenda__estado')?.textContent?.trim()).toBe('Nenhum médico cadastrado para mostrar o mês.');
+    expect(medicoSelecionado()).toBe('');
+    expect(tela.querySelectorAll<HTMLElement>('.mes__grade .mes__dia')[5].getAttribute('aria-label')).toMatch(/^sex, 06\/11: 2 agendamentos/);
   });
 });

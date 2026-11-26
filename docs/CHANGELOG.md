@@ -5,6 +5,10 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ---
 
+## 2026-11-26
+
+- 🗓️ **Agenda da recepção com todos os médicos na Semana e no Mês.** O seletor **Médico** passa a ter "Todos os médicos" nas três visões, e trocar de visão não troca mais o médico escolhido (antes, a Semana e o Mês escolhiam sozinhos o primeiro médico, e os agendamentos dos outros sumiam sem aviso). Em Todos, cada item da Semana mostra o médico abaixo do paciente, e o Mês soma todos os médicos. Saem o aviso "Nenhum médico cadastrado para mostrar a semana/o mês." e a regra de um médico por vez. Docs 03, 04 e 05.
+
 ## 2026-11-25
 
 - 🖼️ **Telas do sistema.** Novo doc 10 com as 32 telas capturadas do sistema em funcionamento (backend real, banco de demonstração do `seed_demo.py`, contas fictícias), uma seção por papel e uma legenda curta por tela. As imagens ficam em `docs/telas/`, em 1440 px, mais uma seleção em 375 px (login, agenda do médico e da recepção, prontuário, laudo da IA e portal). README (índice).

@@ -45,7 +45,7 @@ import {
 } from '../../utils/data-local';
 import { ESTADO_DO_AGENDAR, estadoDaChegada } from '../../utils/volta-da-agenda';
 
-type Estado = 'carregando' | 'pronto' | 'sem-prontuario' | 'sem-medicos' | 'erro';
+type Estado = 'carregando' | 'pronto' | 'sem-prontuario' | 'erro';
 export type Visao = 'dia' | 'semana' | 'mes';
 
 interface OpcaoDeVisao {
@@ -135,7 +135,6 @@ export class AgendaComponent implements OnInit {
   visao = signal<Visao>(this.visaoPedida(this.rota.snapshot.queryParamMap));
   medicoId = signal<number | null>(null);
   medicos = signal<Medico[]>([]);
-  medicosProntos = signal<boolean>(false);
   medicosFalharam = signal<boolean>(false);
   estado = signal<Estado>('carregando');
   agendamentos = signal<Appointment[]>([]);
@@ -184,9 +183,7 @@ export class AgendaComponent implements OnInit {
     return visao === 'semana' ? intervaloDaSemana(this.diaSelecionado()) : this.rotuloDoDia();
   });
   readonly navegacao = computed(() => NAVEGACAO[this.visao()]);
-  readonly mensagemSemMedicos = computed(() => `Nenhum médico cadastrado para mostrar ${this.visao() === 'mes' ? 'o mês' : 'a semana'}.`);
-  // Semana e mês da recepção são de um médico só: somar agendas mostraria horários de pessoas diferentes como se fossem um.
-  readonly exigeMedico = computed(() => this.papel() === 'recepcionista' && this.visao() !== 'dia' && !this.listaDoPaciente());
+  readonly mostraMedicoNaSemana = computed(() => this.papel() === 'recepcionista' && this.medicoId() === null);
 
   readonly contagem = computed(() =>
     this.agendamentos()
@@ -245,7 +242,6 @@ export class AgendaComponent implements OnInit {
   }
 
   carregar(): void {
-    if (!this.escolherMedicoDaVisao()) return;
     const periodo = this.chaveDoPeriodo();
     this.carregamento?.unsubscribe();
     this.maisDoHistorico?.unsubscribe();
@@ -404,15 +400,10 @@ export class AgendaComponent implements OnInit {
     this.medicosService.listar()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: medicos => {
-          this.medicos.set(medicos);
-          this.medicosProntos.set(true);
-          if (this.exigeMedico() && this.medicoId() === null) this.carregar();
-        },
+        next: medicos => this.medicos.set(medicos),
         error: () => {
           this.medicos.set([]);
           this.medicosFalharam.set(true);
-          if (this.exigeMedico() && this.medicoId() === null) this.estado.set('erro');
         }
       });
   }
@@ -443,24 +434,7 @@ export class AgendaComponent implements OnInit {
       });
   }
 
-  private escolherMedicoDaVisao(): boolean {
-    if (!this.exigeMedico() || this.medicoId() !== null) return true;
-    const primeiro = this.medicos()[0];
-    if (primeiro !== undefined) {
-      this.medicoId.set(primeiro.id);
-      return true;
-    }
-    this.carregamento?.unsubscribe();
-    this.periodoCarregado = null;
-    this.estado.set(this.medicosFalharam() ? 'erro' : this.medicosProntos() ? 'sem-medicos' : 'carregando');
-    return false;
-  }
-
   private recarregarSeMudou(): void {
-    if (this.exigeMedico() && this.medicoId() === null) {
-      this.carregar();
-      return;
-    }
     if (this.chaveDoPeriodo() !== this.periodoCarregado) this.carregar();
   }
 

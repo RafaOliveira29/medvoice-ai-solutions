@@ -63,9 +63,7 @@
       <label class="agenda__filtro agenda__medico">
         <span>Médico</span>
         <select (change)="aoEscolherMedico($event)">
-          @if (!exigeMedico()) {
-            <option value="" [selected]="medicoId() === null">Todos os médicos</option>
-          }
+          <option value="" [selected]="medicoId() === null">Todos os médicos</option>
           <option *ngFor="let medico of medicos()" [value]="medico.id" [selected]="medico.id === medicoId()">
             {{ medico.name }} · {{ medico.specialty_nome }}
           </option>
@@ -119,10 +117,6 @@
       <p class="mv-cartao agenda__estado" role="alert">{{ mensagemSemProntuario }}</p>
     }
 
-    @case ('sem-medicos') {
-      <p class="mv-cartao agenda__estado" role="status">{{ mensagemSemMedicos() }}</p>
-    }
-
     @case ('erro') {
       <div class="mv-cartao agenda__estado" role="alert">
         <p>Não foi possível carregar a agenda.</p>
@@ -172,6 +166,7 @@
             [hoje]="hoje()"
             [selecionado]="diaSelecionado()"
             [pessoa]="pessoaDaSemana()"
+            [comMedico]="mostraMedicoNaSemana()"
             (escolher)="mostrarDia($event)"></app-agenda-semana>
         } @else {
           <app-agenda-mes
