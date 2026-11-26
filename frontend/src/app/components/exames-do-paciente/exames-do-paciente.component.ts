@@ -112,6 +112,10 @@ export class ExamesDoPacienteComponent implements OnInit {
     return resultado.enviado_pelo_paciente ? 'Enviado pelo paciente' : `Anexado por ${resultado.enviado_por_nome}`;
   }
 
+  podeExcluir(resultado: ExamResult): boolean {
+    return resultado.enviado_por_mim || resultado.enviado_pelo_paciente;
+  }
+
   tamanho(resultado: ExamResult): string {
     return tamanhoLegivel(resultado.tamanho_bytes);
   }

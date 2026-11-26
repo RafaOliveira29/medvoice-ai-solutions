@@ -7,6 +7,7 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ## 2026-11-26
 
+- 🗑️ **Excluir nas telas do resultado enviado pelo paciente.** Em Meus exames, o paciente vê **Excluir** em todo resultado que enviou, também no ligado a um exame do pedido, que volta a "Aguardando resultado" depois da exclusão; o anexado pela clínica segue sem o botão. Na aba Exames do perfil, o médico vê **Excluir** no que anexou e em todo resultado enviado pelo paciente; o anexado por outro médico segue sem o botão. Docs 04 (as telas Meus exames e aba Exames) e 05 (as mutações das telas) atualizados.
 - 🗑️ **Exclusão do resultado de exame enviado pelo paciente.** O paciente exclui pelo portal (`DELETE /me/exam-results/{id}`) tudo o que ele mesmo enviou, avulso ou ligado a um exame do pedido; sai o 409 do ligado a exame, e o anexado pela clínica segue 409. Pela equipe (`DELETE /exam-results/{id}`), o médico exclui o que anexou e qualquer resultado enviado pelo paciente; o anexado por outro médico segue 404, e recepção, paciente e administrador seguem 403 (`assert_pode_excluir_resultado`). Excluir o resultado ligado devolve o exame a "sem resultado" sem tocar no pedido, porque o estado é derivado. O PDF continua saindo do disco só depois do commit, agora com teste da falha do banco. Docs 02, 04, 05 e 07 atualizados.
 
 ## 2026-11-25

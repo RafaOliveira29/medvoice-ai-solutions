@@ -152,11 +152,26 @@ describe('ExamesDoPacienteComponent', () => {
     expect(todos('.resultados--avulsos .resultado__nome').map(e => e.textContent)).toEqual(['Hemograma completo']);
   });
 
-  it('Excluir só aparece no resultado enviado por quem está vendo', () => {
-    carregar();
+  it('Excluir aparece no resultado que o médico anexou e no enviado pelo paciente, nunca no anexado por outro médico', () => {
+    const DE_OUTRO_MEDICO = resultado({ id: 3, titulo: 'Ecocardiograma', enviado_por_nome: 'Renata Alves', enviado_por_mim: false });
+    const DO_PACIENTE_NO_EXAME = resultado({
+      id: 4,
+      exam_request_item_id: 102,
+      nome_original: 'ferritina.pdf',
+      enviado_pelo_paciente: true,
+      enviado_por_nome: 'Maria Conceição',
+      enviado_por_mim: false
+    });
+    const DE_OUTRO_NO_EXAME = resultado({ id: 5, exam_request_item_id: 102, nome_original: 'ferritina-outro.pdf', enviado_por_nome: 'Renata Alves', enviado_por_mim: false });
+    carregar([PEDIDO], [DO_HEMOGRAMA, DO_PACIENTE, DE_OUTRO_MEDICO, DO_PACIENTE_NO_EXAME, DE_OUTRO_NO_EXAME]);
 
-    expect(todos('.pedido .resultado__excluir')).toHaveLength(1);
-    expect(todos('.resultados--avulsos .resultado__excluir')).toHaveLength(0);
+    expect(todos('.resultado__excluir').map(botao => botao.getAttribute('aria-label'))).toEqual([
+      'Excluir hemo.pdf',
+      'Excluir ferritina.pdf',
+      'Excluir Raio X do tórax'
+    ]);
+    expect(todos('.resultado__nome').map(nome => nome.textContent)).toContain('ferritina-outro.pdf');
+    expect(todos('.resultado__nome').map(nome => nome.textContent)).toContain('Ecocardiograma');
   });
 
   it('sem pedidos nem resultados, explica as duas seções vazias', () => {
