@@ -12,8 +12,22 @@ export interface AdminUser {
   duracao_consulta_min: number | null;
   is_active: boolean;
   tem_senha: boolean;
+  sem_horario: boolean;
   created_at: string;
 }
+
+export interface JanelaDeAtendimento {
+  dia_semana: number;
+  hora_inicio: string;
+  hora_fim: string;
+}
+
+export interface HorariosDoMedico {
+  duracao_consulta_min: number;
+  janelas: JanelaDeAtendimento[];
+}
+
+export const DIAS_DA_SEMANA: readonly string[] = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'];
 
 export interface ContasDoPapel {
   role: Papel;

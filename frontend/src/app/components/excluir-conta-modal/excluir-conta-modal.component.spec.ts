@@ -10,7 +10,7 @@ const API = environment.apiUrl;
 function contaDeExemplo(alteracoes: Partial<AdminUser> = {}): AdminUser {
   return {
     id: 6, name: 'Bruno Teixeira', email: 'bruno.teixeira@exemplo.test', role: 'recepcionista', specialty: null, specialty_nome: null, crm: null,
-    duracao_consulta_min: null, is_active: true, tem_senha: true, created_at: '2026-09-01T12:00:00Z', ...alteracoes
+    duracao_consulta_min: null, is_active: true, tem_senha: true, sem_horario: false, created_at: '2026-09-01T12:00:00Z', ...alteracoes
   };
 }
 
@@ -201,6 +201,49 @@ describe('ExcluirContaModalComponent', () => {
       expect(rotulosDosBotoes()).toEqual(['Cancelar']);
       expect(tela().textContent).toContain('A conta já está inativa');
       expect(document.activeElement).toBe(botao('Cancelar'));
+    });
+
+    async function recusarPorRegistros(conta: AdminUser): Promise<void> {
+      await abrir(conta);
+      await irParaConfirmacao();
+      await digitar(conta.email);
+      botao('Excluir')!.click();
+      pedidoDeExclusao().flush({ detail: 'A conta tem registros no sistema e não pode ser excluída. Inative a conta.' }, { status: 409, statusText: 'Conflict' });
+      await fixture.whenStable();
+    }
+
+    function dicaDaGrade(): string | undefined {
+      return tela().querySelector('.excluir__dica-grade')?.textContent?.trim();
+    }
+
+    const MEDICO = { role: 'medico', specialty: 'pediatria', crm: '345678-SP', duracao_consulta_min: 30 } as const;
+
+    it('409 de médico com grade de horários dá a dica de salvar a grade vazia', async () => {
+      await recusarPorRegistros(contaDeExemplo({ ...MEDICO, sem_horario: false }));
+
+      expect(dicaDaGrade()).toBe('Se o único registro for a grade de horários, salve a grade vazia em Horários de atendimento e tente de novo.');
+    });
+
+    it.each([
+      ['médico sem grade', { ...MEDICO, sem_horario: true }],
+      ['recepção', { role: 'recepcionista', sem_horario: false }]
+    ] as const)('409 de %s não dá a dica da grade', async (_caso, alteracoes) => {
+      await recusarPorRegistros(contaDeExemplo(alteracoes));
+
+      expect(tela().querySelector('.excluir__erro')?.textContent).toContain('Inative a conta');
+      expect(dicaDaGrade()).toBeUndefined();
+    });
+
+    it('médico com grade só vê a dica depois do 409', async () => {
+      await abrir(contaDeExemplo({ ...MEDICO, sem_horario: false }));
+      await irParaConfirmacao();
+      await digitar('bruno.teixeira@exemplo.test');
+
+      expect(dicaDaGrade()).toBeUndefined();
+      botao('Excluir')!.click();
+      pedidoDeExclusao().flush({ detail: 'Para excluir, confirme digitando o e-mail da conta.' }, { status: 400, statusText: 'Bad Request' });
+      await fixture.whenStable();
+      expect(dicaDaGrade()).toBeUndefined();
     });
 
     it('enquanto exclui, os botões ficam desabilitados e um segundo clique não manda outro pedido', async () => {
