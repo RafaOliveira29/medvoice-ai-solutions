@@ -4,7 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideRouter } from '@angular/router';
 import { AdminService } from './admin.service';
 import { authInterceptor } from '../interceptors/auth.interceptor';
-import { AdminUser, LinkDeSenha, Painel } from '../models/admin.model';
+import { AdminUser, HorariosDoMedico, LinkDeSenha, Painel } from '../models/admin.model';
 import { UsuarioSessao } from '../models/auth.model';
 import { EspecialidadeCadastrada } from '../models/specialty.model';
 import { environment } from '../../environments/environment';
@@ -66,7 +66,7 @@ describe('AdminService', () => {
 
     const CONTA: AdminUser = {
       id: 6, name: 'Dra. Fernanda Castro', email: 'fernanda@exemplo.test', role: 'medico', specialty: 'pediatria', specialty_nome: 'Pediatria', crm: '345678-SP',
-      duracao_consulta_min: 20, is_active: true, tem_senha: false, created_at: '2026-11-10T12:00:00Z'
+      duracao_consulta_min: 20, is_active: true, tem_senha: false, sem_horario: true, created_at: '2026-11-10T12:00:00Z'
     };
 
     it('lista sem filtro quando o papel e a situação são "todos"', () => {
@@ -155,6 +155,48 @@ describe('AdminService', () => {
 
       expect(pedido.request.method).toBe('POST');
       expect(recebido?.email_mascarado).toBe('fe***@exemplo.test');
+    });
+
+    it('lê os horários de atendimento com GET no /admin/users/{id}/horarios', () => {
+      const grade: HorariosDoMedico = { duracao_consulta_min: 30, janelas: [{ dia_semana: 0, hora_inicio: '08:00:00', hora_fim: '12:00:00' }] };
+      let recebida: HorariosDoMedico | undefined;
+      servico.verHorarios(6).subscribe(resposta => (recebida = resposta));
+      const pedido = controle.expectOne(`${API}/admin/users/6/horarios`);
+      pedido.flush(grade);
+
+      expect(pedido.request.method).toBe('GET');
+      expect(recebida).toEqual(grade);
+    });
+
+    it('salva os horários com PUT e manda as horas sempre em HH:MM, mesmo as que vieram com segundos', () => {
+      servico
+        .definirHorarios(6, {
+          duracao_consulta_min: 40,
+          janelas: [
+            { dia_semana: 0, hora_inicio: '08:00:00', hora_fim: '12:00:00' },
+            { dia_semana: 2, hora_inicio: '13:30', hora_fim: '18:00' }
+          ]
+        })
+        .subscribe();
+      const pedido = controle.expectOne(`${API}/admin/users/6/horarios`);
+      pedido.flush({ duracao_consulta_min: 40, janelas: [] });
+
+      expect(pedido.request.method).toBe('PUT');
+      expect(pedido.request.body).toEqual({
+        duracao_consulta_min: 40,
+        janelas: [
+          { dia_semana: 0, hora_inicio: '08:00', hora_fim: '12:00' },
+          { dia_semana: 2, hora_inicio: '13:30', hora_fim: '18:00' }
+        ]
+      });
+    });
+
+    it('salva a grade vazia, que deixa o médico sem horário', () => {
+      servico.definirHorarios(6, { duracao_consulta_min: 30, janelas: [] }).subscribe();
+      const pedido = controle.expectOne(`${API}/admin/users/6/horarios`);
+      pedido.flush({ duracao_consulta_min: 30, janelas: [] });
+
+      expect(pedido.request.body).toEqual({ duracao_consulta_min: 30, janelas: [] });
     });
   });
 

@@ -30,7 +30,7 @@ const ADMINISTRADOR: UsuarioSessao = { id: 9, name: 'Ana Gestora', email: 'gesto
 function conta(alteracoes: Partial<AdminUser> = {}): AdminUser {
   return {
     id: 6, name: 'Dra. Fernanda Castro', email: 'fernanda@exemplo.test', role: 'medico', specialty: 'pediatria', specialty_nome: 'Pediatria', crm: '345678-SP',
-    duracao_consulta_min: 20, is_active: true, tem_senha: false, created_at: '2026-11-10T12:00:00Z', ...alteracoes
+    duracao_consulta_min: 20, is_active: true, tem_senha: false, sem_horario: false, created_at: '2026-11-10T12:00:00Z', ...alteracoes
   };
 }
 

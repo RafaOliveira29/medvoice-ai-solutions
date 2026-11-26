@@ -8,12 +8,14 @@ from app.exceptions import BusinessRuleError, InvalidDataError, NotFoundError
 from app.models.enums import Papel, StatusAgendamento, StatusConsulta, TipoToken
 from app.models.user import User
 from app.repositories.auth_token import AuthTokenRepository
+from app.repositories.doctor_schedule import DoctorScheduleRepository
 from app.repositories.painel import PainelRepository
 from app.repositories.specialty import SpecialtyRepository
 from app.repositories.user import UserRepository
 from app.schemas.access import AccessLinkResponse
 from app.schemas.admin import AdminUserCreate, AdminUserUpdate, ContasDoPapel, FichasDePaciente, PainelResponse
 from app.schemas.auth import CurrentUser
+from app.schemas.horarios import HorariosDoMedico, JanelaDeAtendimento
 from app.services.access import resultado_do_envio
 from app.services.auth_token import MENSAGEM_USUARIO_NAO_ENCONTRADO, AuthTokenService, LimiteDeLinksAtingido
 from app.services.email import get_email_service
@@ -27,6 +29,7 @@ INDICE_DO_EMAIL = "uq_users_email_lower"
 INDICE_DO_CRM = "uq_users_crm"
 FK_DA_ESPECIALIDADE = "fk_users_specialty"
 CAMPOS_QUE_ACEITAM_NULO = frozenset({"specialty", "crm"})
+MAXIMO_DE_JANELAS = 42
 
 MENSAGEM_SO_EQUIPE = "O administrador cria, edita e exclui só contas de médico e de recepção."
 MENSAGEM_CONTA_DE_ADMINISTRADOR = "Contas de administrador, inclusive a sua, não são alteradas por aqui."
@@ -41,6 +44,12 @@ MENSAGEM_JA_TEM_SENHA = "Esta conta já criou a senha. Se ela foi esquecida, use
 MENSAGEM_CONTA_INATIVA = "A conta está inativa. Ative a conta antes de enviar o link."
 MENSAGEM_LIMITE_DE_LINKS = "Muitos links enviados para esta conta na última hora. Tente mais tarde."
 ASSUNTO_DA_CONTA_NOVA = "MedVoice: crie a sua senha"
+MENSAGEM_SO_MEDICO_TEM_HORARIOS = "Só a conta de médico tem horários de atendimento."
+MENSAGEM_JANELAS_DEMAIS = f"Cadastre no máximo {MAXIMO_DE_JANELAS} horários de atendimento."
+MENSAGEM_DIA_DA_SEMANA = "O dia da semana vai de 0 (segunda-feira) a 6 (domingo)."
+MENSAGEM_HORA_EM_MINUTOS = "Informe os horários só com hora e minutos (HH:MM)."
+MENSAGEM_INICIO_DEPOIS_DO_FIM = "O horário de início precisa ser antes do horário de fim."
+MENSAGEM_HORARIOS_SOBREPOSTOS = "Os horários de um mesmo dia não podem se sobrepor."
 
 def mensagem_especialidade_inativa(nome: str) -> str:
     return f"A especialidade {nome} está inativa. Ative a especialidade {nome} antes."
@@ -62,6 +71,7 @@ class AdminService:
         self.tokens = AuthTokenService(db)
         self.links = AuthTokenRepository(db)
         self.especialidades = SpecialtyRepository(db)
+        self.horarios = DoctorScheduleRepository(db)
 
     def listar(self, usuario: CurrentUser, role: Optional[Papel], ativo: Optional[bool]) -> list[User]:
         assert_pode_gerenciar_contas(usuario)
@@ -156,6 +166,26 @@ class AdminService:
             envio=resultado_do_envio(servico_de_email, entregue),
         )
 
+    def ver_horarios(self, user_id: int, usuario: CurrentUser) -> HorariosDoMedico:
+        assert_pode_gerenciar_contas(usuario)
+        return self._horarios(_exigir_medico(self._existente(self.users.get_by_id(user_id))))
+
+    def definir_horarios(self, user_id: int, dados: HorariosDoMedico, usuario: CurrentUser) -> HorariosDoMedico:
+        assert_pode_gerenciar_contas(usuario)
+        medico = _exigir_medico(self._existente(self.users.get_by_id_para_atualizar(user_id)))
+        janelas = _janelas_validas(dados.janelas)
+        # apagar e gravar na mesma transação: um erro no meio desfaz tudo, e a grade antiga continua inteira
+        self.horarios.substituir(medico.id, janelas)
+        self.users.alterar(medico, {"duracao_consulta_min": dados.duracao_consulta_min})
+        self.users.confirmar()
+        return self._horarios(medico)
+
+    def _horarios(self, medico: User) -> HorariosDoMedico:
+        return HorariosDoMedico(
+            duracao_consulta_min=medico.duracao_consulta_min,
+            janelas=[JanelaDeAtendimento.model_validate(janela) for janela in self.horarios.janelas_do_medico(medico.id)],
+        )
+
     def painel(self, usuario: CurrentUser) -> PainelResponse:
         assert_pode_gerenciar_contas(usuario)
         painel = PainelRepository(self.users.db)
@@ -245,6 +275,30 @@ def _exigir_campos_do_papel(role: Papel, specialty: Optional[str], crm: Optional
         raise InvalidDataError(MENSAGEM_MEDICO_SEM_CRM)
     if role is not Papel.MEDICO and (specialty is not None or crm is not None):
         raise InvalidDataError(MENSAGEM_CRM_FORA_DO_MEDICO)
+
+def _exigir_medico(conta: User) -> User:
+    if conta.role is Papel.ADMINISTRADOR:
+        raise BusinessRuleError(MENSAGEM_CONTA_DE_ADMINISTRADOR)
+    if conta.role is not Papel.MEDICO:
+        raise BusinessRuleError(MENSAGEM_SO_MEDICO_TEM_HORARIOS)
+    return conta
+
+def _janelas_validas(janelas: list[JanelaDeAtendimento]) -> list[tuple[int, time, time]]:
+    if len(janelas) > MAXIMO_DE_JANELAS:
+        raise InvalidDataError(MENSAGEM_JANELAS_DEMAIS)
+    for janela in janelas:
+        if not 0 <= janela.dia_semana <= 6:
+            raise InvalidDataError(MENSAGEM_DIA_DA_SEMANA)
+        if any(hora.second or hora.microsecond or hora.tzinfo is not None for hora in (janela.hora_inicio, janela.hora_fim)):
+            raise InvalidDataError(MENSAGEM_HORA_EM_MINUTOS)
+        if janela.hora_inicio >= janela.hora_fim:
+            raise InvalidDataError(MENSAGEM_INICIO_DEPOIS_DO_FIM)
+    ordenadas = sorted((janela.dia_semana, janela.hora_inicio, janela.hora_fim) for janela in janelas)
+    # encostar (12:00 a 12:00) não é sobrepor: o último horário de um turno termina quando o seguinte começa
+    for (dia, _, fim), (proximo_dia, proximo_inicio, _) in zip(ordenadas, ordenadas[1:]):
+        if dia == proximo_dia and proximo_inicio < fim:
+            raise InvalidDataError(MENSAGEM_HORARIOS_SOBREPOSTOS)
+    return ordenadas
 
 def _contas_do_papel(role: Papel, ativas: int, inativas: int, sem_senha: int) -> ContasDoPapel:
     return ContasDoPapel(role=role, ativas=ativas, inativas=inativas, sem_senha=sem_senha)

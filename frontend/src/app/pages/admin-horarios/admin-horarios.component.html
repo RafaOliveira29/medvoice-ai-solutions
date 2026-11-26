@@ -1,0 +1,137 @@
+<div class="horarios">
+  <a routerLink="/admin/usuarios" class="mv-voltar horarios__voltar">
+    <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+    Voltar para usuários
+  </a>
+
+  <header class="mv-cabecalho-pagina">
+    <div>
+      <h1>Horários de atendimento</h1>
+      <p class="mv-cabecalho-pagina__subtitulo">
+        @if (conta(); as atual) {
+          <strong class="horarios__medico">{{ atual.name }}</strong> ·
+        }
+        Os dias, os turnos e a duração da consulta. A agenda só oferece horários livres dentro destes turnos.
+      </p>
+    </div>
+  </header>
+
+  @switch (estado()) {
+    @case ('carregando') {
+      <div class="mv-estado" role="status">
+        <div class="mv-carregador"></div>
+        <p>Carregando os horários...</p>
+      </div>
+    }
+
+    @case ('erro') {
+      <div class="mv-estado" role="alert">
+        <h3>{{ erroAoCarregar() }}</h3>
+        <button type="button" class="mv-botao mv-botao--secundario" (click)="carregar()">Tentar novamente</button>
+      </div>
+    }
+
+    @case ('fora-do-painel') {
+      <div class="mv-aviso mv-aviso--info horarios__fora" role="status">Só a conta de médico tem horários de atendimento.</div>
+    }
+
+    @case ('pronto') {
+      <form class="horarios__form" (submit)="salvar($event)" novalidate>
+        <section class="mv-cartao horarios__duracao" aria-labelledby="horarios-duracao-titulo">
+          <h2 id="horarios-duracao-titulo">Consulta</h2>
+          <div class="horarios__campo">
+            <label for="horarios-duracao">Duração da consulta (minutos)</label>
+            <input
+              #campoDuracao
+              id="horarios-duracao"
+              type="number"
+              inputmode="numeric"
+              min="10"
+              max="240"
+              step="1"
+              [value]="duracao() ?? ''"
+              [disabled]="salvando()"
+              [class.is-invalid]="!duracaoOk()"
+              [attr.aria-invalid]="!duracaoOk()"
+              aria-describedby="horarios-duracao-dica"
+              (input)="alterarDuracao(campoDuracao.value)" />
+            <p id="horarios-duracao-dica" class="horarios__dica" [class.horarios__erro-campo]="!duracaoOk()">De 10 a 240 minutos, um número inteiro. Cada horário livre da agenda tem este tamanho.</p>
+          </div>
+        </section>
+
+        @if (totalDeTurnos() === 0) {
+          <p class="mv-aviso horarios__vazia" role="status">Sem nenhum turno, o médico fica sem horário livre na agenda.</p>
+        }
+
+        @for (turnos of dias(); track $index; let dia = $index) {
+          <fieldset class="mv-cartao horarios__dia" [disabled]="salvando()">
+            <legend class="horarios__nome-do-dia">{{ nomesDosDias[dia] }}</legend>
+            @if (turnos.length === 0) {
+              <p class="horarios__sem-turno">Sem atendimento.</p>
+            }
+            @for (turno of turnos; track turno.id; let i = $index) {
+              <div class="horarios__turno">
+                <div class="horarios__campo">
+                  <label [for]="'turno-' + turno.id + '-inicio'">Início<span class="horarios__so-leitor"> do {{ rotuloDoTurno(dia, i) }}</span></label>
+                  <input
+                    #campoInicio
+                    [id]="'turno-' + turno.id + '-inicio'"
+                    type="time"
+                    [value]="turno.inicio"
+                    [class.is-invalid]="horaInvalida(turno.inicio)"
+                    [attr.aria-invalid]="horaInvalida(turno.inicio)"
+                    [attr.aria-describedby]="curtos().has(turno.id) ? 'turno-' + turno.id + '-aviso' : null"
+                    (input)="alterarHora(dia, turno.id, 'inicio', campoInicio.value)" />
+                </div>
+                <div class="horarios__campo">
+                  <label [for]="'turno-' + turno.id + '-fim'">Fim<span class="horarios__so-leitor"> do {{ rotuloDoTurno(dia, i) }}</span></label>
+                  <input
+                    #campoFim
+                    [id]="'turno-' + turno.id + '-fim'"
+                    type="time"
+                    [value]="turno.fim"
+                    [class.is-invalid]="horaInvalida(turno.fim)"
+                    [attr.aria-invalid]="horaInvalida(turno.fim)"
+                    [attr.aria-describedby]="curtos().has(turno.id) ? 'turno-' + turno.id + '-aviso' : null"
+                    (input)="alterarHora(dia, turno.id, 'fim', campoFim.value)" />
+                </div>
+                <button type="button" class="mv-botao mv-botao--contorno horarios__remover" (click)="removerTurno(dia, turno.id)">Remover<span class="horarios__so-leitor"> {{ rotuloDoTurno(dia, i) }}</span></button>
+                @if (curtos().has(turno.id)) {
+                  <p [id]="'turno-' + turno.id + '-aviso'" class="horarios__aviso-turno">Este turno é menor que a duração da consulta e não gera nenhum horário.</p>
+                }
+                @if (horaInvalida(turno.inicio) || horaInvalida(turno.fim)) {
+                  <p class="horarios__erro-campo horarios__turno-incompleto">Preencha o início e o fim do turno.</p>
+                }
+              </div>
+            }
+            <button
+              type="button"
+              class="mv-botao mv-botao--texto horarios__adicionar"
+              [disabled]="proximos()[dia] === null"
+              (click)="adicionarTurno(dia)">
+              <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+              Adicionar turno<span class="horarios__so-leitor"> de {{ nomesDosDias[dia].toLowerCase() }}</span>
+            </button>
+          </fieldset>
+        }
+
+        @if (curtos().size > 0) {
+          <p class="mv-aviso horarios__resumo-curtos" role="status">
+            {{ curtos().size === 1 ? 'Um turno é menor que a duração da consulta e não gera horário.' : curtos().size + ' turnos são menores que a duração da consulta e não geram horário.' }}
+          </p>
+        }
+        @if (erro()) {
+          <div class="mv-aviso mv-aviso--perigo horarios__erro" role="alert">{{ erro() }}</div>
+        }
+        @if (salvo()) {
+          <div class="mv-aviso mv-aviso--sucesso horarios__salvo" role="status">Horários salvos.</div>
+        }
+
+        <div class="horarios__acoes">
+          <a routerLink="/admin/usuarios" class="mv-botao mv-botao--contorno">Cancelar</a>
+          <button type="submit" class="mv-botao mv-botao--primario horarios__salvar" [disabled]="salvando()">{{ salvando() ? 'Salvando...' : 'Salvar horários' }}</button>
+        </div>
+      </form>
+    }
+  }
+</div>

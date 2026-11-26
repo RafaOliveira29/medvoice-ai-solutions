@@ -33,7 +33,7 @@ from tests.test_politicas import usuario
 
 ENDERECO_DO_FRONT = "http://front.teste:4200"
 CAMPOS_DA_RESPOSTA = {
-    "id", "name", "email", "role", "specialty", "specialty_nome", "crm", "duracao_consulta_min", "is_active", "tem_senha", "created_at",
+    "id", "name", "email", "role", "specialty", "specialty_nome", "crm", "duracao_consulta_min", "is_active", "tem_senha", "sem_horario", "created_at",
 }
 NOVO_MEDICO = {
     "name": "Dr. Paulo Lima", "email": "Paulo.Lima@Clinica.com ", "role": "medico",
