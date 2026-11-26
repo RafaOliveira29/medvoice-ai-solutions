@@ -1,6 +1,6 @@
 # 04 — Fluxo Ponta a Ponta
 
-**Última atualização:** 2026-11-25
+**Última atualização:** 2026-11-26
 
 Acompanhando uma consulta do começo ao fim, com o arquivo responsável por cada etapa.
 
@@ -192,18 +192,19 @@ Feito o exame, o resultado volta ao prontuário em PDF: o médico anexa, ou o pa
 | `GET /patients/{id}/exam-results` | médico | — | **200** a lista, do mais recente ao mais antigo, de quem quer que tenha enviado · **404** |
 | `GET /exam-results/{id}` | médico | — | **200** no mesmo formato · **404** |
 | `GET /exam-results/{id}/arquivo` | médico | — | **200** o PDF · **404** |
-| `DELETE /exam-results/{id}` | médico que enviou | — | **204** · **404** |
+| `DELETE /exam-results/{id}` | médico que enviou; no enviado pelo paciente, qualquer médico | — | **204** · **404** (anexado por outro médico ou inexistente) |
 | `GET /exam-results/busca` | médico | `termo`, `paciente_id`?, `limit`?, `offset`? | **200** `{"total", "resultados": [{"exam_result_id", "paciente_id", "paciente_nome", "data", "titulo", "exame_descricao", "enviado_pelo_paciente", "trecho"}]}` · **422** |
 | `GET /me/exam-results` | paciente | — | **200** os do próprio prontuário, sem `paciente_id`, `enviado_por_nome` e `enviado_por_mim` |
 | `POST /me/exam-results` | paciente | multipart, como o do médico | **201** no formato do portal · **400** · **413** · **422** |
 | `GET /me/exam-results/{id}/arquivo` | paciente | — | **200** o PDF · **404** |
-| `DELETE /me/exam-results/{id}` | paciente | — | **204** · **404** (de outro paciente ou inexistente) · **409** (anexado pela clínica ou ligado a exame) |
+| `DELETE /me/exam-results/{id}` | paciente | — | **204** · **404** (de outro paciente ou inexistente) · **409** (anexado pela clínica) |
 
 - **PDF conferido pelos bytes, antes de tocar o disco:** primeiro o tamanho (acima de `MAX_UPLOAD_DOCUMENTO_BYTES`, 10 MB por padrão, **413**), depois a assinatura `%PDF-` (senão **400** `"O arquivo não é um PDF."`) e por fim a leitura do arquivo (ilegível, **400** `"O arquivo não é um PDF válido."`). O nome e o tipo declarados não contam. Só então o arquivo é gravado, com nome sorteado, em `UPLOAD_DIR_DOCUMENTOS`; se a gravação no banco falhar, o arquivo é apagado. Recusa nenhuma deixa arquivo no disco.
 - **O texto do PDF:** extraído na hora do envio (até 50 páginas e 100.000 caracteres) e guardado para a busca; ele nunca sai em resposta nenhuma. `tem_texto: false` é o PDF só com imagem (exame escaneado): ele fica no prontuário e baixa normalmente, mas não aparece na busca.
 - **Ligado a um exame do pedido, se quiser:** `exam_request_item_id` aponta um exame de um pedido do **mesmo** paciente; inexistente ou de outro paciente, **400** (`"O exame informado não existe."`, `"O exame informado é de outro paciente."` — para o paciente, as duas situações dão a primeira mensagem, para ele não descobrir exame de outro prontuário). Um exame pode ter vários resultados. Com resultado ligado, o exame não sai do pedido no `PUT` e o pedido não é excluído (**409**).
-- **Enviado pelo paciente:** aparece na hora para todos os médicos, com `enviado_pelo_paciente: true` (o selo da tela). Nenhum médico o exclui. O paciente exclui pelo portal (`DELETE /me/exam-results/{id}`, **204**) só o que **ele** enviou **sem** ligar a um exame — o PDF avulso mandado por engano: o registro e o arquivo somem, também da ficha que o médico vê. O anexado pela clínica responde **409** "Este resultado foi anexado pela clínica e fica no prontuário."; o ligado a um exame do pedido, **409** "Este resultado está ligado a um exame do pedido e não pode ser excluído."; o de outro paciente, o mesmo **404** do inexistente.
-- **Quem exclui:** só o médico que enviou; outro médico recebe **404** `{"detail": "Resultado de exame não encontrado"}`, a mesma resposta de um id que não existe. `enviado_por_mim` (só na resposta da equipe) diz à tela quando mostrar o botão. A exclusão apaga a linha e o arquivo.
+- **Enviado pelo paciente:** aparece na hora para todos os médicos, com `enviado_pelo_paciente: true` (o selo da tela). Qualquer médico o exclui (`DELETE /exam-results/{id}`), porque o PDF mandado pelo paciente pode chegar errado. O paciente exclui pelo portal (`DELETE /me/exam-results/{id}`, **204**) tudo o que **ele** enviou, avulso ou ligado a um exame do pedido: o registro e o arquivo somem, também da ficha que o médico vê. O anexado pela clínica, avulso ou ligado, responde **409** "Este resultado foi anexado pela clínica e fica no prontuário."; o de outro paciente, o mesmo **404** do inexistente.
+- **Quem exclui pela equipe:** o médico que enviou e, no enviado pelo paciente, qualquer médico; o anexado por outro médico dá **404** `{"detail": "Resultado de exame não encontrado"}`, a mesma resposta de um id que não existe. Recepção, paciente e administrador recebem **403** nessa rota. `enviado_por_mim` e `enviado_pelo_paciente` (na resposta da equipe) dizem à tela quando mostrar o botão. A exclusão apaga a linha e, só depois do commit, o arquivo: se o banco falha, os dois continuam juntos.
+- **Excluir o resultado ligado não mexe no pedido:** o pedido e o exame continuam, e o exame volta a "sem resultado", porque o estado é derivado (há ou não há um resultado com aquele `exam_request_item_id`), sem coluna a atualizar. Sem outro resultado ligado, o exame volta a poder sair do pedido no `PUT`, e o pedido, a ser excluído.
 - **Download só com sessão:** o PDF não tem endereço público; sai só por estas rotas, com `Content-Disposition: attachment; filename="resultado-exame-{id}.pdf"`, `Cache-Control: no-store` e `X-Content-Type-Options: nosniff`. O paciente baixa só os do próprio prontuário: o id de outro dá **404**, igual ao inexistente; a conta sem ficha recebe **403** nas três rotas do portal.
 - **A busca:** os mesmos limites e a mesma consulta de `GET /consultations/busca` (a última palavra vale como começo, o nome do paciente casa junto, o trecho vem com `[[ ]]`), no título e no texto dos resultados dos pacientes que o médico **atende** — com consulta ou pedido dele —, por relevância. A recepção e o paciente recebem **403**.
 

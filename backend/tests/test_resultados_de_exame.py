@@ -13,7 +13,6 @@ from app.services.exam_result import (
     MENSAGEM_ANEXADO_PELA_CLINICA,
     MENSAGEM_EXAME_DE_OUTRO_PACIENTE,
     MENSAGEM_EXAME_INEXISTENTE,
-    MENSAGEM_LIGADO_A_EXAME,
     NOME_PADRAO,
     ExamResultService,
 )
@@ -473,19 +472,145 @@ def test_conta_de_paciente_sem_ficha_recebe_403_nas_tres_rotas_sem_deixar_nada(
     assert [(resposta.status_code, resposta.json()) for resposta in respostas] == [(403, CORPO_SEM_PRONTUARIO)] * 3
     assert arquivos(pasta_de_documentos) == []
 
-def test_o_que_o_paciente_enviou_nenhum_medico_exclui_e_ele_tambem_nao(
+def test_qualquer_medico_exclui_o_que_o_paciente_enviou_e_some_do_portal(
+    cliente_medico: TestClient,
+    cliente_outro_medico: TestClient,
+    cliente_paciente: TestClient,
+    pasta_de_documentos: Path,
+) -> None:
+    proprio = criar_paciente(cliente_medico)
+    vincular_conta_do_paciente(proprio)
+    resultado_id = enviar_pelo_portal(cliente_paciente).json()["id"]
+
+    resposta = cliente_outro_medico.delete(f"/exam-results/{resultado_id}")
+
+    assert (resposta.status_code, resposta.content) == (204, b"")
+    assert cliente_paciente.get("/me/exam-results").json() == []
+    assert cliente_medico.get(f"/patients/{proprio}/exam-results").json() == []
+    assert linhas_de_resultado() == []
+    assert arquivos(pasta_de_documentos) == []
+
+def test_paciente_nao_exclui_pela_rota_da_equipe_nem_o_que_enviou(
     cliente_medico: TestClient, cliente_paciente: TestClient, pasta_de_documentos: Path
 ) -> None:
     vincular_conta_do_paciente(criar_paciente(cliente_medico))
     resultado_id = enviar_pelo_portal(cliente_paciente).json()["id"]
 
-    pelo_medico = cliente_medico.delete(f"/exam-results/{resultado_id}")
-    pelo_paciente = cliente_paciente.delete(f"/exam-results/{resultado_id}")
+    resposta = cliente_paciente.delete(f"/exam-results/{resultado_id}")
 
-    assert (pelo_medico.status_code, pelo_medico.json()) == (404, {"detail": MENSAGEM_RESULTADO_NAO_ENCONTRADO})
-    assert (pelo_paciente.status_code, pelo_paciente.json()) == (403, {"detail": str(ForbiddenError())})
+    assert (resposta.status_code, resposta.json()) == (403, {"detail": str(ForbiddenError())})
     assert len(linhas_de_resultado()) == 1
     assert len(arquivos(pasta_de_documentos)) == 1
+
+# o service chamado direto, sem o require_medico da rota: a isenção do PDF do paciente é só do médico
+@pytest.mark.parametrize("papel", [Papel.PACIENTE, Papel.RECEPCIONISTA, Papel.ADMINISTRADOR])
+def test_service_da_equipe_recusa_quem_nao_e_medico_no_resultado_do_paciente(
+    papel: Papel, cliente_medico: TestClient, cliente_paciente: TestClient, pasta_de_documentos: Path
+) -> None:
+    proprio = criar_paciente(cliente_medico)
+    vincular_conta_do_paciente(proprio)
+    resultado_id = enviar_pelo_portal(cliente_paciente).json()["id"]
+    with engine.connect() as conexao:
+        conta = conexao.execute(text("SELECT id FROM users WHERE role = 'paciente'")).scalar_one()
+
+    with SessionLocal() as db, pytest.raises(ForbiddenError):
+        ExamResultService(db).excluir(resultado_id, usuario(papel, patient_id=proprio, user_id=conta))
+
+    assert len(linhas_de_resultado()) == 1
+    assert len(arquivos(pasta_de_documentos)) == 1
+
+def assert_exame_volta_a_sem_resultado(
+    cliente_medico: TestClient, paciente_id: int, pedido: dict[str, Any], exame_id: int
+) -> None:
+    lido = cliente_medico.get(f"/exam-requests/{pedido['id']}")
+    resultados = cliente_medico.get(f"/patients/{paciente_id}/exam-results").json()
+    assert (lido.status_code, lido.json()["exames"]) == (200, pedido["exames"])
+    assert [resultado for resultado in resultados if resultado["exam_request_item_id"] == exame_id] == []
+    outro = next(exame for exame in pedido["exames"] if exame["id"] != exame_id)
+    tirando = cliente_medico.put(
+        f"/exam-requests/{pedido['id']}", json={"exames": [{"id": outro["id"], "descricao": outro["descricao"]}]}
+    )
+    assert tirando.status_code == 200
+    assert cliente_medico.delete(f"/exam-requests/{pedido['id']}").status_code == 204
+
+def test_paciente_exclui_o_proprio_resultado_ligado_a_exame_e_o_exame_volta_a_sem_resultado(
+    cliente_medico: TestClient, cliente_paciente: TestClient, pasta_de_documentos: Path
+) -> None:
+    proprio = criar_paciente(cliente_medico)
+    vincular_conta_do_paciente(proprio)
+    pedido = criar_pedido(cliente_medico, proprio)
+    exame_id = pedido["exames"][0]["id"]
+    ligado = enviar_pelo_portal(cliente_paciente, exam_request_item_id=exame_id).json()["id"]
+
+    resposta = cliente_paciente.delete(f"/me/exam-results/{ligado}")
+
+    assert (resposta.status_code, resposta.content) == (204, b"")
+    assert cliente_paciente.get("/me/exam-results").json() == []
+    assert linhas_de_resultado() == []
+    assert arquivos(pasta_de_documentos) == []
+    assert_exame_volta_a_sem_resultado(cliente_medico, proprio, pedido, exame_id)
+
+def test_medico_exclui_o_ligado_a_exame_enviado_pelo_paciente_e_o_exame_volta_a_sem_resultado(
+    cliente_medico: TestClient,
+    cliente_outro_medico: TestClient,
+    cliente_paciente: TestClient,
+    pasta_de_documentos: Path,
+) -> None:
+    proprio = criar_paciente(cliente_medico)
+    vincular_conta_do_paciente(proprio)
+    pedido = criar_pedido(cliente_medico, proprio)
+    exame_id = pedido["exames"][1]["id"]
+    ligado = enviar_pelo_portal(cliente_paciente, exam_request_item_id=exame_id).json()["id"]
+
+    resposta = cliente_outro_medico.delete(f"/exam-results/{ligado}")
+
+    assert resposta.status_code == 204
+    assert linhas_de_resultado() == []
+    assert arquivos(pasta_de_documentos) == []
+    assert_exame_volta_a_sem_resultado(cliente_medico, proprio, pedido, exame_id)
+
+# o id do outro prontuário cai no 404 do guard de leitura antes da regra de quem enviou, mesmo com a conta da sessão
+def test_resultado_de_outro_prontuario_pelo_portal_e_o_404_do_inexistente(
+    cliente_medico: TestClient, cliente_paciente: TestClient, pasta_de_documentos: Path
+) -> None:
+    proprio = criar_paciente(cliente_medico)
+    alheio = criar_paciente(cliente_medico, "Outro Paciente")
+    vincular_conta_do_paciente(proprio)
+    resultado_id = enviar_pelo_portal(cliente_paciente).json()["id"]
+    with engine.begin() as conexao:
+        conexao.execute(text("UPDATE exam_results SET paciente_id = :p WHERE id = :id"), {"p": alheio, "id": resultado_id})
+
+    resposta = cliente_paciente.delete(f"/me/exam-results/{resultado_id}")
+    inexistente = cliente_paciente.delete(f"/me/exam-results/{ID_INEXISTENTE}")
+
+    assert (resposta.status_code, resposta.json()) == (404, {"detail": MENSAGEM_RESULTADO_NAO_ENCONTRADO})
+    assert resposta.json() == inexistente.json()
+    assert len(linhas_de_resultado()) == 1
+    assert len(arquivos(pasta_de_documentos)) == 1
+
+# o arquivo sai só depois do commit: se a exclusão no banco falha, a linha e o PDF continuam juntos
+@pytest.mark.parametrize("pelo_portal", [False, True])
+def test_falha_do_banco_na_exclusao_mantem_a_linha_e_o_arquivo(
+    pelo_portal: bool,
+    cliente_medico: TestClient,
+    cliente_paciente: TestClient,
+    pasta_de_documentos: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    vincular_conta_do_paciente(criar_paciente(cliente_medico))
+    resultado_id = enviar_pelo_portal(cliente_paciente).json()["id"]
+    antes = (linhas_de_resultado(), arquivos(pasta_de_documentos))
+
+    def falhar(self: ExamResultRepository, exam_result: object) -> None:
+        raise RuntimeError("banco fora do ar")
+
+    monkeypatch.setattr(ExamResultRepository, "delete", falhar)
+    cliente = cliente_paciente if pelo_portal else cliente_medico
+    with pytest.raises(RuntimeError):
+        cliente.delete(f"/me/exam-results/{resultado_id}" if pelo_portal else f"/exam-results/{resultado_id}")
+
+    assert (linhas_de_resultado(), arquivos(pasta_de_documentos)) == antes
+    assert len(antes[1]) == 1
 
 def contar_resultados() -> int:
     with engine.connect() as conexao:
@@ -507,20 +632,20 @@ def test_paciente_exclui_o_proprio_resultado_avulso_e_some_do_disco_e_da_ficha(
     assert linhas_de_resultado() == []
     assert arquivos(pasta_de_documentos) == []
 
-def test_paciente_nao_exclui_o_anexado_pela_clinica_nem_o_ligado_a_exame(
+def test_paciente_nao_exclui_o_anexado_pela_clinica_nem_o_ligado_a_exame_pela_clinica(
     cliente_medico: TestClient, cliente_paciente: TestClient, pasta_de_documentos: Path
 ) -> None:
     proprio = criar_paciente(cliente_medico)
     vincular_conta_do_paciente(proprio)
     da_clinica = enviar(cliente_medico, proprio).json()["id"]
     exame = criar_pedido(cliente_medico, proprio)["exames"][0]
-    ligado = enviar_pelo_portal(cliente_paciente, exam_request_item_id=exame["id"]).json()["id"]
+    ligado_pela_clinica = enviar(cliente_medico, proprio, exam_request_item_id=exame["id"]).json()["id"]
 
-    pela_clinica = cliente_paciente.delete(f"/me/exam-results/{da_clinica}")
-    pelo_exame = cliente_paciente.delete(f"/me/exam-results/{ligado}")
+    avulso = cliente_paciente.delete(f"/me/exam-results/{da_clinica}")
+    ligado = cliente_paciente.delete(f"/me/exam-results/{ligado_pela_clinica}")
 
-    assert (pela_clinica.status_code, pela_clinica.json()) == (409, {"detail": MENSAGEM_ANEXADO_PELA_CLINICA})
-    assert (pelo_exame.status_code, pelo_exame.json()) == (409, {"detail": MENSAGEM_LIGADO_A_EXAME})
+    assert (avulso.status_code, avulso.json()) == (409, {"detail": MENSAGEM_ANEXADO_PELA_CLINICA})
+    assert (ligado.status_code, ligado.json()) == (409, {"detail": MENSAGEM_ANEXADO_PELA_CLINICA})
     assert contar_resultados() == 2
     assert len(arquivos(pasta_de_documentos)) == 2
 
@@ -552,6 +677,21 @@ def test_service_recusa_o_resultado_de_paciente_enviado_por_outra_conta(
     mensagem = str(erro.value)
     assert mensagem == MENSAGEM_ANEXADO_PELA_CLINICA
     assert contar_resultados() == 1
+
+# a outra metade da regra do portal: a origem da clínica fica no prontuário mesmo com a conta da sessão como remetente
+def test_portal_recusa_a_origem_da_clinica_mesmo_enviada_pela_conta_da_sessao(
+    cliente_medico: TestClient, cliente_paciente: TestClient, pasta_de_documentos: Path
+) -> None:
+    vincular_conta_do_paciente(criar_paciente(cliente_medico))
+    resultado_id = enviar_pelo_portal(cliente_paciente).json()["id"]
+    with engine.begin() as conexao:
+        conexao.execute(text("UPDATE exam_results SET origem = 'medico' WHERE id = :id"), {"id": resultado_id})
+
+    resposta = cliente_paciente.delete(f"/me/exam-results/{resultado_id}")
+
+    assert (resposta.status_code, resposta.json()) == (409, {"detail": MENSAGEM_ANEXADO_PELA_CLINICA})
+    assert contar_resultados() == 1
+    assert len(arquivos(pasta_de_documentos)) == 1
 
 def test_enviado_por_mim_so_para_o_medico_que_enviou(
     cliente_medico: TestClient,

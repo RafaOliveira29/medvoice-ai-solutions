@@ -5,6 +5,10 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ---
 
+## 2026-11-26
+
+- 🗑️ **Exclusão do resultado de exame enviado pelo paciente.** O paciente exclui pelo portal (`DELETE /me/exam-results/{id}`) tudo o que ele mesmo enviou, avulso ou ligado a um exame do pedido; sai o 409 do ligado a exame, e o anexado pela clínica segue 409. Pela equipe (`DELETE /exam-results/{id}`), o médico exclui o que anexou e qualquer resultado enviado pelo paciente; o anexado por outro médico segue 404, e recepção, paciente e administrador seguem 403 (`assert_pode_excluir_resultado`). Excluir o resultado ligado devolve o exame a "sem resultado" sem tocar no pedido, porque o estado é derivado. O PDF continua saindo do disco só depois do commit, agora com teste da falha do banco. Docs 02, 04, 05 e 07 atualizados.
+
 ## 2026-11-25
 
 - 🖼️ **Telas do sistema.** Novo doc 10 com as 32 telas capturadas do sistema em funcionamento (backend real, banco de demonstração do `seed_demo.py`, contas fictícias), uma seção por papel e uma legenda curta por tela. As imagens ficam em `docs/telas/`, em 1440 px, mais uma seleção em 375 px (login, agenda do médico e da recepção, prontuário, laudo da IA e portal). README (índice).
