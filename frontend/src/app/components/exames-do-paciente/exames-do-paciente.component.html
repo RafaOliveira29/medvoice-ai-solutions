@@ -100,7 +100,7 @@
       <button type="button" class="exames__botao-secundario resultado__abrir" (click)="abrir(resultado)" [disabled]="abrindo() === resultado.id">
         {{ abrindo() === resultado.id ? 'Abrindo...' : 'Abrir PDF' }}
       </button>
-      @if (resultado.enviado_por_mim) {
+      @if (podeExcluir(resultado)) {
         <button type="button" class="exames__botao-perigo resultado__excluir" (click)="pedirExclusao(resultado)" [attr.aria-label]="'Excluir ' + nomeDoResultado(resultado, avulso)">Excluir</button>
       }
     </div>

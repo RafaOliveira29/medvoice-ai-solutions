@@ -119,10 +119,11 @@ describe('MeusExamesComponent', () => {
     expect(avulsos[0].textContent).toContain('Anexado pela clínica');
   });
 
-  it('o paciente não exclui resultado: não há botão de excluir', () => {
+  it('o resultado anexado pela clínica fica só com Abrir PDF', () => {
     carregar();
 
-    expect(todos('.resultado button').map(b => b.textContent?.trim())).toEqual(['Abrir PDF', 'Abrir PDF']);
+    const avulso = todos('.resultados--avulsos .resultado')[0];
+    expect(Array.from(avulso.querySelectorAll('button')).map(b => b.textContent?.trim())).toEqual(['Abrir PDF']);
   });
 
   it('sem pedidos nem resultados, explica as duas seções vazias', () => {
@@ -259,9 +260,14 @@ describe('MeusExamesComponent', () => {
   describe('exclusão do próprio resultado', () => {
     const AVULSO_MEU = resultado({ id: 3, titulo: 'Glicemia de jejum', nome_original: 'glicemia.pdf' });
     const DE_PEDIDO_ANTIGO = resultado({ id: 4, exam_request_item_id: 999, titulo: 'Exame de pedido antigo' });
+    const DA_CLINICA_NO_EXAME = resultado({ id: 5, exam_request_item_id: 102, nome_original: 'ferritina.pdf', enviado_pelo_paciente: false });
 
     function botoesExcluir(): HTMLElement[] {
       return todos('.resultado__excluir');
+    }
+
+    function botaoExcluir(nome: string): HTMLElement | undefined {
+      return botoesExcluir().find(botao => botao.getAttribute('aria-label') === `Excluir ${nome}`);
     }
 
     function modal(): HTMLElement | null {
@@ -274,14 +280,34 @@ describe('MeusExamesComponent', () => {
 
     function pedirExclusaoDoAvulso(): void {
       carregar([PEDIDO], [DO_HEMOGRAMA, AVULSO_MEU]);
-      clicar(botoesExcluir()[0]);
+      clicar(botaoExcluir('Glicemia de jejum'));
     }
 
-    it('o botão Excluir só aparece no resultado avulso enviado pelo próprio paciente', () => {
-      carregar([PEDIDO], [DO_HEMOGRAMA, DA_CLINICA, AVULSO_MEU, DE_PEDIDO_ANTIGO]);
+    it('o botão Excluir aparece em todo resultado enviado pelo próprio paciente, avulso ou ligado a exame, e nunca no da clínica', () => {
+      carregar([PEDIDO], [DO_HEMOGRAMA, DA_CLINICA, AVULSO_MEU, DE_PEDIDO_ANTIGO, DA_CLINICA_NO_EXAME]);
 
-      expect(botoesExcluir().map(botao => botao.getAttribute('aria-label'))).toEqual(['Excluir Glicemia de jejum']);
+      expect(botoesExcluir().map(botao => botao.getAttribute('aria-label'))).toEqual([
+        'Excluir hemo.pdf',
+        'Excluir Glicemia de jejum',
+        'Excluir Exame de pedido antigo'
+      ]);
+      expect(todos('.pedido__exame')[1].querySelector('.resultado__nome')?.textContent).toBe('ferritina.pdf');
       expect(modal()).toBeNull();
+    });
+
+    it('excluir o único resultado de um exame o devolve a Aguardando resultado, sem tirar o exame do pedido', () => {
+      carregar([PEDIDO], [DO_HEMOGRAMA]);
+      clicar(botaoExcluir('hemo.pdf'));
+
+      confirmar();
+      controle.expectOne(`${API}/me/exam-results/1`).flush(null, { status: 204, statusText: 'No Content' });
+      fixture.detectChanges();
+
+      const hemograma = todos('.pedido__exame')[0];
+      expect(hemograma.querySelector('.pedido__descricao')?.textContent).toBe('Hemograma completo');
+      expect(hemograma.querySelector('.estado--alerta')?.textContent).toContain('Aguardando resultado');
+      expect(hemograma.querySelector('.resultado')).toBeNull();
+      expect(raiz().querySelector('.faixa--ok')?.textContent).toContain('Resultado excluído.');
     });
 
     it('confirmado no modal, exclui e o resultado some da lista sem recarregar a página', () => {
