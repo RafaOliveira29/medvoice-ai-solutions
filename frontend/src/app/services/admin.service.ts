@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { BaseService } from './base.service';
-import { AdminUser, AlteracaoDeConta, FiltroDeContas, LinkDeSenha, NovaConta, Painel } from '../models/admin.model';
+import { AdminUser, AlteracaoDeConta, FiltroDeContas, HorariosDoMedico, LinkDeSenha, NovaConta, Painel } from '../models/admin.model';
 import { EspecialidadeCadastrada, NomeDaEspecialidade } from '../models/specialty.model';
 
 @Injectable({
@@ -50,6 +50,16 @@ export class AdminService extends BaseService {
 
   gerarLinkDeSenha(id: number): Observable<LinkDeSenha> {
     return this.http.post<LinkDeSenha>(`${this.apiUrl}/admin/users/${id}/link-de-senha`, {});
+  }
+
+  verHorarios(id: number): Observable<HorariosDoMedico> {
+    return this.http.get<HorariosDoMedico>(`${this.apiUrl}/admin/users/${id}/horarios`);
+  }
+
+  // o GET devolve as horas com segundos, e o PUT recusa segundos
+  definirHorarios(id: number, horarios: HorariosDoMedico): Observable<HorariosDoMedico> {
+    const janelas = horarios.janelas.map(janela => ({ ...janela, hora_inicio: janela.hora_inicio.slice(0, 5), hora_fim: janela.hora_fim.slice(0, 5) }));
+    return this.http.put<HorariosDoMedico>(`${this.apiUrl}/admin/users/${id}/horarios`, { ...horarios, janelas });
   }
 
   listarEspecialidades(): Observable<EspecialidadeCadastrada[]> {

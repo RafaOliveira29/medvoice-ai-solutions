@@ -19,6 +19,7 @@ const PERMITIDAS_AO_ADMINISTRADOR = new Set([
   '/admin/usuarios',
   '/admin/usuarios/novo',
   '/admin/usuarios/5/editar',
+  '/admin/usuarios/5/horarios',
   '/admin/especialidades',
   '/patients',
   '/patients/new',
@@ -246,6 +247,17 @@ describe('rotas por papel', () => {
       ['/admin/usuarios/5/editar', 'recepcionista']
     ] as const)('%s como %s chega em /sem-acesso', async (url, role) => {
       expect((await navegar(url, role)).url).toBe('/sem-acesso');
+    });
+
+    it('/admin/usuarios/5/horarios como administrador abre os horários de atendimento, carregados sob demanda', async () => {
+      const chegada = await navegar('/admin/usuarios/5/horarios', 'administrador');
+
+      expect(chegada.url).toBe('/admin/usuarios/5/horarios');
+      expect(chegada.harness.routeNativeElement?.tagName.toLowerCase()).toBe('app-admin-horarios');
+    });
+
+    it.each(['medico', 'recepcionista', 'paciente'] as const)('/admin/usuarios/5/horarios como %s chega em /sem-acesso', async role => {
+      expect((await navegar('/admin/usuarios/5/horarios', role)).url).toBe('/sem-acesso');
     });
 
     it('/admin sem sessão leva a /login com returnUrl', async () => {
