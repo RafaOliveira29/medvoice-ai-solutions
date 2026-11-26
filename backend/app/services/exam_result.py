@@ -33,7 +33,6 @@ from app.utils.trecho import limpar_trecho
 MENSAGEM_EXAME_INEXISTENTE = "O exame informado não existe."
 MENSAGEM_EXAME_DE_OUTRO_PACIENTE = "O exame informado é de outro paciente."
 MENSAGEM_ANEXADO_PELA_CLINICA = "Este resultado foi anexado pela clínica e fica no prontuário."
-MENSAGEM_LIGADO_A_EXAME = "Este resultado está ligado a um exame do pedido e não pode ser excluído."
 NOME_PADRAO = "resultado.pdf"
 
 ORIGEM_POR_PAPEL = {Papel.MEDICO: OrigemResultado.MEDICO, Papel.PACIENTE: OrigemResultado.PACIENTE}
@@ -134,14 +133,12 @@ class ExamResultService:
     def excluir(self, exam_result_id: int, usuario: CurrentUser) -> None:
         self._apagar(self.get_exam_result_to_delete(exam_result_id, usuario))
 
-    # o paciente exclui só o que ele mesmo enviou e não ligou a um exame: o resto é prontuário da clínica
+    # o paciente exclui só o que ele mesmo enviou, avulso ou ligado a um exame: o resto é prontuário da clínica
     def excluir_pela_sessao(self, exam_result_id: int, usuario: CurrentUser) -> None:
         prontuario_da_sessao(usuario)
         resultado = self.get_exam_result_by_id(exam_result_id, usuario)
         if not resultado.enviado_pelo_paciente or resultado.enviado_por_user_id != usuario.id:
             raise BusinessRuleError(MENSAGEM_ANEXADO_PELA_CLINICA)
-        if resultado.exam_request_item_id is not None:
-            raise BusinessRuleError(MENSAGEM_LIGADO_A_EXAME)
         self._apagar(resultado)
 
     # o arquivo sai depois do commit: se o banco falha, o registro e o PDF continuam juntos

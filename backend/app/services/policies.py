@@ -57,8 +57,11 @@ def assert_pode_editar_receita(usuario: CurrentUser, receita: Prescription) -> N
 def assert_pode_editar_pedido(usuario: CurrentUser, pedido: ExamRequest) -> None:
     _assert_pode_editar_registro_clinico(usuario, pedido.medico_id, MENSAGEM_PEDIDO_NAO_ENCONTRADO)
 
-# só o médico que enviou: o resultado enviado pelo paciente fica no prontuário, e o paciente não exclui
+# o médico exclui o que anexou e qualquer PDF enviado pelo paciente, que pode chegar errado e só a equipe clínica retira;
+# o anexado por outro médico some para escrita, e o paciente exclui o dele só pelo portal
 def assert_pode_excluir_resultado(usuario: CurrentUser, resultado: ExamResult) -> None:
+    if usuario.role is Papel.MEDICO and resultado.enviado_pelo_paciente:
+        return
     _assert_pode_editar_registro_clinico(usuario, resultado.enviado_por_user_id, MENSAGEM_RESULTADO_NAO_ENCONTRADO)
 
 def prontuario_da_sessao(usuario: CurrentUser) -> int:

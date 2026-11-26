@@ -1,6 +1,6 @@
 # 02 — Arquitetura
 
-**Última atualização:** 2026-11-24
+**Última atualização:** 2026-11-26
 
 ---
 
@@ -125,7 +125,7 @@ limpa a sessão e leva a /login?returnUrl
 | Pedidos de exame: ler | ✅ de qualquer médico | — | ✅ os próprios, pelo portal¹ | **403** |
 | Pedidos de exame: criar, editar, excluir | ✅ só os seus² | — | — | **403** |
 | Resultado de exame em PDF: anexar, ler, baixar, buscar no texto | ✅ anexa e baixa em qualquer ficha; busca nos pacientes que atende | — | ✅ envia e baixa os próprios, pelo portal¹ | **403** |
-| Resultado de exame em PDF: excluir | ✅ só os que enviou² | — | ✅ só o que ele enviou sem ligar a um exame, pelo portal¹ (o anexado pela clínica ou ligado a exame, **409**) | **403** |
+| Resultado de exame em PDF: excluir | ✅ os que enviou e qualquer um enviado pelo paciente² | — | ✅ tudo o que ele enviou, avulso ou ligado a um exame, pelo portal¹ (o anexado pela clínica, **409**) | **403** |
 | Áudio da consulta | ✅ de qualquer médico | — | — | **403** |
 | Busca de laudos por palavra-chave | ✅ nos próprios laudos | **403** | **403** | **403** |
 | Excluir paciente (só o cadastro sem histórico clínico: com consulta, receita, pedido ou resultado de exame, **409**) | ✅ | **403** | — | ✅ |
@@ -136,7 +136,7 @@ limpa a sessão e leva a /login?returnUrl
 | Painel com os números do sistema⁴ | — | — | — | ✅ só ele |
 
 - ¹ A conta do paciente é ligada a uma ficha (`patients.user_id`). Ele lê o que é dele **só pelo portal** (`/me`), que acha a ficha pela sessão — nenhuma lista do portal recebe id, então não há id para trocar e ler o de outra pessoa (só três rotas têm id: cancelar o próprio agendamento e baixar e excluir o próprio resultado de exame, todas conferidas contra a ficha da sessão: de outro paciente, **404**); conta de paciente sem ficha recebe **403**, nunca uma lista vazia. O portal mostra o cadastro (o paciente altera telefone, idade, gênero e observações, nunca o nome nem o e-mail, que é o login) só os laudos que o médico **liberou** — sem a transcrição e sem o áudio, que são a conversa literal da sala — e os pedidos de exame, que aparecem assim que o médico os cria, porque o paciente precisa deles para marcar o exame. Feito o exame, o paciente envia o PDF do resultado pelo portal, e ele aparece na hora para os médicos, com o selo "enviado pelo paciente". A receita continua fora do portal. A conta do paciente nasce quando a equipe gera o link de primeiro acesso, e nunca é ligada a um e-mail que já pertence a outra conta.
-- ² Toda consulta, receita e pedido de exame registra o médico que o criou (`medico_id`), tirado da **sessão**, nunca do corpo da requisição — e só ele o altera. O resultado de exame registra quem o enviou (`enviado_por_user_id`), e só o médico que enviou o exclui; a resposta da equipe traz `enviado_por_mim` para a tela mostrar o botão só a ele.
+- ² Toda consulta, receita e pedido de exame registra o médico que o criou (`medico_id`), tirado da **sessão**, nunca do corpo da requisição — e só ele o altera. O resultado de exame registra quem o enviou (`enviado_por_user_id`): o anexado por um médico só ele exclui, e o enviado pelo paciente, que pode chegar errado, qualquer médico exclui; a resposta da equipe traz `enviado_por_mim` e `enviado_pelo_paciente` para a tela decidir o botão.
 - ³ O link abre uma **sessão de primeiro acesso** de 30 minutos, que só completa o cadastro do próprio paciente e cria a senha: qualquer outra rota recusa essa sessão com 403, e um link substituído pela recepção derruba a sessão aberta por ele. Criada a senha, o link queima e o paciente passa a entrar pelo login.
 - ⁴ O **administrador** cuida das contas e do cadastro, nunca do prontuário: ele cria as contas de médico e de recepção (sem senha; a pessoa cria a dela pelo link do e-mail), edita, inativa e ativa qualquer conta que não seja de administrador (inclusive a do paciente), exclui só a conta de equipe sem nenhum registro (com o e-mail da conta digitado como confirmação; com registro, **409**, e a saída é inativar) e vê um painel **só com contagens** — nenhum nome, e-mail ou texto clínico. Nenhuma ação alcança uma conta de administrador, nem a própria (**409**). Em toda rota clínica, da agenda, do portal e das buscas, ele recebe **403**. A recepcionista continua sem excluir ficha.
 - A tabela rota a rota (com os códigos de resposta) e a de telas e menu do frontend estão no [04-fluxo-ponta-a-ponta.md](04-fluxo-ponta-a-ponta.md); os padrões por trás, no [05-padroes-de-projeto.md](05-padroes-de-projeto.md).
