@@ -5,6 +5,10 @@ Formato: data (AAAA-MM-DD) + descrição. Mais recente no topo.
 
 ---
 
+## 2026-11-27
+
+- 📋 **Replicar os turnos de um dia nos horários de atendimento.** Na tela de horários do administrador, cada dia com turnos ganha **Replicar**, que abre no cartão a lista dos outros 6 dias, com os dias úteis marcados e o fim de semana desmarcado. **Aplicar** troca os turnos dos dias marcados por cópias independentes dos da origem, deixa os desmarcados como estão e avisa "Turnos de segunda copiados para terça, quarta, quinta e sexta. Salve para gravar."; nada vai ao servidor até o **Salvar horários**. O **Replicar** fica desabilitado no dia sem turno, com hora vazia ou durante o envio, e o **Aplicar** sem dia marcado ou com a origem inválida. O foco vai ao grupo e volta ao botão, e o Esc cancela. Só front: back e banco não mudam. Docs 04 e 05. 33 testes novos no front; 18 de 18 mutações derrubadas.
+
 ## 2026-11-26
 
 - 🕘 **Tela de horários de atendimento do médico, no administrador.** Nova tela `/admin/usuarios/:id/horarios` (`pages/admin-horarios`), aberta pelo botão **Horários** da lista de usuários, que só aparece nas contas de médico, ativas ou inativas. Ela tem a duração da consulta (10 a 240 minutos) e os 7 dias com um ou mais turnos cada, que se adicionam e removem; o turno novo começa no fim do último e nunca passa de 23:59. Um turno menor que a duração ganha um aviso, porque não gera horário. A grade vazia é aceita e avisada. O salvar manda as horas em `HH:MM` e mostra o texto do 400 e do 409 do servidor e o campo recusado no 422. A lista ganha o selo **Sem horário** (`sem_horario`), e o 409 do excluir de um médico com grade dá a dica de salvar a grade vazia. Docs 03, 04 e 05. 59 testes novos no front; 28 de 29 mutações derrubadas (a sobrevivente é equivalente, ver doc 05).

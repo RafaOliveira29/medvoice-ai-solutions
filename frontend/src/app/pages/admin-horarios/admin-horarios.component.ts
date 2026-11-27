@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, OnInit, afterNextRender, computed, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -18,6 +18,11 @@ export interface Turno {
 
 export type HorasDoTurno = Omit<Turno, 'id'>;
 
+interface Copia {
+  origem: number;
+  texto: string;
+}
+
 const DURACAO_MINIMA = 10;
 const DURACAO_MAXIMA = 240;
 const DURACAO_PADRAO = 30;
@@ -25,6 +30,7 @@ const PRIMEIRO_TURNO: HorasDoTurno = { inicio: '08:00', fim: '12:00' };
 const TURNO_NOVO_MIN = 240;
 const FIM_DO_DIA = '23:59';
 const HORA_VALIDA = /^([01]\d|2[0-3]):[0-5]\d$/;
+const DIAS_UTEIS = 5;
 
 export function minutosDa(hora: string): number {
   const [horas, minutos] = hora.split(':').map(Number);
@@ -54,6 +60,20 @@ export function duracaoValida(duracao: number | null): duracao is number {
   return duracao !== null && Number.isInteger(duracao) && duracao >= DURACAO_MINIMA && duracao <= DURACAO_MAXIMA;
 }
 
+export function listaDeDias(dias: readonly number[]): string {
+  const nomes = [...dias].sort((a, b) => a - b).map(dia => DIAS_DA_SEMANA[dia].toLowerCase());
+  if (nomes.length <= 1) return nomes.join('');
+  return `${nomes.slice(0, -1).join(', ')} e ${nomes[nomes.length - 1]}`;
+}
+
+export function marcacaoPadrao(origem: number): boolean[] {
+  return DIAS_DA_SEMANA.map((_, dia) => dia < DIAS_UTEIS && dia !== origem);
+}
+
+function horasValidas(turno: HorasDoTurno): boolean {
+  return HORA_VALIDA.test(turno.inicio) && HORA_VALIDA.test(turno.fim);
+}
+
 function semDias(): Turno[][] {
   return DIAS_DA_SEMANA.map(() => []);
 }
@@ -70,6 +90,8 @@ export class AdminHorariosComponent implements OnInit {
   private readonly adminService = inject(AdminService);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private proximoId = 1;
 
   readonly nomesDosDias = DIAS_DA_SEMANA;
@@ -84,6 +106,9 @@ export class AdminHorariosComponent implements OnInit {
   readonly erro = signal<string>('');
   readonly salvo = signal<boolean>(false);
   readonly tentouSalvar = signal<boolean>(false);
+  readonly replicando = signal<number | null>(null);
+  readonly marcados = signal<boolean[]>(DIAS_DA_SEMANA.map(() => false));
+  readonly copia = signal<Copia | null>(null);
 
   readonly duracaoOk = computed(() => duracaoValida(this.duracao()));
   readonly totalDeTurnos = computed(() => this.dias().reduce((total, turnos) => total + turnos.length, 0));
@@ -95,7 +120,9 @@ export class AdminHorariosComponent implements OnInit {
     return new Set(this.dias().flat().filter(turno => turnoCurto(turno, duracao)).map(turno => turno.id));
   });
 
-  readonly incompleto = computed(() => this.dias().flat().some(turno => !HORA_VALIDA.test(turno.inicio) || !HORA_VALIDA.test(turno.fim)));
+  readonly incompleto = computed(() => this.dias().flat().some(turno => !horasValidas(turno)));
+  readonly podeReplicar = computed(() => this.dias().map(turnos => turnos.length > 0 && turnos.every(horasValidas)));
+  readonly algumMarcado = computed(() => this.marcados().some(Boolean));
 
   ngOnInit(): void {
     this.carregar();
@@ -143,6 +170,7 @@ export class AdminHorariosComponent implements OnInit {
   alterarDuracao(valor: string): void {
     this.duracao.set(valor.trim() === '' ? null : Number(valor));
     this.salvo.set(false);
+    this.copia.set(null);
   }
 
   alterarHora(dia: number, id: number, campo: 'inicio' | 'fim', valor: string): void {
@@ -159,6 +187,32 @@ export class AdminHorariosComponent implements OnInit {
     this.mudarDia(dia, turnos => turnos.filter(turno => turno.id !== id));
   }
 
+  abrirReplica(dia: number): void {
+    if (!this.podeReplicar()[dia] || this.salvando()) return;
+    this.replicando.set(dia);
+    this.marcados.set(marcacaoPadrao(dia));
+    afterNextRender(() => this.focar(`replicar-grupo-${dia}`), { injector: this.injector });
+  }
+
+  marcar(dia: number, marcado: boolean): void {
+    this.marcados.update(marcados => marcados.map((atual, indice) => (indice === dia ? marcado : atual)));
+  }
+
+  aplicarReplica(): void {
+    const origem = this.replicando();
+    if (origem === null || !this.podeReplicar()[origem] || !this.algumMarcado() || this.salvando()) return;
+    const destinos = this.marcados().flatMap((marcado, dia) => (marcado && dia !== origem ? [dia] : []));
+    const modelo = this.dias()[origem];
+    this.mudarDias(dias => dias.map((turnos, dia) => (destinos.includes(dia) ? modelo.map(({ inicio, fim }) => ({ id: this.proximoId++, inicio, fim })) : turnos)));
+    this.copia.set({ origem, texto: `Turnos de ${DIAS_DA_SEMANA[origem].toLowerCase()} copiados para ${listaDeDias(destinos)}. Salve para gravar.` });
+    this.fecharReplica(origem);
+  }
+
+  cancelarReplica(): void {
+    const origem = this.replicando();
+    if (origem !== null) this.fecharReplica(origem);
+  }
+
   salvar(evento: Event): void {
     evento.preventDefault();
     if (this.salvando()) return;
@@ -170,6 +224,7 @@ export class AdminHorariosComponent implements OnInit {
     this.salvando.set(true);
     this.erro.set('');
     this.salvo.set(false);
+    this.copia.set(null);
     const janelas: JanelaDeAtendimento[] = this.dias().flatMap((turnos, dia) => turnos.map(turno => ({ dia_semana: dia, hora_inicio: turno.inicio, hora_fim: turno.fim })));
     this.adminService
       .definirHorarios(this.contaId, { duracao_consulta_min: duracao, janelas })
@@ -189,8 +244,22 @@ export class AdminHorariosComponent implements OnInit {
   }
 
   private mudarDia(dia: number, mudanca: (turnos: Turno[]) => Turno[]): void {
-    this.dias.update(dias => dias.map((turnos, indice) => (indice === dia ? mudanca(turnos) : turnos)));
+    this.mudarDias(dias => dias.map((turnos, indice) => (indice === dia ? mudanca(turnos) : turnos)));
+  }
+
+  private mudarDias(mudanca: (dias: Turno[][]) => Turno[][]): void {
+    this.dias.update(mudanca);
     this.salvo.set(false);
+    this.copia.set(null);
+  }
+
+  private fecharReplica(origem: number): void {
+    this.replicando.set(null);
+    afterNextRender(() => this.focar(`replicar-${origem}`), { injector: this.injector });
+  }
+
+  private focar(id: string): void {
+    this.host.nativeElement.querySelector<HTMLElement>(`#${id}`)?.focus();
   }
 
   private aplicar(grade: HorariosDoMedico): void {
