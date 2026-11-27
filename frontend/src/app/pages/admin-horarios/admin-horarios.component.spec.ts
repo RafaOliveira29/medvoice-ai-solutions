@@ -3,7 +3,7 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { AdminHorariosComponent, proximoTurno, turnoCurto } from './admin-horarios.component';
+import { AdminHorariosComponent, listaDeDias, marcacaoPadrao, proximoTurno, turnoCurto } from './admin-horarios.component';
 import { authInterceptor } from '../../interceptors/auth.interceptor';
 import { AdminUser, HorariosDoMedico } from '../../models/admin.model';
 import { UsuarioSessao } from '../../models/auth.model';
@@ -62,6 +62,31 @@ describe('turnoCurto', () => {
     [{ inicio: '', fim: '08:10' }, 30, false]
   ])('%j com consulta de %i min: %s', (turno, duracao, esperado) => {
     expect(turnoCurto(turno, duracao)).toBe(esperado);
+  });
+});
+
+describe('listaDeDias', () => {
+  it.each([
+    [[1], 'terça'],
+    [[1, 2], 'terça e quarta'],
+    [[1, 2, 3], 'terça, quarta e quinta'],
+    [[1, 2, 3, 4], 'terça, quarta, quinta e sexta'],
+    [[5, 1], 'terça e sábado'],
+    [[6, 3, 0], 'segunda, quinta e domingo']
+  ])('%j vira "%s", na ordem da semana', (dias, esperado) => {
+    expect(listaDeDias(dias)).toBe(esperado);
+  });
+});
+
+describe('marcacaoPadrao', () => {
+  it.each([
+    [0, [false, true, true, true, true, false, false]],
+    [2, [true, true, false, true, true, false, false]],
+    [4, [true, true, true, true, false, false, false]],
+    [5, [true, true, true, true, true, false, false]],
+    [6, [true, true, true, true, true, false, false]]
+  ])('origem %i marca os dias úteis menos ela, e nunca o fim de semana', (origem, esperado) => {
+    expect(marcacaoPadrao(origem)).toEqual(esperado);
   });
 });
 
@@ -402,6 +427,287 @@ describe('AdminHorariosComponent', () => {
       await harness.fixture.whenStable();
 
       expect(texto('.horarios__erro')).toBe('Não foi possível conectar ao servidor. Verifique a conexão e tente novamente.');
+    });
+  });
+
+  describe('replicar', () => {
+    const SEGUNDA = [['08:00', '12:00'], ['13:00', '17:00']];
+    const TERCA = [['08:00', '12:00'], ['14:00', '18:30']];
+
+    function replicar(indice: number): HTMLButtonElement {
+      return dia(indice).querySelector<HTMLButtonElement>('.horarios__replicar')!;
+    }
+
+    function grupo(): HTMLElement | null {
+      return tela().querySelector<HTMLElement>('.horarios__copia');
+    }
+
+    function caixas(): [string, boolean][] {
+      return Array.from(grupo()!.querySelectorAll('label')).map(rotulo => [rotulo.textContent!.trim(), rotulo.querySelector<HTMLInputElement>('input')!.checked]);
+    }
+
+    function caixa(nome: string): HTMLInputElement {
+      return Array.from(grupo()!.querySelectorAll('label')).find(rotulo => rotulo.textContent!.trim() === nome)!.querySelector<HTMLInputElement>('input')!;
+    }
+
+    async function alternar(nome: string): Promise<void> {
+      caixa(nome).click();
+      await harness.fixture.whenStable();
+    }
+
+    function aplicarBotao(): HTMLButtonElement {
+      return grupo()!.querySelector<HTMLButtonElement>('.horarios__copia-aplicar')!;
+    }
+
+    function cancelarBotao(): HTMLButtonElement {
+      return grupo()!.querySelector<HTMLButtonElement>('.horarios__copia-cancelar')!;
+    }
+
+    function aviso(): HTMLElement | null {
+      return tela().querySelector<HTMLElement>('.horarios__copiados');
+    }
+
+    it('Replicar tem nome próprio e abre no cartão o grupo dos outros 6 dias, com os dias úteis marcados', async () => {
+      await abrirCom();
+      expect(replicar(0).textContent?.trim()).toBe('Replicar os turnos de segunda');
+      expect(replicar(0).getAttribute('aria-expanded')).toBe('false');
+
+      await clicar(replicar(0));
+
+      expect(dia(0).contains(grupo())).toBe(true);
+      expect(grupo()!.getAttribute('role')).toBe('group');
+      expect(tela().querySelector(`#${grupo()!.getAttribute('aria-labelledby')}`)?.textContent?.trim()).toBe('Copiar os turnos de segunda para:');
+      expect(replicar(0).getAttribute('aria-expanded')).toBe('true');
+      expect(replicar(0).getAttribute('aria-controls')).toBe(grupo()!.id);
+      expect(caixas()).toEqual([['Terça', true], ['Quarta', true], ['Quinta', true], ['Sexta', true], ['Sábado', false], ['Domingo', false]]);
+      expect(aplicarBotao().textContent?.trim()).toBe('Aplicar');
+      expect(cancelarBotao().textContent?.trim()).toBe('Cancelar');
+    });
+
+    it('com a origem na terça, a segunda vem marcada e a terça fica fora da lista', async () => {
+      await abrirCom();
+      await clicar(replicar(1));
+
+      expect(caixas()).toEqual([['Segunda', true], ['Quarta', true], ['Quinta', true], ['Sexta', true], ['Sábado', false], ['Domingo', false]]);
+    });
+
+    it('com a origem no sábado, os 5 dias úteis vêm marcados e o domingo não', async () => {
+      await abrirCom({ duracao_consulta_min: 30, janelas: [{ dia_semana: 5, hora_inicio: '08:00:00', hora_fim: '12:00:00' }] });
+      await clicar(replicar(5));
+
+      expect(caixas()).toEqual([['Segunda', true], ['Terça', true], ['Quarta', true], ['Quinta', true], ['Sexta', true], ['Domingo', false]]);
+    });
+
+    it('só uma lista fica aberta: abrir outro dia fecha a anterior e refaz a marcação', async () => {
+      await abrirCom();
+      await clicar(replicar(0));
+      await alternar('Quarta');
+      await clicar(replicar(1));
+
+      expect(tela().querySelectorAll('.horarios__copia').length).toBe(1);
+      expect(dia(1).contains(grupo())).toBe(true);
+      expect(replicar(0).getAttribute('aria-expanded')).toBe('false');
+      expect(caixa('Quarta').checked).toBe(true);
+    });
+
+    it('Aplicar troca os turnos dos dias marcados pela cópia da origem, sem somar, e deixa o resto igual', async () => {
+      await abrirCom();
+      await clicar(replicar(0));
+      await clicar(aplicarBotao());
+
+      expect(horasDo(0)).toEqual(SEGUNDA);
+      expect(horasDo(1)).toEqual(SEGUNDA);
+      expect(horasDo(2)).toEqual(SEGUNDA);
+      expect(horasDo(3)).toEqual(SEGUNDA);
+      expect(horasDo(4)).toEqual(SEGUNDA);
+      expect(horasDo(5)).toEqual([]);
+      expect(horasDo(6)).toEqual([]);
+      expect(grupo()).toBeNull();
+      expect(replicar(0).getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('a cópia tem ids novos: editar uma cópia não muda a origem nem as outras cópias', async () => {
+      await abrirCom();
+      await clicar(replicar(0));
+      await clicar(aplicarBotao());
+      const campos = Array.from(tela().querySelectorAll<HTMLInputElement>('input[type="time"]'));
+      expect(new Set(campos.map(c => c.id)).size).toBe(campos.length);
+
+      await digitar(campoDoTurno(2, 0, 'fim'), '11:00');
+      await digitar(campoDoTurno(1, 1, 'inicio'), '13:30');
+
+      expect(horasDo(0)).toEqual(SEGUNDA);
+      expect(horasDo(1)).toEqual([['08:00', '12:00'], ['13:30', '17:00']]);
+      expect(horasDo(2)).toEqual([['08:00', '11:00'], ['13:00', '17:00']]);
+      expect(horasDo(3)).toEqual(SEGUNDA);
+    });
+
+    it('os dias desmarcados não mudam, e um fim de semana marcado recebe a cópia', async () => {
+      await abrirCom();
+      await clicar(replicar(0));
+      await alternar('Terça');
+      await alternar('Quarta');
+      await alternar('Sexta');
+      await alternar('Sábado');
+      await clicar(aplicarBotao());
+
+      expect(horasDo(1)).toEqual(TERCA);
+      expect(horasDo(2)).toEqual([]);
+      expect(horasDo(3)).toEqual(SEGUNDA);
+      expect(horasDo(4)).toEqual([]);
+      expect(horasDo(5)).toEqual(SEGUNDA);
+      expect(horasDo(6)).toEqual([]);
+    });
+
+    it.each([
+      [['Quarta', 'Quinta', 'Sexta'], 'Turnos de segunda copiados para terça. Salve para gravar.'],
+      [['Quinta', 'Sexta', 'Sábado'], 'Turnos de segunda copiados para terça, quarta e sábado. Salve para gravar.'],
+      [['Terça', 'Quinta', 'Sexta'], 'Turnos de segunda copiados para quarta. Salve para gravar.'],
+      [['Quarta', 'Quinta', 'Domingo'], 'Turnos de segunda copiados para terça, sexta e domingo. Salve para gravar.'],
+      [['Quinta', 'Sexta'], 'Turnos de segunda copiados para terça e quarta. Salve para gravar.'],
+      [[], 'Turnos de segunda copiados para terça, quarta, quinta e sexta. Salve para gravar.']
+    ])('alternando %j, o aviso diz "%s"', async (alternados, esperado) => {
+      await abrirCom();
+      await clicar(replicar(0));
+      for (const nome of alternados) await alternar(nome);
+      await clicar(aplicarBotao());
+
+      expect(aviso()?.textContent?.trim()).toBe(esperado);
+      expect(aviso()?.getAttribute('role')).toBe('status');
+      expect(dia(0).contains(aviso())).toBe(true);
+      controle.expectNone(HORARIOS);
+    });
+
+    it('o aviso some na próxima mudança, e o aplicar tira o "Horários salvos."', async () => {
+      await abrirCom();
+      await clicar(salvarBotao());
+      pedidoDeSalvar().flush(GRADE);
+      await harness.fixture.whenStable();
+      expect(texto('.horarios__salvo')).toBe('Horários salvos.');
+
+      await clicar(replicar(0));
+      await clicar(aplicarBotao());
+      expect(tela().querySelector('.horarios__salvo')).toBeNull();
+      expect(aviso()).not.toBeNull();
+
+      await digitar(campoDoTurno(3, 0, 'inicio'), '07:00');
+      expect(aviso()).toBeNull();
+
+      await clicar(replicar(0));
+      await clicar(aplicarBotao());
+      await digitar(duracao(), '40');
+      expect(aviso()).toBeNull();
+    });
+
+    it('Replicar fica desabilitado no dia sem turno e no dia com hora vazia, e não abre', async () => {
+      await abrirCom();
+      expect(replicar(2).disabled).toBe(true);
+      expect(replicar(0).disabled).toBe(false);
+
+      await digitar(campoDoTurno(1, 1, 'fim'), '');
+      expect(replicar(1).disabled).toBe(true);
+      await clicar(replicar(1));
+      await clicar(replicar(2));
+      expect(grupo()).toBeNull();
+
+      await digitar(campoDoTurno(1, 1, 'fim'), '18:30');
+      expect(replicar(1).disabled).toBe(false);
+    });
+
+    it('Replicar fica desabilitado durante o envio', async () => {
+      await abrirCom();
+      await clicar(salvarBotao());
+
+      expect(replicar(0).disabled).toBe(true);
+      pedidoDeSalvar().flush(GRADE);
+      await harness.fixture.whenStable();
+      expect(replicar(0).disabled).toBe(false);
+    });
+
+    it('Aplicar fica desabilitado sem nenhum dia marcado e não muda nada', async () => {
+      await abrirCom();
+      await clicar(replicar(0));
+      for (const nome of ['Terça', 'Quarta', 'Quinta', 'Sexta']) await alternar(nome);
+
+      expect(aplicarBotao().disabled).toBe(true);
+      await clicar(aplicarBotao());
+      expect(grupo()).not.toBeNull();
+      expect(horasDo(1)).toEqual(TERCA);
+
+      await alternar('Domingo');
+      expect(aplicarBotao().disabled).toBe(false);
+    });
+
+    it('Aplicar fica desabilitado quando a origem deixa de valer com a lista aberta', async () => {
+      await abrirCom();
+      await clicar(replicar(0));
+      await digitar(campoDoTurno(0, 0, 'inicio'), '');
+
+      expect(aplicarBotao().disabled).toBe(true);
+      await clicar(aplicarBotao());
+      expect(horasDo(1)).toEqual(TERCA);
+
+      await digitar(campoDoTurno(0, 0, 'inicio'), '08:00');
+      expect(aplicarBotao().disabled).toBe(false);
+      await clicar(dia(0).querySelectorAll<HTMLButtonElement>('.horarios__remover')[0]);
+      await clicar(dia(0).querySelectorAll<HTMLButtonElement>('.horarios__remover')[0]);
+      expect(aplicarBotao().disabled).toBe(true);
+    });
+
+    it('o foco vai ao grupo ao abrir e volta ao Replicar ao aplicar', async () => {
+      await abrirCom();
+      await clicar(replicar(0));
+      expect(document.activeElement).toBe(grupo());
+
+      await clicar(aplicarBotao());
+      expect(document.activeElement).toBe(replicar(0));
+    });
+
+    it('Cancelar fecha sem mudar nada e devolve o foco ao Replicar', async () => {
+      await abrirCom();
+      await clicar(replicar(0));
+      await alternar('Sábado');
+      await clicar(cancelarBotao());
+
+      expect(grupo()).toBeNull();
+      expect(document.activeElement).toBe(replicar(0));
+      expect(horasDo(1)).toEqual(TERCA);
+      expect(horasDo(5)).toEqual([]);
+      expect(aviso()).toBeNull();
+    });
+
+    it('Esc dentro do grupo cancela e devolve o foco ao Replicar', async () => {
+      await abrirCom();
+      await clicar(replicar(0));
+      caixa('Quarta').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await harness.fixture.whenStable();
+
+      expect(grupo()).toBeNull();
+      expect(document.activeElement).toBe(replicar(0));
+      expect(horasDo(2)).toEqual([]);
+    });
+
+    it('o salvar depois do replicar manda as janelas de todos os dias', async () => {
+      await abrirCom();
+      await clicar(replicar(0));
+      await alternar('Sábado');
+      await clicar(aplicarBotao());
+      await digitar(campoDoTurno(4, 1, 'fim'), '16:00');
+      await clicar(salvarBotao());
+      const pedido = pedidoDeSalvar();
+
+      const janela = (dia: number, inicio: string, fim: string) => ({ dia_semana: dia, hora_inicio: inicio, hora_fim: fim });
+      expect(pedido.request.body).toEqual({
+        duracao_consulta_min: 30,
+        janelas: [
+          ...[0, 1, 2, 3].flatMap(d => [janela(d, '08:00', '12:00'), janela(d, '13:00', '17:00')]),
+          janela(4, '08:00', '12:00'), janela(4, '13:00', '16:00'),
+          janela(5, '08:00', '12:00'), janela(5, '13:00', '17:00')
+        ]
+      });
+      expect(aviso()).toBeNull();
+      pedido.flush(GRADE);
+      await harness.fixture.whenStable();
     });
   });
 });
